@@ -12,10 +12,10 @@
     { "os": "linux", "arch": "arm64" }
   ],
   "presentation": {
-    "display_name": "Nuvio Badge Importer",
-    "summary": "Import poster badge packs from nuviobadges.com (Nuvio badge JSON) into Silo's Poster badges.",
+    "display_name": "Badgarr",
+    "summary": "Poster badges and Kometa-style ratings for Silo: import Nuvio badge packs from nuviobadges.com, resize, save and swap packs.",
     "description_markdown": "Browse the badge packs listed on [nuviobadges.com](https://nuviobadges.com/#packs), or paste any Nuvio badge URL or JSON file. The plugin reads each badge's regex and image, maps it to the matching Silo poster badge value (for example `4K` to `resolution` / `2160p`, `Dolby Vision` to `hdr` / `DV`, `Atmos` to `audio` / `Atmos`), uploads the images to Silo's badge image library and writes them into the server-wide Poster badges default (Admin > Configure > Server > Appearance > Poster badges).\n\nYou can review and change every mapping before anything is written.",
-    "setup_markdown": "1. In Silo, create an API key for an administrator account.\n2. Open this plugin's settings and paste the key under **Silo API access**. Leave the server URL empty unless the plugin cannot reach Silo on its internal address.\n3. Open **Nuvio Badges** from the admin sidebar, pick a pack, review the mapping and press **Apply**.\n4. Check the result under Admin > Configure > Server > Appearance > Poster badges.",
+    "setup_markdown": "1. In Silo, create an API key for an administrator account.\n2. Open this plugin's settings and paste the key under **Silo API access**. Leave the server URL empty unless the plugin cannot reach Silo on its internal address.\n3. Open **Badgarr** from the admin sidebar, pick a pack, review the mapping and press **Apply**.\n4. Check the result under Admin > Configure > Server > Appearance > Poster badges.",
     "source_url": "https://github.com/LukeSkywalker68/silo-plugin-nuvio-badges",
     "support_url": "https://github.com/LukeSkywalker68/silo-plugin-nuvio-badges/issues",
     "changelog_url": "https://github.com/LukeSkywalker68/silo-plugin-nuvio-badges/releases",
@@ -26,7 +26,7 @@
     {
       "type": "http_routes.v1",
       "id": "ui",
-      "display_name": "Nuvio badge importer",
+      "display_name": "Badgarr",
       "description": "Admin page that imports Nuvio badge packs into Silo poster badges."
     }
   ],
@@ -37,7 +37,7 @@
       "path": "/",
       "access": "admin",
       "navigable": true,
-      "navigation_label": "Nuvio Badges",
+      "navigation_label": "Badgarr",
       "navigation_kind": "admin"
     },
     { "id": "status", "method": "GET", "path": "/api/status", "access": "admin" },

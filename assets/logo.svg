@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Badgarr">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fbbf24"/>
+      <stop offset="1" stop-color="#ea580c"/>
+    </linearGradient>
+    <linearGradient id="fur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e7e5e4"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="58" fill="url(#bg)"/>
+  <!-- poster badge tab -->
+  <rect x="88" y="214" width="80" height="22" rx="11" fill="#1c1917"/>
+  <rect x="100" y="222" width="56" height="6" rx="3" fill="#fbbf24"/>
+  <!-- ears -->
+  <circle cx="74" cy="72" r="22" fill="#1c1917"/>
+  <circle cx="182" cy="72" r="22" fill="#1c1917"/>
+  <circle cx="74" cy="74" r="10" fill="#57534e"/>
+  <circle cx="182" cy="74" r="10" fill="#57534e"/>
+  <!-- head -->
+  <path d="M128 44C170 44 204 72 208 112C212 152 174 192 128 202C82 192 44 152 48 112C52 72 86 44 128 44Z" fill="url(#fur)"/>
+  <!-- dark eye bands -->
+  <path d="M114 46C94 50 76 64 68 86C62 106 72 128 90 146C100 156 110 162 118 164C112 132 110 88 114 46Z" fill="#1c1917"/>
+  <path d="M142 46C162 50 180 64 188 86C194 106 184 128 166 146C156 156 146 162 138 164C144 132 146 88 142 46Z" fill="#1c1917"/>
+  <!-- eyes -->
+  <circle cx="98" cy="114" r="8" fill="#fff"/>
+  <circle cx="158" cy="114" r="8" fill="#fff"/>
+  <circle cx="100" cy="116" r="4" fill="#1c1917"/>
+  <circle cx="160" cy="116" r="4" fill="#1c1917"/>
+  <!-- nose -->
+  <path d="M114 174c0-7 6-10 14-10s14 3 14 10-7 12-14 12-14-5-14-12z" fill="#1c1917"/>
+</svg>

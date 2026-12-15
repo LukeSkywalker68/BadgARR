@@ -1,6 +1,11 @@
-# Nuvio Badge Importer for Silo
+<p align="center"><img src="assets/logo.svg" width="128" alt="Badgarr logo"></p>
 
-A [Silo](https://github.com/Silo-Server) plugin that imports poster badge packs from
+# Badgarr
+
+*Poster badges and Kometa-style ratings for Silo — named in the spirit of the \*arr apps (Sonarr, Radarr…).*
+
+
+Badgarr (formerly Nuvio Badge Importer) is a [Silo](https://github.com/Silo-Server) plugin that imports poster badge packs from
 [nuviobadges.com](https://nuviobadges.com/#packs) — or any Nuvio badge JSON — into Silo's
 **Poster badges** (Admin > Configure > Server > Appearance > Poster badges).
 
@@ -48,7 +53,7 @@ badges are skipped: Silo draws its own text badges.
 
 1. Admin > Plugins > Repositories > **Add repository**, URL:
    `https://github.com/LukeSkywalker68/silo-plugin-nuvio-badges/releases/latest/download/repository.json`
-2. Install **Nuvio Badge Importer** from the catalog.
+2. Install **Badgarr** from the catalog.
 
 ### Upload the binary
 
@@ -58,9 +63,9 @@ Download `plugin-<os>-<arch>` for your server from the
 ## Set up
 
 1. Create an API key for an **administrator** account in Silo.
-2. Admin > Plugins > Nuvio Badge Importer > settings: paste the key under **Silo API access**.
+2. Admin > Plugins > Badgarr > settings: paste the key under **Silo API access**.
    Leave the server URL empty unless the plugin cannot reach Silo on its internal address.
-3. Open **Nuvio Badges** in the admin sidebar.
+3. Open **Badgarr** in the admin sidebar.
 
 ## Notes
 

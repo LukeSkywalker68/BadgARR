@@ -331,7 +331,7 @@ func (r *routesServer) status(ctx context.Context) *pluginv1.HandleHTTPResponse 
 	out := map[string]any{"server": client.BaseURL, "configured": client.APIKey != "", "version": r.rt.manifest.GetVersion()}
 	if client.APIKey == "" {
 		out["ok"] = false
-		out["message"] = "Add an administrator API key in this plugin's settings (Admin > Plugins > Nuvio Badge Importer)."
+		out["message"] = "Add an administrator API key in this plugin's settings (Admin > Plugins > Badgarr)."
 		return jsonResponse(http.StatusOK, out)
 	}
 	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
