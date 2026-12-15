@@ -54,6 +54,35 @@
   progress { width: 100%; height: 10px; }
   pre.log { white-space: pre-wrap; font-size: 12px; color: var(--muted); max-height: 200px; overflow: auto; }
   .hidden { display: none !important; }
+  nav.top { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 0 0 16px; position: sticky; top: 0; z-index: 5; padding: 8px 0; background: var(--bg); }
+  nav.top a { color: var(--text); text-decoration: none; padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--panel); font-size: 13px; }
+  nav.top a:hover { border-color: var(--accent); }
+  nav.top a.primary { background: var(--accent); color: #fff; border-color: var(--accent); margin-left: auto; }
+  section { scroll-margin-top: 130px; }
+  .sizebox { display: grid; grid-template-columns: 1fr 240px; gap: 20px; align-items: center; }
+  @media (max-width: 700px) { .sizebox { grid-template-columns: 1fr; } }
+  .slider { display: flex; align-items: center; gap: 12px; }
+  .slider input[type=range] { flex: 1; accent-color: var(--accent); height: 28px; }
+  .slider .val { min-width: 56px; text-align: right; font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .steps { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .steps button { padding: 4px 10px; font-weight: 500; }
+  .poster { width: 222px; height: 333px; border-radius: 8px; position: relative; overflow: hidden;
+    background: linear-gradient(160deg, #3a4a6b, #1b2233 55%, #3d2b2b); box-shadow: 0 4px 18px #0006; justify-self: center; }
+  .poster .stack { position: absolute; top: 7px; left: 7px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+  .poster .stack img { display: block; width: auto; }
+  .poster .stack .txt { background: #000a; color: #fff; font-weight: 700; border-radius: 4px; line-height: 1; }
+  .poster .title { position: absolute; bottom: 10px; left: 10px; right: 10px; color: #fff9; font-size: 12px; }
+  .packcard { border: 1px solid var(--line); border-radius: 9px; margin-bottom: 12px; overflow: hidden; }
+  .packcard header { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--chip); }
+  .packcard header .name { font-weight: 600; flex: 1; }
+  .imgs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; padding: 10px; }
+  .imgcard { border: 1px solid var(--line); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; background: var(--bg); position: relative; }
+  .imgcard img { height: 34px; max-width: 100%; object-fit: contain; align-self: flex-start;
+    background: repeating-conic-gradient(#8882 0 25%, transparent 0 50%) 0 0/10px 10px; border-radius: 4px; }
+  .imgcard .used { font-size: 11px; color: var(--muted); }
+  .imgcard .del { position: absolute; top: 6px; right: 6px; padding: 2px 8px; font-size: 12px; }
+  button.danger { background: transparent; color: var(--bad); border: 1px solid var(--bad); }
+  button.danger:hover { background: var(--bad); color: #fff; }
 </style>
 </head>
 <body>
@@ -61,9 +90,16 @@
   <h1>Nuvio Badges</h1>
   <p class="sub">Import a badge pack from <a href="https://nuviobadges.com/#packs" target="_blank" rel="noopener">nuviobadges.com</a> into Silo's Poster badges (Admin &gt; Configure &gt; Server &gt; Appearance &gt; Poster badges).</p>
 
+  <nav class="top">
+    <a href="#import">Import a pack</a>
+    <a href="#size">Badge size</a>
+    <a href="#library">Imported badges</a>
+    <a class="primary" href="/admin/settings/appearance" target="_top" title="Admin &gt; Configure &gt; Server &gt; Appearance">Poster badges settings ↗</a>
+  </nav>
+
   <div id="status" class="status panel">Checking the connection to Silo…</div>
 
-  <section class="panel">
+  <section class="panel" id="import">
     <h2>1. Choose a pack</h2>
     <div class="tabs">
       <button class="active" data-tab="browse">Browse nuviobadges.com</button>
@@ -123,6 +159,45 @@
       <div id="progressText" class="muted"></div>
       <pre class="log" id="log"></pre>
     </div>
+  </section>
+
+  <section class="panel" id="size">
+    <h2>Badge size</h2>
+    <div class="sizebox">
+      <div>
+        <p class="muted" style="margin-top:0">Makes every poster badge larger or smaller, image badges included. This is Silo's own badge size setting for the server-wide default (75% to 200%).</p>
+        <div class="slider">
+          <button class="secondary" id="sizeDown" title="Smaller" aria-label="Smaller">−</button>
+          <input type="range" id="sizeRange" min="75" max="200" step="5" value="100" aria-label="Badge size">
+          <button class="secondary" id="sizeUp" title="Larger" aria-label="Larger">+</button>
+          <span class="val" id="sizeVal">100%</span>
+        </div>
+        <div class="steps">
+          <button class="secondary" data-size="75">Small</button>
+          <button class="secondary" data-size="100">Default</button>
+          <button class="secondary" data-size="125">Large</button>
+          <button class="secondary" data-size="150">Larger</button>
+          <button class="secondary" data-size="200">Huge</button>
+        </div>
+        <div class="row" style="margin-top:14px">
+          <button id="sizeSave" disabled>Save size</button>
+          <span class="muted" id="sizeMsg"></span>
+        </div>
+      </div>
+      <div class="poster" aria-label="Preview">
+        <div class="stack" id="previewStack"></div>
+        <div class="title">Preview · poster card</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="library">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <h2 style="margin:0">Imported badges</h2>
+      <button class="secondary" id="libRefresh">Refresh</button>
+    </div>
+    <p class="muted" id="libSummary" style="margin-top:0">Loading…</p>
+    <div id="libList"></div>
   </section>
 </main>
 <script>
@@ -354,6 +429,7 @@
     } finally {
       $("#apply").disabled = false;
       loadStatus();
+      loadLibrary();
     }
   });
   async function poll(id) {
@@ -373,11 +449,123 @@
     }
   }
 
+  // ---- badge size
+  let sizeSaved = 100, sizeMetrics = { fontSize: 10, paddingBlock: 2 }, previewImages = [];
+  const clampSize = (v) => Math.min(200, Math.max(75, Math.round(v / 5) * 5));
+  function setSize(v) {
+    v = clampSize(v);
+    $("#sizeRange").value = v;
+    $("#sizeVal").textContent = v + "%";
+    $("#sizeSave").disabled = v === sizeSaved;
+    $("#sizeMsg").textContent = v === sizeSaved ? "" : `Saved: ${sizeSaved}%`;
+    renderPreview();
+  }
+  function renderPreview() {
+    const size = +$("#sizeRange").value / 100;
+    const k = 222 / 185; // preview card is 222px wide; Silo's reference card is 185
+    const h = (sizeMetrics.fontSize + 2 * sizeMetrics.paddingBlock) * 1.6 * size * k;
+    const imgs = previewImages.slice(0, 3);
+    $("#previewStack").innerHTML = imgs.length
+      ? imgs.map((u) => `<img src="${esc(u)}" alt="" style="height:${h.toFixed(1)}px">`).join("")
+      : ["4K", "DV", "ATMOS"].map((t) => `<span class="txt" style="font-size:${(sizeMetrics.fontSize * size * k).toFixed(1)}px;padding:${(3 * size * k).toFixed(1)}px ${(5 * size * k).toFixed(1)}px">${t}</span>`).join("");
+  }
+  $("#sizeRange").addEventListener("input", (e) => setSize(+e.target.value));
+  $("#sizeDown").addEventListener("click", () => setSize(+$("#sizeRange").value - 5));
+  $("#sizeUp").addEventListener("click", () => setSize(+$("#sizeRange").value + 5));
+  document.querySelectorAll("[data-size]").forEach((b) => b.addEventListener("click", () => setSize(+b.dataset.size)));
+  $("#sizeRange").addEventListener("wheel", (e) => { e.preventDefault(); setSize(+$("#sizeRange").value + (e.deltaY < 0 ? 5 : -5)); }, { passive: false });
+  async function loadSize() {
+    try {
+      const s = await api("api/settings");
+      sizeSaved = clampSize(s.size * 100);
+      sizeMetrics = s.metrics || sizeMetrics;
+      setSize(sizeSaved);
+    } catch (e) {
+      $("#sizeMsg").textContent = e.message;
+    }
+  }
+  $("#sizeSave").addEventListener("click", async () => {
+    const v = +$("#sizeRange").value;
+    $("#sizeSave").disabled = true;
+    $("#sizeMsg").textContent = "Saving…";
+    try {
+      const s = await api("api/settings", { method: "POST", body: JSON.stringify({ size: v / 100 }) });
+      sizeSaved = clampSize(s.size * 100);
+      setSize(sizeSaved);
+      $("#sizeMsg").innerHTML = `<span style="color:var(--ok)">Saved ${sizeSaved}%.</span>`;
+    } catch (e) {
+      $("#sizeMsg").textContent = "Failed: " + e.message;
+      $("#sizeSave").disabled = false;
+    }
+  });
+
+  // ---- imported badges
+  let library = { packs: [] };
+  async function loadLibrary() {
+    $("#libSummary").textContent = "Loading…";
+    try {
+      library = await api("api/library");
+      const count = library.packs.reduce((n, p) => n + p.images.length, 0);
+      $("#libSummary").textContent = count
+        ? `${count} badge image${count === 1 ? "" : "s"} imported from ${library.packs.length} pack${library.packs.length === 1 ? "" : "s"}. Silo's image library holds ${library.total} of ${library.libraryMax}.`
+        : "No badges imported yet.";
+      previewImages = library.packs.flatMap((p) => p.images.filter((i) => i.usedBy.length).map((i) => i.url));
+      renderPreview();
+      $("#libList").innerHTML = library.packs.map((p, pi) => `
+        <div class="packcard">
+          <header>
+            <span class="name">${esc(p.name)}</span>
+            <span class="muted">${p.images.length} image${p.images.length === 1 ? "" : "s"}</span>
+            <button class="danger" data-delpack="${pi}">Delete pack</button>
+          </header>
+          <div class="imgs">${p.images.map((img, ii) => `
+            <div class="imgcard">
+              <img src="${esc(img.url)}" alt="" loading="lazy">
+              <div>${esc(img.badge)}</div>
+              <div class="used">${img.usedBy.length ? "Shown for " + esc(img.usedBy.join(", ")) : "Not used by any badge"}</div>
+              <button class="danger del" data-delimg="${pi}:${ii}" title="Delete this badge image">✕</button>
+            </div>`).join("")}
+          </div>
+        </div>`).join("");
+    } catch (e) {
+      $("#libSummary").textContent = "Cannot list imported badges: " + e.message;
+    }
+  }
+  async function deleteRefs(refs, what) {
+    if (!confirm(`Delete ${what}? Silo removes the image${refs.length === 1 ? "" : "s"} from its library and the badges go back to Silo's own look. This cannot be undone (you can import the pack again).`)) return;
+    $("#libSummary").textContent = "Deleting…";
+    try {
+      const r = await api("api/delete", { method: "POST", body: JSON.stringify({ refs }) });
+      await loadLibrary();
+      $("#libSummary").textContent = r.message + " " + $("#libSummary").textContent;
+    } catch (e) {
+      await loadLibrary();
+      $("#libSummary").textContent = "Failed: " + e.message;
+    }
+    loadStatus();
+  }
+  $("#libList").addEventListener("click", (e) => {
+    const pack = e.target.closest("[data-delpack]");
+    if (pack) {
+      const p = library.packs[+pack.dataset.delpack];
+      return deleteRefs(p.images.map((i) => i.ref), `all ${p.images.length} images of "${p.name}"`);
+    }
+    const one = e.target.closest("[data-delimg]");
+    if (one) {
+      const [pi, ii] = one.dataset.delimg.split(":").map(Number);
+      const img = library.packs[pi].images[ii];
+      return deleteRefs([img.ref], `the "${img.badge}" badge image`);
+    }
+  });
+  $("#libRefresh").addEventListener("click", loadLibrary);
+
   // ---- boot
   (async () => {
     loadStatus();
     try { const t = await api("api/targets"); targets = t.targets; badgeLabels = t.badges; } catch { /* shown on preview */ }
     loadCatalog(false);
+    loadSize();
+    loadLibrary();
   })();
 })();
 </script>

@@ -19,6 +19,14 @@ The plugin bridges the two:
 4. Uploads the images to Silo's badge image library and writes them into the server-wide
    Poster badges default (`defaults.card_overlays`), keeping every other setting as it was.
 
+The page also has:
+
+- **Badge size** — a slider (75%–200%) with a live poster preview. It sets Silo's own badge
+  size for the server-wide default, so every badge, image badges included, grows or shrinks.
+- **Imported badges** — every image the plugin imported, grouped by pack, showing which badge
+  values use it. Delete one badge image or a whole pack; the badges go back to Silo's own look.
+- **Poster badges settings ↗** — a shortcut to Admin > Configure > Server > Appearance.
+
 Badges with no Silo equivalent (streaming services, languages, debrid, SeaDex…) and text-only
 badges are skipped: Silo draws its own text badges.
 

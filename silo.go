@@ -105,6 +105,7 @@ func retryAfter(header string, attempt int) time.Duration {
 type OverlayImage struct {
 	Ref  string `json:"ref"`
 	Name string `json:"name"`
+	URL  string `json:"url"`
 }
 
 type overlayConfig struct {

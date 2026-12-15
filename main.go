@@ -157,6 +157,41 @@ func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPReque
 		return jsonResponse(http.StatusOK, map[string]any{"targets": Targets, "badges": BadgeLabels}), nil
 	case req.GetMethod() == http.MethodPost && path == "/api/preview":
 		return r.preview(ctx, req.GetBody()), nil
+	case req.GetMethod() == http.MethodGet && path == "/api/settings":
+		return r.withClient(ctx, func(c context.Context, client *SiloClient) (any, error) {
+			return ReadBadgeSettings(c, client)
+		}), nil
+	case req.GetMethod() == http.MethodPost && path == "/api/settings":
+		var body struct {
+			Size float64 `json:"size"`
+		}
+		if err := json.Unmarshal(req.GetBody(), &body); err != nil {
+			return errorResponse(http.StatusBadRequest, fmt.Errorf("bad request: %w", err)), nil
+		}
+		return r.withClient(ctx, func(c context.Context, client *SiloClient) (any, error) {
+			return SaveBadgeSize(c, client, body.Size)
+		}), nil
+	case req.GetMethod() == http.MethodGet && path == "/api/library":
+		return r.withClient(ctx, func(c context.Context, client *SiloClient) (any, error) {
+			return ListLibrary(c, client)
+		}), nil
+	case req.GetMethod() == http.MethodPost && path == "/api/delete":
+		var body struct {
+			Refs []string `json:"refs"`
+		}
+		if err := json.Unmarshal(req.GetBody(), &body); err != nil {
+			return errorResponse(http.StatusBadRequest, fmt.Errorf("bad request: %w", err)), nil
+		}
+		if r.jobs.running() {
+			return errorResponse(http.StatusConflict, fmt.Errorf("an import is running; delete once it finishes")), nil
+		}
+		return r.withClient(ctx, func(c context.Context, client *SiloClient) (any, error) {
+			msg, err := DeleteImages(c, client, body.Refs)
+			if err != nil {
+				return nil, err
+			}
+			return map[string]string{"message": msg}, nil
+		}), nil
 	case req.GetMethod() == http.MethodPost && path == "/api/image":
 		return r.image(ctx, req.GetBody()), nil
 	case req.GetMethod() == http.MethodPost && path == "/api/apply":
@@ -244,6 +279,22 @@ func (r *routesServer) preview(ctx context.Context, body []byte) *pluginv1.Handl
 		counts[row.Status]++
 	}
 	return jsonResponse(http.StatusOK, map[string]any{"name": req.Name, "rows": rows, "counts": counts})
+}
+
+// withClient runs fn against Silo with the configured API key and answers
+// its result as JSON.
+func (r *routesServer) withClient(ctx context.Context, fn func(context.Context, *SiloClient) (any, error)) *pluginv1.HandleHTTPResponse {
+	client := r.rt.siloClient(ctx)
+	if client.APIKey == "" {
+		return errorResponse(http.StatusPreconditionFailed, fmt.Errorf("add an administrator API key in this plugin's settings first"))
+	}
+	cctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	out, err := fn(cctx, client)
+	if err != nil {
+		return errorResponse(http.StatusBadGateway, err)
+	}
+	return jsonResponse(http.StatusOK, out)
 }
 
 // image downloads one badge image for the page, which renders SVG badges to

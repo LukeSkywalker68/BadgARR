@@ -44,6 +44,10 @@
     { "id": "packs", "method": "GET", "path": "/api/packs", "access": "admin" },
     { "id": "targets", "method": "GET", "path": "/api/targets", "access": "admin" },
     { "id": "preview", "method": "POST", "path": "/api/preview", "access": "admin" },
+    { "id": "settings-get", "method": "GET", "path": "/api/settings", "access": "admin" },
+    { "id": "settings-set", "method": "POST", "path": "/api/settings", "access": "admin" },
+    { "id": "library", "method": "GET", "path": "/api/library", "access": "admin" },
+    { "id": "delete", "method": "POST", "path": "/api/delete", "access": "admin" },
     { "id": "image", "method": "POST", "path": "/api/image", "access": "admin" },
     { "id": "apply", "method": "POST", "path": "/api/apply", "access": "admin" },
     { "id": "jobs", "method": "GET", "path": "/api/jobs/*", "access": "admin" }
