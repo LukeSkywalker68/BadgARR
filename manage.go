@@ -241,12 +241,16 @@ type LibraryImage struct {
 type LibraryPack struct {
 	Name   string         `json:"name"`
 	Images []LibraryImage `json:"images"`
+	Used   int            `json:"used"`  // images shown by at least one badge
+	Saved  bool           `json:"saved"` // kept under Saved packs
+	ID     string         `json:"id"`    // saved pack id, when Saved
 }
 
 type libraryResponse struct {
 	Packs      []LibraryPack `json:"packs"`
 	Total      int           `json:"total"`
 	LibraryMax int           `json:"libraryMax"`
+	Unused     int           `json:"unused"` // imported images no badge shows
 }
 
 // splitImageName reads "Nuvio <pack>: <badge>" or "Nuvio <badge>". Imports
@@ -293,7 +297,7 @@ func usage(doc map[string]any) map[string][]string {
 }
 
 // ListLibrary returns the images this plugin imported, grouped by pack.
-func ListLibrary(ctx context.Context, client *SiloClient) (*libraryResponse, error) {
+func ListLibrary(ctx context.Context, client *SiloClient, shelf *Shelf) (*libraryResponse, error) {
 	cfg, err := client.OverlayConfig(ctx)
 	if err != nil {
 		return nil, err
@@ -332,10 +336,26 @@ func ListLibrary(ctx context.Context, client *SiloClient) (*libraryResponse, err
 			usedBy = []string{}
 		}
 		p.Images = append(p.Images, LibraryImage{Ref: img.Ref, Name: img.Name, Badge: badge, URL: imageURL, UsedBy: usedBy})
+		if len(usedBy) > 0 {
+			p.Used++
+		}
+	}
+	saved := map[string]bool{}
+	if shelf != nil {
+		if entries, err := shelf.List(ctx); err == nil {
+			for _, e := range entries {
+				saved[e.ID] = true
+			}
+		}
 	}
 	out := &libraryResponse{Packs: []LibraryPack{}, Total: len(cfg.Images), LibraryMax: maxLibrarySize}
 	for _, name := range order {
-		out.Packs = append(out.Packs, *byPack[name])
+		p := byPack[name]
+		if id := packID(p.Name); saved[id] {
+			p.Saved, p.ID = true, id
+		}
+		out.Unused += len(p.Images) - p.Used
+		out.Packs = append(out.Packs, *p)
 	}
 	return out, nil
 }
@@ -579,4 +599,23 @@ func runRescale(ctx context.Context, client *SiloClient, job *Job, scale float64
 		}
 	}
 	finish("done", fmt.Sprintf("Saved. Redrew %s; %s in the Poster badges now use them.", plural(len(swap), "badge image"), plural(changed, "badge value")), nil)
+}
+
+// UnusedImages lists the imported images no badge shows. Silo shows one
+// image per badge value, so a later pack's images replace an earlier one's
+// and leave those unused.
+func UnusedImages(ctx context.Context, client *SiloClient) ([]string, error) {
+	lib, err := ListLibrary(ctx, client, nil)
+	if err != nil {
+		return nil, err
+	}
+	var refs []string
+	for _, p := range lib.Packs {
+		for _, img := range p.Images {
+			if len(img.UsedBy) == 0 {
+				refs = append(refs, img.Ref)
+			}
+		}
+	}
+	return refs, nil
 }

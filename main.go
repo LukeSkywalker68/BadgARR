@@ -106,6 +106,7 @@ type routesServer struct {
 	pluginv1.UnimplementedHttpRoutesServer
 	rt     *runtimeServer
 	jobs   *jobStore
+	shelf  *Shelf
 	logger hclog.Logger
 }
 
@@ -214,9 +215,56 @@ func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPReque
 			}
 			return map[string]string{"message": msg}, nil
 		}), nil
+	case req.GetMethod() == http.MethodPost && path == "/api/cleanup":
+		if r.jobs.running() {
+			return errorResponse(http.StatusConflict, fmt.Errorf("a job is running; try again when it finishes")), nil
+		}
+		return r.withClient(ctx, func(c context.Context, client *SiloClient) (any, error) {
+			refs, err := UnusedImages(c, client)
+			if err != nil {
+				return nil, err
+			}
+			if len(refs) == 0 {
+				return map[string]string{"message": "Every imported image is in use; nothing to free."}, nil
+			}
+			msg, err := DeleteImages(c, client, refs)
+			if err != nil {
+				return nil, err
+			}
+			return map[string]string{"message": msg}, nil
+		}), nil
+	case req.GetMethod() == http.MethodGet && path == "/api/shelf":
+		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		entries, err := r.shelf.List(cctx)
+		if err != nil {
+			return errorResponse(http.StatusBadGateway, err), nil
+		}
+		return jsonResponse(http.StatusOK, map[string]any{"packs": entries}), nil
+	case req.GetMethod() == http.MethodGet && strings.HasPrefix(path, "/api/shelf/"):
+		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		recipe, err := r.shelf.Get(cctx, strings.TrimPrefix(path, "/api/shelf/"))
+		if err != nil {
+			return errorResponse(http.StatusNotFound, err), nil
+		}
+		return jsonResponse(http.StatusOK, recipe), nil
+	case req.GetMethod() == http.MethodPost && path == "/api/shelf-forget":
+		var body struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(req.GetBody(), &body); err != nil || body.ID == "" {
+			return errorResponse(http.StatusBadRequest, fmt.Errorf("bad request")), nil
+		}
+		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		if err := r.shelf.Forget(cctx, body.ID); err != nil {
+			return errorResponse(http.StatusBadGateway, err), nil
+		}
+		return jsonResponse(http.StatusOK, map[string]string{"message": "Forgotten."}), nil
 	case req.GetMethod() == http.MethodGet && path == "/api/library":
 		return r.withClient(ctx, func(c context.Context, client *SiloClient) (any, error) {
-			return ListLibrary(c, client)
+			return ListLibrary(c, client, r.shelf)
 		}), nil
 	case req.GetMethod() == http.MethodPost && path == "/api/delete":
 		var body struct {
@@ -387,7 +435,7 @@ func (r *routesServer) apply(ctx context.Context, body []byte) *pluginv1.HandleH
 	go func() {
 		jctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 		defer cancel()
-		runApply(jctx, client, req, job)
+		runApply(jctx, client, req, job, r.shelf)
 		r.logger.Info("nuvio badge import finished", "job", job.ID, "state", job.State)
 	}()
 	return jsonResponse(http.StatusAccepted, map[string]string{"job": job.ID})
@@ -417,7 +465,7 @@ func main() {
 		Logger: logger,
 		Servers: sdkruntime.CapabilityServers{
 			Runtime:    rt,
-			HttpRoutes: &routesServer{rt: rt, jobs: &jobStore{jobs: map[string]*Job{}}, logger: logger},
+			HttpRoutes: &routesServer{rt: rt, jobs: &jobStore{jobs: map[string]*Job{}}, shelf: &Shelf{store: hostStore{}}, logger: logger},
 		},
 	})
 }

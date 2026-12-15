@@ -93,6 +93,17 @@
   .logos input { position: absolute; opacity: 0; pointer-events: none; }
   .logos img { height: 28px; max-width: 64px; object-fit: contain; }
   .logos .mark { font-size: 11px; color: var(--muted); padding: 0 4px; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .meter { height: 8px; border-radius: 99px; background: var(--chip); overflow: hidden; margin: 4px 0 10px; }
+  .meter > span { display: block; height: 100%; background: var(--accent); }
+  .meter.warn > span { background: var(--warn); } .meter.full > span { background: var(--bad); }
+  .imgcard.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .imgcard .pick { position: absolute; top: 8px; left: 8px; }
+  .imgcard img { margin-left: 22px; }
+  .tag.saved { color: var(--ok); }
+  .shelf { display: grid; gap: 8px; }
+  .shelfrow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; background: var(--bg); }
+  .shelfrow .name { font-weight: 600; flex: 1; min-width: 180px; }
   button.danger { background: transparent; color: var(--bad); border: 1px solid var(--bad); }
   button.danger:hover { background: var(--bad); color: #fff; }
 </style>
@@ -106,6 +117,7 @@
     <a href="#import">Import a pack</a>
     <a href="#size">Badge size</a>
     <a href="#ratings">Rating badges</a>
+    <a href="#shelf">Saved packs</a>
     <a href="#library">Imported badges</a>
     <a class="primary" href="/admin/settings/appearance" target="_top" title="Admin &gt; Configure &gt; Server &gt; Appearance">Poster badges settings ↗</a>
   </nav>
@@ -146,11 +158,13 @@
     <h2>2. Review the mapping — <span id="packName"></span></h2>
     <p class="muted" id="counts"></p>
     <div class="row" style="margin-bottom:8px">
-      <label><input type="checkbox" id="showAll"> Show badges that will be skipped</label>
+      <button class="secondary" id="mapSelectAll">Select all</button>
+      <button class="secondary" id="mapSelectNone">Unselect all</button>
+      <label style="margin-left:8px"><input type="checkbox" id="showAll"> Show badges that will be skipped</label>
     </div>
     <div class="tablewrap">
       <table>
-        <thead><tr><th style="width:36px"></th><th>Badge</th><th>Image</th><th>Nuvio group</th><th>Silo badge value</th><th>Status</th></tr></thead>
+        <thead><tr><th style="width:36px"><input type="checkbox" id="mapAll" title="Select or unselect the whole pack"></th><th>Badge</th><th>Image</th><th>Nuvio group</th><th>Silo badge value</th><th>Status</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
@@ -222,12 +236,29 @@
     </div>
   </section>
 
+  <section class="panel" id="shelf">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <h2 style="margin:0">Saved packs</h2>
+      <button class="secondary" id="shelfRefresh">Refresh</button>
+    </div>
+    <p class="muted" style="margin-top:0">Every pack you import is kept here, in the plugin's own storage in Silo (not in Silo's 256-image library). <b>Remove from Silo</b> frees its images while keeping it here; <b>Load into Silo</b> brings it back in one step.</p>
+    <div class="shelf" id="shelfList"><span class="muted">Loading…</span></div>
+  </section>
+
   <section class="panel" id="library">
     <div class="row" style="justify-content:space-between;margin-bottom:8px">
       <h2 style="margin:0">Imported badges</h2>
       <button class="secondary" id="libRefresh">Refresh</button>
     </div>
     <p class="muted" id="libSummary" style="margin-top:0">Loading…</p>
+    <div class="meter" id="libMeter"><span style="width:0"></span></div>
+    <div class="toolbar">
+      <button class="secondary" id="libSelectAll">Select all</button>
+      <button class="secondary" id="libSelectNone">Unselect all</button>
+      <button class="danger" id="libDeleteSel" disabled>Delete selected</button>
+      <button class="secondary" id="libCleanup" title="Delete imported images that no badge shows">Free up space</button>
+    </div>
+    <p class="muted" style="margin-top:0">Silo's badge image library holds at most 256 images; Silo sets that limit and badges can only use images stored in it. Each badge value shows one image, so a newer pack replaces an older pack's images and leaves them unused. <b>Free up space</b> deletes those. Packs stay under <a href="#shelf">Saved packs</a>, ready to load again.</p>
     <div id="libList"></div>
   </section>
 </main>
@@ -243,7 +274,7 @@
   };
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-  let targets = [], badgeLabels = {}, catalog = null, rows = [], currentName = "", selectedPack = null;
+  let targets = [], badgeLabels = {}, catalog = null, rows = [], currentName = "", currentSource = "", selectedPack = null;
 
   // ---- status
   async function loadStatus() {
@@ -324,6 +355,7 @@
     try {
       const res = await api("api/preview", { method: "POST", body: JSON.stringify(body) });
       currentName = body.name || res.name || "Pack";
+      currentSource = body.url || "";
       $("#packName").textContent = currentName;
       rows = res.rows.map((r) => ({ ...r, choice: r.targets[0] || "", include: r.status === "mapped" }));
       // A badge can win several values (rare): keep the extra ones as their own rows.
@@ -380,7 +412,21 @@
     rows.forEach((r) => { if (r.include && r.choice && r.imageURL) byTarget.set(r.choice, { target: r.choice, imageURL: r.imageURL, name: r.name }); });
     return [...byTarget.values()];
   }
-  function updateCount() { $("#applyCount").textContent = `(${assignments().length} values)`; }
+  function updateCount() {
+    $("#applyCount").textContent = `(${assignments().length} values)`;
+    const pickable = rows.filter((r) => r.imageURL && r.choice);
+    const on = pickable.filter((r) => r.include).length;
+    $("#mapAll").checked = pickable.length > 0 && on === pickable.length;
+    $("#mapAll").indeterminate = on > 0 && on < pickable.length;
+  }
+  // Select or unselect the whole pack: every badge that has a Silo value.
+  function selectAllRows(on) {
+    rows.forEach((r) => { if (r.imageURL && r.choice) r.include = on; });
+    renderRows();
+  }
+  $("#mapSelectAll").addEventListener("click", () => selectAllRows(true));
+  $("#mapSelectNone").addEventListener("click", () => selectAllRows(false));
+  $("#mapAll").addEventListener("change", (e) => selectAllRows(e.target.checked));
 
   // ---- SVG badges
   // Silo accepts PNG, JPEG and WebP only. SVG badges often carry text that
@@ -437,22 +483,19 @@
   }
 
   // ---- apply
-  $("#apply").addEventListener("click", async () => {
-    let list = assignments();
-    if (!list.length) return alert("Pick at least one Silo badge value.");
-    if (!confirm(`Upload ${list.length} badge images and update Silo's server-wide Poster badges default?`)) return;
-    $("#apply").disabled = true;
+  // runImport uploads a pack's badges and saves the Poster badges. The import
+  // panel and Saved packs both use it.
+  async function runImport({ name, source, assignments: list, replaceExisting, enableBadges, fillCombined }) {
+    $("#applyPanel").classList.remove("hidden");
     $("#progress").classList.remove("hidden");
+    $("#applyPanel").scrollIntoView({ behavior: "smooth", block: "start" });
     $("#log").textContent = "";
     $("#progressText").textContent = "Starting…";
+    $("#apply").disabled = true;
     try {
       list = await convertSvgs(list);
       if (!list.length) throw new Error("none of the badges could be converted");
-      const body = JSON.stringify({
-        packName: currentName, assignments: list,
-        replaceExisting: $("#replace").checked, enableBadges: $("#enable").checked, fillCombined: $("#combined").checked,
-        imageScale: sizeImageScale,
-      });
+      const body = JSON.stringify({ packName: name, source, assignments: list, replaceExisting, enableBadges, fillCombined, imageScale: sizeImageScale });
       if (body.length > 3_500_000) throw new Error("too many converted images for one import; untick some rows and apply in two goes");
       const { job } = await api("api/apply", { method: "POST", body });
       await poll(job);
@@ -462,7 +505,17 @@
       $("#apply").disabled = false;
       loadStatus();
       loadLibrary();
+      loadShelf();
     }
+  }
+  $("#apply").addEventListener("click", async () => {
+    const list = assignments();
+    if (!list.length) return alert("Pick at least one Silo badge value.");
+    if (!confirm(`Upload ${list.length} badge images and update Silo's server-wide Poster badges default?`)) return;
+    await runImport({
+      name: currentName, source: currentSource, assignments: list,
+      replaceExisting: $("#replace").checked, enableBadges: $("#enable").checked, fillCombined: $("#combined").checked,
+    });
   });
   async function poll(id) {
     for (;;) {
@@ -633,26 +686,120 @@
         : "No badges imported yet.";
       previewImages = library.packs.filter((p) => p.name !== "Kometa ratings").flatMap((p) => p.images.filter((i) => i.usedBy.length).map((i) => i.url));
       renderPreview();
-      $("#libList").innerHTML = library.packs.map((p, pi) => `
+      const share = library.total / library.libraryMax;
+      $("#libMeter").className = "meter" + (share >= 0.95 ? " full" : share >= 0.8 ? " warn" : "");
+      $("#libMeter").firstElementChild.style.width = Math.min(100, share * 100).toFixed(1) + "%";
+      $("#libCleanup").textContent = library.unused ? `Free up space (${library.unused} unused)` : "Free up space";
+      $("#libCleanup").disabled = !library.unused;
+      const live = new Set(library.packs.flatMap((p) => p.images.map((i) => i.ref)));
+      [...selectedRefs].forEach((r) => { if (!live.has(r)) selectedRefs.delete(r); });
+      renderLibrary();
+    } catch (e) {
+      $("#libSummary").textContent = "Cannot list imported badges: " + e.message;
+    }
+  }
+  const selectedRefs = new Set();
+  function renderLibrary() {
+    $("#libList").innerHTML = library.packs.map((p, pi) => {
+      const on = p.images.filter((i) => selectedRefs.has(i.ref)).length;
+      return `
         <div class="packcard">
           <header>
-            <span class="name">${esc(p.name)}</span>
-            <span class="muted">${p.images.length} image${p.images.length === 1 ? "" : "s"}</span>
+            <input type="checkbox" data-pickpack="${pi}" title="Select or unselect the whole pack" ${on && on === p.images.length ? "checked" : ""}>
+            <span class="name">${esc(p.name)} ${p.saved ? '<span class="tag saved" title="Kept under Saved packs">saved</span>' : ""}</span>
+            <span class="muted">${p.used} of ${p.images.length} in use</span>
             <button class="danger" data-delpack="${pi}">Delete pack</button>
           </header>
           <div class="imgs">${p.images.map((img, ii) => `
-            <div class="imgcard">
+            <div class="imgcard ${selectedRefs.has(img.ref) ? "sel" : ""}">
+              <input type="checkbox" class="pick" data-pick="${esc(img.ref)}" ${selectedRefs.has(img.ref) ? "checked" : ""} aria-label="Select ${esc(img.badge)}">
               <img src="${esc(img.url)}" alt="" loading="lazy">
               <div>${esc(img.badge)}</div>
               <div class="used">${img.usedBy.length ? "Shown for " + esc(img.usedBy.join(", ")) : "Not used by any badge"}</div>
               <button class="danger del" data-delimg="${pi}:${ii}" title="Delete this badge image">✕</button>
             </div>`).join("")}
           </div>
-        </div>`).join("");
+        </div>`;
+    }).join("");
+    // A partly selected pack shows a dash in its checkbox.
+    library.packs.forEach((p, pi) => {
+      const on = p.images.filter((i) => selectedRefs.has(i.ref)).length;
+      const box = document.querySelector(`[data-pickpack="${pi}"]`);
+      if (box) box.indeterminate = on > 0 && on < p.images.length;
+    });
+    $("#libDeleteSel").disabled = selectedRefs.size === 0;
+    $("#libDeleteSel").textContent = selectedRefs.size ? `Delete selected (${selectedRefs.size})` : "Delete selected";
+  }
+  $("#libList").addEventListener("change", (e) => {
+    if (e.target.dataset.pick) {
+      e.target.checked ? selectedRefs.add(e.target.dataset.pick) : selectedRefs.delete(e.target.dataset.pick);
+      renderLibrary();
+    } else if (e.target.dataset.pickpack !== undefined) {
+      const p = library.packs[+e.target.dataset.pickpack];
+      p.images.forEach((i) => (e.target.checked ? selectedRefs.add(i.ref) : selectedRefs.delete(i.ref)));
+      renderLibrary();
+    }
+  });
+  $("#libSelectAll").addEventListener("click", () => { library.packs.forEach((p) => p.images.forEach((i) => selectedRefs.add(i.ref))); renderLibrary(); });
+  $("#libSelectNone").addEventListener("click", () => { selectedRefs.clear(); renderLibrary(); });
+  $("#libDeleteSel").addEventListener("click", () => {
+    const refs = [...selectedRefs];
+    if (refs.length) deleteRefs(refs, `${refs.length} selected badge image${refs.length === 1 ? "" : "s"}`).then(() => selectedRefs.clear());
+  });
+  $("#libCleanup").addEventListener("click", async () => {
+    if (!confirm(`Delete ${library.unused} imported image${library.unused === 1 ? "" : "s"} that no badge shows? Saved packs are kept, so you can load them again later.`)) return;
+    $("#libSummary").textContent = "Freeing up space…";
+    try {
+      const r = await api("api/cleanup", { method: "POST", body: "{}" });
+      await loadLibrary();
+      $("#libSummary").textContent = r.message + " " + $("#libSummary").textContent;
     } catch (e) {
-      $("#libSummary").textContent = "Cannot list imported badges: " + e.message;
+      await loadLibrary();
+      $("#libSummary").textContent = "Failed: " + e.message;
+    }
+    loadStatus();
+    loadShelf();
+  });
+
+  // ---- saved packs
+  async function loadShelf() {
+    try {
+      const { packs } = await api("api/shelf");
+      const inSilo = new Map((library.packs || []).map((p) => [p.id || "", p]));
+      $("#shelfList").innerHTML = packs.length ? packs.map((p) => {
+        const here = inSilo.get(p.id);
+        return `<div class="shelfrow">
+          <span class="name">${esc(p.name)}</span>
+          <span class="muted">${p.count} badges · saved ${esc(new Date(p.savedAt).toLocaleDateString())}</span>
+          <span class="tag ${here ? "mapped" : ""}">${here ? `in Silo (${here.images.length} images)` : "not in Silo"}</span>
+          <button data-load="${esc(p.id)}">${here ? "Load again" : "Load into Silo"}</button>
+          ${here ? `<button class="secondary" data-unload="${esc(p.id)}">Remove from Silo</button>` : ""}
+          <button class="danger" data-forget="${esc(p.id)}" title="Delete the saved copy">Forget</button>
+        </div>`;
+      }).join("") : '<span class="muted">No saved packs yet. Packs you import from now on are kept here.</span>';
+    } catch (e) {
+      $("#shelfList").innerHTML = `<span class="muted">Cannot read saved packs: ${esc(e.message)}</span>`;
     }
   }
+  $("#shelfList").addEventListener("click", async (e) => {
+    const load = e.target.closest("[data-load]"), unload = e.target.closest("[data-unload]"), forget = e.target.closest("[data-forget]");
+    if (load) {
+      try {
+        const r = await api("api/shelf/" + encodeURIComponent(load.dataset.load));
+        if (!confirm(`Load "${r.name}" into Silo? Its ${r.assignments.length} badge images are uploaded and replace the images on the badges it covers.`)) return;
+        await runImport({ name: r.name, source: r.source || "", assignments: r.assignments, replaceExisting: true, enableBadges: r.enableBadges, fillCombined: r.fillCombined });
+      } catch (err) { alert("Cannot load the pack: " + err.message); }
+    } else if (unload) {
+      const p = (library.packs || []).find((x) => x.id === unload.dataset.unload);
+      if (p) await deleteRefs(p.images.map((i) => i.ref), `the ${p.images.length} images of "${p.name}" from Silo (it stays under Saved packs)`);
+    } else if (forget) {
+      if (!confirm("Forget this saved pack? Its images in Silo, if any, stay until you delete them.")) return;
+      try { await api("api/shelf-forget", { method: "POST", body: JSON.stringify({ id: forget.dataset.forget }) }); } catch (err) { alert(err.message); }
+      loadShelf();
+    }
+  });
+  $("#shelfRefresh").addEventListener("click", loadShelf);
+
   async function deleteRefs(refs, what) {
     if (!confirm(`Delete ${what}? Silo removes the image${refs.length === 1 ? "" : "s"} from its library and the badges go back to Silo's own look. This cannot be undone (you can import the pack again).`)) return;
     $("#libSummary").textContent = "Deleting…";
@@ -665,6 +812,7 @@
       $("#libSummary").textContent = "Failed: " + e.message;
     }
     loadStatus();
+    loadShelf();
   }
   $("#libList").addEventListener("click", (e) => {
     const pack = e.target.closest("[data-delpack]");
@@ -688,7 +836,7 @@
     loadCatalog(false);
     loadSize();
     loadRatings();
-    loadLibrary();
+    loadLibrary().then(loadShelf);
   })();
 })();
 </script>

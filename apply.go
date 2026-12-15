@@ -35,6 +35,8 @@ type Assignment struct {
 // ApplyRequest is the body of POST /api/apply.
 type ApplyRequest struct {
 	PackName    string       `json:"packName"`
+	// Source is the pack's URL, saved with the pack for later.
+	Source      string       `json:"source,omitempty"`
 	Assignments []Assignment `json:"assignments"`
 	// ReplaceExisting clears the existing value images of every badge this
 	// import touches, so images from an earlier pack do not linger.
@@ -146,7 +148,7 @@ func (r *ApplyRequest) validate() error {
 
 // runApply uploads the images and writes the server-wide Poster badges
 // default. It runs in the background; job records progress.
-func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Job) {
+func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Job, shelf *Shelf) {
 	fail := func(err error) {
 		job.mu.Lock()
 		job.State = "failed"
@@ -246,10 +248,22 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 		fail(err)
 		return
 	}
+	summary := doc.summary
+	if shelf != nil && strings.TrimSpace(req.PackName) != "" {
+		err := shelf.Save(ctx, Recipe{
+			Name: req.PackName, Source: req.Source, Assignments: req.Assignments,
+			FillCombined: req.FillCombined, EnableBadges: req.EnableBadges,
+		})
+		if err != nil {
+			job.logf("Not kept under Saved packs: %v", err)
+		} else {
+			summary += "\nKept under Saved packs, so you can remove it from Silo and load it again later."
+		}
+	}
 	job.mu.Lock()
 	job.State = "done"
 	job.Finished = time.Now()
-	job.Summary = doc.summary
+	job.Summary = summary
 	job.mu.Unlock()
 }
 
