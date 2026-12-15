@@ -36,7 +36,7 @@ type NuvioFilter struct {
 // ParsePack decodes a Nuvio badge file. A bare array of filters is accepted
 // too, since some packs are shared that way.
 func ParsePack(data []byte) (*NuvioPack, error) {
-	data = []byte(strings.TrimPrefix(string(data), "﻿"))
+	data = []byte(strings.TrimPrefix(string(data), "\ufeff"))
 	var pack NuvioPack
 	if err := json.Unmarshal(data, &pack); err == nil && len(pack.Filters) > 0 {
 		return &pack, nil
