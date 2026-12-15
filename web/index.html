@@ -276,9 +276,63 @@
   }
   function updateCount() { $("#applyCount").textContent = `(${assignments().length} values)`; }
 
+  // ---- SVG badges
+  // Silo accepts PNG, JPEG and WebP only. SVG badges often carry text that
+  // only a browser renders properly, so they are drawn to PNG here.
+  const isSvgUrl = (u) => /^data:image\/svg/i.test(u) || /\.svg$/i.test(u.split(/[?#]/)[0]);
+  const MAX_W = 600, MAX_H = 160;
+  async function svgToPng(url) {
+    const res = await fetch("api/image", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }) });
+    if (!res.ok) {
+      let msg = `download failed (${res.status})`;
+      try { msg = (await res.json()).error || msg; } catch { /* keep */ }
+      throw new Error(msg);
+    }
+    const text = await res.text();
+    const doc = new DOMParser().parseFromString(text, "image/svg+xml");
+    const svg = doc.documentElement;
+    if (!svg || svg.nodeName.toLowerCase() !== "svg") throw new Error("not a readable SVG image");
+    const vb = (svg.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+    let w = parseFloat(svg.getAttribute("width")) || vb[2] || 300;
+    let h = parseFloat(svg.getAttribute("height")) || vb[3] || 100;
+    if (!svg.getAttribute("viewBox")) svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    const scale = Math.min(MAX_W / w, MAX_H / h);
+    const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+    svg.setAttribute("width", cw);
+    svg.setAttribute("height", ch);
+    const blobUrl = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" }));
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error("the browser could not draw this SVG"));
+        el.src = blobUrl;
+      });
+      const canvas = document.createElement("canvas");
+      canvas.width = cw; canvas.height = ch;
+      canvas.getContext("2d").drawImage(img, 0, 0, cw, ch);
+      return canvas.toDataURL("image/png");
+    } finally {
+      URL.revokeObjectURL(blobUrl);
+    }
+  }
+  let convertNotes = "";
+  async function convertSvgs(list) {
+    convertNotes = "";
+    const svgs = [...new Set(list.filter((a) => isSvgUrl(a.imageURL)).map((a) => a.imageURL))];
+    const done = {};
+    let n = 0;
+    for (const url of svgs) {
+      $("#progressText").textContent = `Converting SVG badges to PNG: ${++n} of ${svgs.length}…`;
+      try { done[url] = await svgToPng(url); }
+      catch (e) { convertNotes += `Could not convert ${url.split("/").pop()}: ${e.message}\n`; $("#log").textContent = convertNotes; }
+    }
+    return list.flatMap((a) => !isSvgUrl(a.imageURL) ? [a] : done[a.imageURL] ? [{ ...a, imageData: done[a.imageURL] }] : []);
+  }
+
   // ---- apply
   $("#apply").addEventListener("click", async () => {
-    const list = assignments();
+    let list = assignments();
     if (!list.length) return alert("Pick at least one Silo badge value.");
     if (!confirm(`Upload ${list.length} badge images and update Silo's server-wide Poster badges default?`)) return;
     $("#apply").disabled = true;
@@ -286,10 +340,14 @@
     $("#log").textContent = "";
     $("#progressText").textContent = "Starting…";
     try {
-      const { job } = await api("api/apply", { method: "POST", body: JSON.stringify({
+      list = await convertSvgs(list);
+      if (!list.length) throw new Error("none of the badges could be converted");
+      const body = JSON.stringify({
         packName: currentName, assignments: list,
         replaceExisting: $("#replace").checked, enableBadges: $("#enable").checked, fillCombined: $("#combined").checked,
-      }) });
+      });
+      if (body.length > 3_500_000) throw new Error("too many converted images for one import; untick some rows and apply in two goes");
+      const { job } = await api("api/apply", { method: "POST", body });
       await poll(job);
     } catch (e) {
       $("#progressText").textContent = "Failed: " + e.message;
@@ -302,7 +360,7 @@
     for (;;) {
       const j = await api("api/jobs/" + encodeURIComponent(id));
       $("#bar").max = Math.max(1, j.total); $("#bar").value = j.uploaded;
-      $("#log").textContent = (j.log || []).join("\n");
+      $("#log").textContent = convertNotes + (j.log || []).join("\n");
       if (j.state === "running") {
         $("#progressText").textContent = `Uploading images: ${j.uploaded} of ${j.total}…`;
         await new Promise((r) => setTimeout(r, 1000));

@@ -44,6 +44,7 @@
     { "id": "packs", "method": "GET", "path": "/api/packs", "access": "admin" },
     { "id": "targets", "method": "GET", "path": "/api/targets", "access": "admin" },
     { "id": "preview", "method": "POST", "path": "/api/preview", "access": "admin" },
+    { "id": "image", "method": "POST", "path": "/api/image", "access": "admin" },
     { "id": "apply", "method": "POST", "path": "/api/apply", "access": "admin" },
     { "id": "jobs", "method": "GET", "path": "/api/jobs/*", "access": "admin" }
   ],

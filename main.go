@@ -157,6 +157,8 @@ func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPReque
 		return jsonResponse(http.StatusOK, map[string]any{"targets": Targets, "badges": BadgeLabels}), nil
 	case req.GetMethod() == http.MethodPost && path == "/api/preview":
 		return r.preview(ctx, req.GetBody()), nil
+	case req.GetMethod() == http.MethodPost && path == "/api/image":
+		return r.image(ctx, req.GetBody()), nil
 	case req.GetMethod() == http.MethodPost && path == "/api/apply":
 		return r.apply(ctx, req.GetBody()), nil
 	case req.GetMethod() == http.MethodGet && strings.HasPrefix(path, "/api/jobs/"):
@@ -242,6 +244,33 @@ func (r *routesServer) preview(ctx context.Context, body []byte) *pluginv1.Handl
 		counts[row.Status]++
 	}
 	return jsonResponse(http.StatusOK, map[string]any{"name": req.Name, "rows": rows, "counts": counts})
+}
+
+// image downloads one badge image for the page, which renders SVG badges to
+// PNG itself. Going through the plugin avoids the browser's cross-site rules.
+func (r *routesServer) image(ctx context.Context, body []byte) *pluginv1.HandleHTTPResponse {
+	var req struct {
+		URL string `json:"url"`
+	}
+	if err := json.Unmarshal(body, &req); err != nil {
+		return errorResponse(http.StatusBadRequest, fmt.Errorf("bad request: %w", err))
+	}
+	data, err := loadImage(ctx, req.URL)
+	if err != nil {
+		return errorResponse(http.StatusBadGateway, fmt.Errorf("cannot download the image: %w", err))
+	}
+	contentType := http.DetectContentType(data)
+	if looksLikeSVG(data) {
+		contentType = "image/svg+xml"
+	}
+	return &pluginv1.HandleHTTPResponse{
+		StatusCode: http.StatusOK,
+		Headers: map[string]string{
+			"Content-Type":  contentType,
+			"Cache-Control": "no-store",
+		},
+		Body: data,
+	}
 }
 
 func (r *routesServer) apply(ctx context.Context, body []byte) *pluginv1.HandleHTTPResponse {

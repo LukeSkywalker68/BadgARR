@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"path"
 	"sort"
 	"strings"
@@ -28,6 +27,9 @@ type Assignment struct {
 	Target   string `json:"target"` // badge|key
 	ImageURL string `json:"imageURL"`
 	Name     string `json:"name"`
+	// ImageData is a PNG data: URI the import page rendered from an SVG
+	// badge, which Silo cannot take as is.
+	ImageData string `json:"imageData,omitempty"`
 }
 
 // ApplyRequest is the body of POST /api/apply.
@@ -125,7 +127,7 @@ func (r *ApplyRequest) validate() error {
 		if !ok {
 			return fmt.Errorf("unknown Silo badge value %q", a.Target)
 		}
-		if !strings.HasPrefix(a.ImageURL, "https://") && !strings.HasPrefix(a.ImageURL, "http://") {
+		if !strings.HasPrefix(a.ImageURL, "https://") && !strings.HasPrefix(a.ImageURL, "http://") && !strings.HasPrefix(a.ImageURL, "data:image/") {
 			return fmt.Errorf("badge %q has no image address", a.Name)
 		}
 		perBadge[tg.Badge]++
@@ -162,10 +164,12 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 	// Unique image addresses, in assignment order.
 	var urls []string
 	names := map[string]string{}
+	converted := map[string]string{}
 	for _, a := range req.Assignments {
 		if _, seen := names[a.ImageURL]; !seen {
 			urls = append(urls, a.ImageURL)
 			names[a.ImageURL] = a.Name
+			converted[a.ImageURL] = a.ImageData
 		}
 	}
 	if len(cfg.Images)+len(urls) > maxLibrarySize {
@@ -184,7 +188,7 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 		go func() {
 			defer wg.Done()
 			for imageURL := range work {
-				ref, err := uploadOne(ctx, client, req.PackName, names[imageURL], imageURL)
+				ref, err := uploadOne(ctx, client, req.PackName, names[imageURL], imageURL, converted[imageURL])
 				job.mu.Lock()
 				job.Uploaded++
 				job.mu.Unlock()
@@ -236,22 +240,21 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 	job.mu.Unlock()
 }
 
-func uploadOne(ctx context.Context, client *SiloClient, pack, name, imageURL string) (string, error) {
-	data, err := fetchURL(ctx, imageURL, maxImageBytes)
+func uploadOne(ctx context.Context, client *SiloClient, pack, name, imageURL, converted string) (string, error) {
+	var data []byte
+	var err error
+	if converted != "" {
+		// The import page already rendered this (SVG) badge to PNG.
+		data, err = decodeDataURI(converted)
+	} else {
+		data, err = loadImage(ctx, imageURL)
+	}
 	if err != nil {
 		return "", err
 	}
-	contentType := http.DetectContentType(data)
-	ext := ""
-	switch {
-	case strings.HasPrefix(contentType, "image/png"):
-		ext = ".png"
-	case strings.HasPrefix(contentType, "image/jpeg"):
-		ext = ".jpg"
-	case strings.HasPrefix(contentType, "image/webp"):
-		ext = ".webp"
-	default:
-		return "", fmt.Errorf("not a PNG, JPEG or WebP image (%s); Silo cannot use it", contentType)
+	data, ext, err := prepareImage(data)
+	if err != nil {
+		return "", err
 	}
 	label := imageNamePrefix + strings.TrimSpace(name)
 	if pack != "" {
@@ -260,8 +263,11 @@ func uploadOne(ctx context.Context, client *SiloClient, pack, name, imageURL str
 	if r := []rune(label); len(r) > 64 {
 		label = string(r[:64])
 	}
-	base := path.Base(strings.SplitN(imageURL, "?", 2)[0])
-	filename := strings.TrimSuffix(base, path.Ext(base)) + ext
+	filename := "badge" + ext
+	if !strings.HasPrefix(imageURL, "data:") {
+		base := path.Base(strings.SplitN(imageURL, "?", 2)[0])
+		filename = strings.TrimSuffix(base, path.Ext(base)) + ext
+	}
 	return client.UploadImage(ctx, label, filename, data)
 }
 
