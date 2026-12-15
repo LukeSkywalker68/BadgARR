@@ -15,8 +15,11 @@ Nuvio badges are regex filters on release names, each with an image. Silo's post
 fixed badges (`resolution`, `hdr`, `audio`, …) whose values can each show an uploaded image.
 The plugin bridges the two:
 
-1. Lists every pack on nuviobadges.com (live, from the site's own index), or loads a pack URL,
-   an uploaded `.json` file, or pasted JSON.
+1. Shows every pack on nuviobadges.com (live, from the site's own index) as a card: a preview of
+   its badges, name, creator, badge and group counts, a ☆ favorite, and whether it is
+   **Enabled** on posters, **Downloaded** into Silo, **Saved** or **Selected**. Each card has
+   **Apply badges** (one click) and **Preview & edit** (choose badges first). It also loads a pack
+   URL, an uploaded `.json` file, or pasted JSON.
 2. Runs each badge's regex against sample release names for every Silo value and proposes the
    most specific match — `4K` → `resolution` / `2160p`, `Dolby Vision` → `hdr` / `DV`,
    `DD+` → `audio` / `EAC3`, `x265` → `video_codec` / `H.265`, `IMAX` → `edition` / `IMAX`, and so on.

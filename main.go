@@ -280,6 +280,29 @@ func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPReque
 			return errorResponse(http.StatusBadGateway, err), nil
 		}
 		return jsonResponse(http.StatusOK, map[string]string{"message": "Forgotten."}), nil
+	case req.GetMethod() == http.MethodGet && path == "/api/favorites":
+		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		list, err := r.shelf.Favorites(cctx)
+		if err != nil {
+			return errorResponse(http.StatusBadGateway, err), nil
+		}
+		return jsonResponse(http.StatusOK, map[string]any{"favorites": list}), nil
+	case req.GetMethod() == http.MethodPost && path == "/api/favorite":
+		var body struct {
+			Pack string `json:"pack"`
+			On   bool   `json:"on"`
+		}
+		if err := json.Unmarshal(req.GetBody(), &body); err != nil || body.Pack == "" {
+			return errorResponse(http.StatusBadRequest, fmt.Errorf("bad request")), nil
+		}
+		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		list, err := r.shelf.SetFavorite(cctx, body.Pack, body.On)
+		if err != nil {
+			return errorResponse(http.StatusBadGateway, err), nil
+		}
+		return jsonResponse(http.StatusOK, map[string]any{"favorites": list}), nil
 	case req.GetMethod() == http.MethodGet && path == "/api/library":
 		return r.withClient(ctx, func(c context.Context, client *SiloClient) (any, error) {
 			return ListLibrary(c, client, r.shelf)

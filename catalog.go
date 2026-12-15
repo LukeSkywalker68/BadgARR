@@ -101,8 +101,8 @@ func parsePacksScript(data []byte) (*Catalog, error) {
 		return nil, fmt.Errorf("reading the nuviobadges.com pack list: %w", err)
 	}
 	for i := range cat.Packs {
-		if len(cat.Packs[i].Preview) > 6 {
-			cat.Packs[i].Preview = cat.Packs[i].Preview[:6]
+		if len(cat.Packs[i].Preview) > 14 {
+			cat.Packs[i].Preview = cat.Packs[i].Preview[:14]
 		}
 	}
 	return &cat, nil

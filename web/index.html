@@ -37,14 +37,33 @@
   .tabs { display: flex; gap: 4px; margin-bottom: 12px; }
   .tabs button { background: transparent; color: var(--muted); border: 1px solid transparent; }
   .tabs button.active { background: var(--chip); color: var(--text); border-color: var(--line); }
-  .packs { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; max-height: 520px; overflow: auto; padding: 2px; }
-  .pack { border: 1px solid var(--line); border-radius: 9px; padding: 10px; cursor: pointer; background: var(--bg); }
-  .pack:hover, .pack.sel { border-color: var(--accent); }
-  .pack .name { font-weight: 600; }
-  .pack .meta { color: var(--muted); font-size: 12px; }
-  .pack .prev { display: flex; gap: 4px; margin-top: 8px; height: 26px; align-items: center; overflow: hidden; border-radius: 5px; padding: 3px; }
-  .pack .prev.dark { background: #1b1d22; } .pack .prev.light { background: #e9ebef; }
-  .pack .prev img { height: 20px; max-width: 70px; object-fit: contain; }
+  .packs { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; max-height: 820px; overflow: auto; padding: 2px; }
+  .pcard { border: 1px solid var(--line); border-radius: 14px; background: var(--bg); overflow: hidden; display: flex; flex-direction: column; transition: border-color .15s, box-shadow .15s; }
+  .pcard:hover { border-color: #fbbf2488; }
+  .pcard.sel { border-color: #f59e0b; box-shadow: 0 0 0 2px #f59e0b55; }
+  .pframe { min-height: 128px; padding: 14px; display: flex; flex-wrap: wrap; gap: 7px; align-content: flex-start; align-items: center; border-bottom: 1px solid var(--line); position: relative; }
+  .pframe.dark { background: #0d0f13; } .pframe.light { background: #e9ebef; }
+  .pframe img { height: 27px; max-width: 110px; object-fit: contain; }
+  .pframe .none { color: #8a93a3; font-size: 12px; }
+  .pframe .flag { position: absolute; top: 8px; right: 8px; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: #000c; color: #fff; }
+  .pbody { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .ptitle { display: flex; align-items: flex-start; gap: 8px; }
+  .ptitle .pname { font-size: 18px; font-weight: 700; flex: 1; letter-spacing: -.01em; line-height: 1.25; }
+  .star { background: transparent; border: 0; padding: 0 2px; font-size: 22px; line-height: 1; color: var(--muted); cursor: pointer; }
+  .star:hover { color: #fbbf24; } .star.on { color: #fbbf24; }
+  .pmeta { color: var(--muted); }
+  .pmeta b { color: var(--text); font-weight: 600; }
+  .pchips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font: 11px/1 ui-monospace, monospace; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); }
+  .chip.st { font-family: inherit; font-weight: 600; border-radius: 99px; }
+  .chip.enabled { color: var(--ok); border-color: var(--ok); }
+  .chip.downloaded { color: var(--accent); border-color: var(--accent); }
+  .chip.saved { color: var(--text); }
+  .chip.selected { color: #f59e0b; border-color: #f59e0b; }
+  .pnote { color: var(--muted); font-size: 13px; }
+  .pactions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; padding-top: 6px; }
+  .pactions button { padding: 10px 8px; border-radius: 9px; }
+  .pactions .go { background: linear-gradient(135deg, #fbbf24, #ea580c); color: #1c1917; }
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
   th { color: var(--muted); font-weight: 600; font-size: 12px; position: sticky; top: 0; background: var(--panel); }
@@ -166,6 +185,7 @@
         <input type="search" id="q" placeholder="Search packs, creators, styles…">
         <select id="collection"><option value="">All collections</option></select>
         <select id="kind"><option value="image">Image badges</option><option value="">All kinds</option></select>
+        <select id="show" aria-label="Show"><option value="">All packs</option><option value="fav">★ Favorites</option><option value="downloaded">Downloaded</option><option value="enabled">Enabled on posters</option><option value="saved">Saved</option></select>
         <button class="secondary" id="refresh">Refresh list</button>
       </div>
       <div id="packs" class="packs"><span class="muted">Loading packs…</span></div>
@@ -341,27 +361,86 @@
       $("#packs").innerHTML = `<span class="muted">${esc(e.message)} — use the "Pack URL" tab instead.</span>`;
     }
   }
-  function renderPacks() {
-    const q = $("#q").value.trim().toLowerCase();
-    const col = $("#collection").value, kind = $("#kind").value;
-    const list = (catalog?.packs || []).filter((p) =>
-      (!col || p.collection === col) && (!kind || p.kind === kind) &&
-      (!q || [p.name, p.creator, p.note, (p.groupNames || []).join(" ")].join(" ").toLowerCase().includes(q)));
-    $("#packs").innerHTML = list.length ? list.map((p, i) => `
-      <div class="pack ${selectedPack === p.url ? "sel" : ""}" data-url="${esc(p.url)}" data-name="${esc(p.name)}">
-        <div class="name">${esc(p.name)}</div>
-        <div class="meta">${esc(p.creator)} · ${p.badges} badges${p.note ? " · " + esc(p.note) : ""}${p.animated ? " · animated" : ""}</div>
-        <div class="prev ${p.bg === "light" ? "light" : "dark"}">${(p.preview || []).map((x) => `<img loading="lazy" alt="${esc(x.n)}" title="${esc(x.n)}" src="${esc(x.i)}">`).join("")}</div>
-      </div>`).join("") : '<span class="muted">No pack matches.</span>';
-  }
-  $("#packs").addEventListener("click", (e) => {
-    const card = e.target.closest(".pack");
-    if (!card) return;
-    selectedPack = card.dataset.url;
+  // Pack state, matched by address (or name) against favourites, Silo's
+  // image library and Saved packs.
+  let favorites = new Set(), shelfPacks = [];
+  async function loadFavorites() {
+    try { favorites = new Set((await api("api/favorites")).favorites); } catch { /* storage not ready */ }
     renderPacks();
-    preview({ url: card.dataset.url, name: card.dataset.name });
+  }
+  function packState(p) {
+    const lib = (library.packs || []).find((x) => x.name === p.name);
+    const saved = shelfPacks.find((x) => (p.url && x.source === p.url) || x.name === p.name);
+    return {
+      fav: favorites.has(p.url || p.name),
+      downloaded: lib ? lib.images.length : 0,
+      enabled: lib ? lib.used : 0,
+      saved: !!saved,
+      selected: !!selectedPack && selectedPack === p.url,
+    };
+  }
+  function renderPacks() {
+    if (!catalog) return;
+    const q = $("#q").value.trim().toLowerCase();
+    const col = $("#collection").value, kind = $("#kind").value, show = $("#show").value;
+    const colName = Object.fromEntries((catalog.collections || []).map((c) => [c.id, c.name]));
+    const list = (catalog.packs || []).map((p) => ({ p, st: packState(p) })).filter(({ p, st }) =>
+      (!col || p.collection === col) && (!kind || p.kind === kind) &&
+      (!show || (show === "fav" ? st.fav : show === "downloaded" ? st.downloaded : show === "enabled" ? st.enabled : st.saved)) &&
+      (!q || [p.name, p.creator, p.note, colName[p.collection], (p.groupNames || []).join(" ")].join(" ").toLowerCase().includes(q)));
+    // Favourites first, then the site's own order.
+    list.sort((a, b) => b.st.fav - a.st.fav);
+    $("#packs").innerHTML = list.length ? list.map(({ p, st }) => {
+      const i = catalog.packs.indexOf(p);
+      const groups = (p.groupNames || []).length;
+      return `
+      <article class="pcard ${st.selected ? "sel" : ""}" data-i="${i}">
+        <div class="pframe ${p.bg === "light" ? "light" : "dark"}">
+          ${(p.preview || []).length ? p.preview.map((x) => `<img loading="lazy" alt="${esc(x.n)}" title="${esc(x.n)}" src="${esc(x.i)}">`).join("") : '<span class="none">No preview</span>'}
+          ${p.animated ? '<span class="flag">Animated</span>' : ""}
+        </div>
+        <div class="pbody">
+          <div class="ptitle">
+            <span class="pname">${esc(p.name)}</span>
+            <button class="star ${st.fav ? "on" : ""}" data-fav="${i}" aria-pressed="${st.fav}" title="${st.fav ? "Remove from favorites" : "Add to favorites"}">${st.fav ? "★" : "☆"}</button>
+          </div>
+          <div class="pmeta">by <b>${esc(p.creator || "unknown")}</b> · ${p.badges} badges${groups ? ` · ${groups} groups` : ""}</div>
+          <div class="pchips">
+            ${p.collection ? `<span class="chip">${esc(colName[p.collection] || p.collection)}</span>` : ""}
+            ${st.enabled ? `<span class="chip st enabled" title="${st.enabled} of this pack's images are on posters">● Enabled</span>` : ""}
+            ${st.downloaded ? `<span class="chip st downloaded" title="${st.downloaded} images in Silo's badge library">↓ Downloaded</span>` : ""}
+            ${st.saved ? '<span class="chip st saved" title="Kept under Saved packs">Saved</span>' : ""}
+            ${st.selected ? '<span class="chip st selected">✓ Selected</span>' : ""}
+          </div>
+          ${p.note ? `<div class="pnote">${esc(p.note)}</div>` : ""}
+          <div class="pactions">
+            <button class="go" data-go="${i}" title="Import the badges that match Silo and turn them on">${st.enabled ? "Apply again" : "Apply badges"}</button>
+            <button class="secondary" data-edit="${i}" title="See every badge and choose which to import">Preview &amp; edit</button>
+          </div>
+        </div>
+      </article>`;
+    }).join("") : `<span class="muted">${show === "fav" ? "No favorite packs yet. Press ☆ on a pack to add it." : "No pack matches."}</span>`;
+  }
+  $("#packs").addEventListener("click", async (e) => {
+    const fav = e.target.closest("[data-fav]"), go = e.target.closest("[data-go]"), edit = e.target.closest("[data-edit]");
+    const btn = fav || go || edit;
+    if (!btn) return;
+    const p = catalog.packs[+(btn.dataset.fav ?? btn.dataset.go ?? btn.dataset.edit)];
+    if (fav) {
+      const key = p.url || p.name, on = !favorites.has(key);
+      on ? favorites.add(key) : favorites.delete(key);
+      renderPacks();
+      try { favorites = new Set((await api("api/favorite", { method: "POST", body: JSON.stringify({ pack: key, on }) })).favorites); }
+      catch (err) { alert("Cannot save the favorite: " + err.message); on ? favorites.delete(key) : favorites.add(key); }
+      renderPacks();
+      return;
+    }
+    selectedPack = p.url;
+    renderPacks();
+    const ok = await preview({ url: p.url, name: p.name, quiet: !!go });
+    if (ok && go) applyCurrent();
   });
-  ["#q", "#collection", "#kind"].forEach((s) => $(s).addEventListener("input", renderPacks));
+  ["#q", "#collection", "#kind", "#show"].forEach((s) => $(s).addEventListener("input", renderPacks));
   $("#refresh").addEventListener("click", () => loadCatalog(true));
   $("#loadUrl").addEventListener("click", () => {
     const url = $("#url").value.trim();
@@ -384,7 +463,7 @@
     $("#rows").innerHTML = '<tr><td colspan="6" class="muted">Reading the pack…</td></tr>';
     $("#applyPanel").classList.add("hidden");
     try {
-      const res = await api("api/preview", { method: "POST", body: JSON.stringify(body) });
+      const res = await api("api/preview", { method: "POST", body: JSON.stringify({ url: body.url, json: body.json, name: body.name }) });
       currentName = body.name || res.name || "Pack";
       currentSource = body.url || "";
       $("#packName").textContent = currentName;
@@ -397,8 +476,11 @@
       $("#counts").textContent = `${res.rows.length} badges: ${c.mapped || 0} map to Silo values, ${c.superseded || 0} covered by a more specific badge, ${c.unmapped || 0} have no Silo equivalent (streaming services, languages…), ${c["text-only"] || 0} are text-only.`;
       renderRows();
       $("#applyPanel").classList.remove("hidden");
+      if (!body.quiet) $("#mapPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+      return true;
     } catch (e) {
       $("#rows").innerHTML = `<tr><td colspan="6" style="color:var(--bad)">${esc(e.message)}</td></tr>`;
+      return false;
     }
   }
   // openRecipe puts a saved pack into the review list, every badge ticked,
@@ -560,15 +642,16 @@
       loadShelf();
     }
   }
-  $("#apply").addEventListener("click", async () => {
+  $("#apply").addEventListener("click", () => applyCurrent());
+  async function applyCurrent() {
     const list = assignments();
     if (!list.length) return alert("Pick at least one Silo badge value.");
-    if (!confirm(`Upload ${list.length} badge images and update Silo's server-wide Poster badges default?`)) return;
+    if (!confirm(`Apply "${currentName}": upload ${list.length} badge images and update Silo's server-wide Poster badges default?`)) return;
     await runImport({
       name: currentName, source: currentSource, assignments: list,
       replaceExisting: $("#replace").checked, enableBadges: $("#enable").checked, fillCombined: $("#combined").checked,
     });
-  });
+  }
   async function poll(id) {
     for (;;) {
       const j = await api("api/jobs/" + encodeURIComponent(id));
@@ -746,6 +829,7 @@
       const live = new Set(library.packs.flatMap((p) => p.images.map((i) => i.ref)));
       [...selectedRefs].forEach((r) => { if (!live.has(r)) selectedRefs.delete(r); });
       renderLibrary();
+      renderPacks();
     } catch (e) {
       $("#libSummary").textContent = "Cannot list imported badges: " + e.message;
     }
@@ -847,6 +931,8 @@
   async function loadShelf() {
     try {
       const { packs } = await api("api/shelf");
+      shelfPacks = packs;
+      renderPacks();
       const inSilo = new Map((library.packs || []).map((p) => [p.id || "", p]));
       $("#shelfList").innerHTML = packs.length ? packs.map((p) => {
         const here = inSilo.get(p.id);
@@ -913,7 +999,7 @@
   (async () => {
     loadStatus();
     try { const t = await api("api/targets"); targets = t.targets; badgeLabels = t.badges; } catch { /* shown on preview */ }
-    loadCatalog(false);
+    loadCatalog(false).then(loadFavorites);
     loadSize();
     loadRatings();
     loadLibrary().then(loadShelf);
