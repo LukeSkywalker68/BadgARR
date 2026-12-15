@@ -5,6 +5,7 @@ import (
 	"os"
 	"testing"
 
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 	publicmanifest "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/manifest"
 )
 
@@ -15,6 +16,40 @@ func TestManifestLoads(t *testing.T) {
 	}
 	if len(m.GetHttpRoutes()) == 0 {
 		t.Fatal("manifest declares no HTTP routes")
+	}
+}
+
+// Silo decodes repository indexes with encoding/json into
+// *pluginv1.PluginManifest (internal/plugins/catalog_service.go), so the
+// catalog manifest must survive exactly that.
+func TestCatalogManifestDecodesLikeSilo(t *testing.T) {
+	m, err := publicmanifest.Load(manifestJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Checksum = "abc"
+	data, err := catalogManifestJSON(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var index struct {
+		Plugins []struct {
+			Manifest *pluginv1.PluginManifest `json:"manifest"`
+		} `json:"plugins"`
+	}
+	raw := []byte(`{"plugins":[{"manifest":` + string(data) + `}]}`)
+	if err := json.Unmarshal(raw, &index); err != nil {
+		t.Fatalf("Silo could not decode the catalog manifest: %v\n%s", err, data)
+	}
+	got := index.Plugins[0].Manifest
+	if got.GetPluginId() != "community.nuvio-badges" || got.GetChecksum() != "" {
+		t.Fatalf("decoded manifest: id %q checksum %q", got.GetPluginId(), got.GetChecksum())
+	}
+	if len(got.GetHttpRoutes()) != len(m.GetHttpRoutes()) || len(got.GetGlobalConfigSchema()) != 1 {
+		t.Fatalf("routes or config schema lost in the catalog manifest")
+	}
+	if c := got.GetGlobalConfigSchema()[0].GetAdminForm().GetFields()[0].GetControl(); c != pluginv1.AdminFormControl_ADMIN_FORM_CONTROL_PASSWORD {
+		t.Fatalf("api_key control = %v", c)
 	}
 }
 

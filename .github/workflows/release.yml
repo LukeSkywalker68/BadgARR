@@ -61,14 +61,10 @@ jobs:
             binaries=$(jq --arg p "$platform" --arg u "$base/$name" --arg c "$sum" \
               '. + {($p): {url: $u, checksum: $c}}' <<<"$binaries")
           done
-          platforms=$(jq '[keys[] | split("/") | {os: .[0], arch: .[1]}]' <<<"$binaries")
-          jq --arg v "$version" --argjson platforms "$platforms" \
-             --arg src "https://github.com/${REPO}" \
-             'del(.checksum) | .version = $v | .supported_platforms = $platforms
-              | .presentation.source_url = $src
-              | .presentation.support_url = ($src + "/issues")
-              | .presentation.changelog_url = ($src + "/releases")' \
-             manifest.json > dist/manifest.release.json
+          # The binary prints its manifest in the encoding Silo's catalog
+          # reader expects (encoding/json: enums as numbers).
+          ./dist/plugin-linux-amd64 catalog-manifest > dist/manifest.release.json
+          test "$(jq -r .version dist/manifest.release.json)" = "$version"
           jq -n --slurpfile m dist/manifest.release.json \
                 --argjson bins "$binaries" \
                 --arg repo "https://github.com/${REPO}" \

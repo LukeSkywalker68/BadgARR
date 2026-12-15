@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-hclog"
+	"google.golang.org/protobuf/proto"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/httproute"
@@ -276,6 +277,18 @@ func main() {
 		fmt.Fprintf(os.Stderr, "load manifest: %v\n", err)
 		os.Exit(1)
 	}
+	// "catalog-manifest" prints the manifest the way a Silo plugin repository
+	// index carries it. Silo decodes indexes with encoding/json, so enums
+	// must be numbers, not protojson names; the release workflow uses this.
+	if len(os.Args) > 1 && os.Args[1] == "catalog-manifest" {
+		out, err := catalogManifestJSON(manifest)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "catalog manifest: %v\n", err)
+			os.Exit(1)
+		}
+		os.Stdout.Write(out)
+		return
+	}
 	rt := &runtimeServer{manifest: manifest}
 	sdkruntime.Serve(sdkruntime.ServeConfig{
 		Logger: logger,
@@ -308,4 +321,13 @@ func loadManifest() (*pluginv1.PluginManifest, error) {
 		manifest.SupportedPlatforms = []*pluginv1.SupportedPlatform{{Os: goruntime.GOOS, Arch: goruntime.GOARCH}}
 	}
 	return manifest, nil
+}
+
+// catalogManifestJSON encodes manifest with encoding/json, the decoder Silo
+// uses for repository indexes. The per-binary checksum is left out: the
+// index lists one checksum per platform instead.
+func catalogManifestJSON(manifest *pluginv1.PluginManifest) ([]byte, error) {
+	copied := proto.Clone(manifest).(*pluginv1.PluginManifest)
+	copied.Checksum = ""
+	return json.Marshal(copied)
 }

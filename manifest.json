@@ -18,6 +18,7 @@
     "setup_markdown": "1. In Silo, create an API key for an administrator account.\n2. Open this plugin's settings and paste the key under **Silo API access**. Leave the server URL empty unless the plugin cannot reach Silo on its internal address.\n3. Open **Nuvio Badges** from the admin sidebar, pick a pack, review the mapping and press **Apply**.\n4. Check the result under Admin > Configure > Server > Appearance > Poster badges.",
     "source_url": "https://github.com/LukeSkywalker68/silo-plugin-nuvio-badges",
     "support_url": "https://github.com/LukeSkywalker68/silo-plugin-nuvio-badges/issues",
+    "changelog_url": "https://github.com/LukeSkywalker68/silo-plugin-nuvio-badges/releases",
     "publisher_name": "Community",
     "license_spdx": "MIT"
   },
