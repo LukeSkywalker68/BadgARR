@@ -17,7 +17,7 @@ const (
 	maxImageBytes   = 4 << 20 // Silo's upload limit
 	maxLibrarySize  = 256     // Silo's image library limit
 	maxValueImages  = 32      // valueImages maxProperties in card-overlays.json
-	uploadWorkers   = 4
+	uploadWorkers   = 2
 	jobRetention    = time.Hour
 	imageNamePrefix = "Nuvio "
 )
@@ -268,7 +268,7 @@ func uploadOne(ctx context.Context, client *SiloClient, pack, name, imageURL, co
 		base := path.Base(strings.SplitN(imageURL, "?", 2)[0])
 		filename = strings.TrimSuffix(base, path.Ext(base)) + ext
 	}
-	return client.UploadImage(ctx, label, filename, data)
+	return client.UploadImage(ctx, label, filename, mediaTypes[ext], data)
 }
 
 type mergedDocument struct {

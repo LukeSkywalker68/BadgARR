@@ -9,7 +9,9 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/textproto"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -36,32 +38,67 @@ func (e *apiError) Error() string {
 	return fmt.Sprintf("Silo answered %d: %s", e.Status, body)
 }
 
-func (c *SiloClient) do(ctx context.Context, method, path string, body io.Reader, contentType string, headers map[string]string) (*http.Response, []byte, error) {
+// maxAttempts bounds retries of a request Silo rate-limited (429).
+const maxAttempts = 8
+
+func (c *SiloClient) do(ctx context.Context, method, path string, body []byte, contentType string, headers map[string]string) (*http.Response, []byte, error) {
 	if c.APIKey == "" {
 		return nil, nil, errors.New("no Silo API key is configured: add one in the plugin's settings")
 	}
-	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(c.BaseURL, "/")+path, body)
-	if err != nil {
-		return nil, nil, err
+	for attempt := 1; ; attempt++ {
+		var reader io.Reader
+		if body != nil {
+			reader = bytes.NewReader(body)
+		}
+		req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(c.BaseURL, "/")+path, reader)
+		if err != nil {
+			return nil, nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+c.APIKey)
+		req.Header.Set("Accept", "application/json")
+		if contentType != "" {
+			req.Header.Set("Content-Type", contentType)
+		}
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		resp, err := c.HTTP.Do(req)
+		if err != nil {
+			return nil, nil, fmt.Errorf("cannot reach Silo at %s: %w", c.BaseURL, err)
+		}
+		data, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+		resp.Body.Close()
+		if err != nil {
+			return resp, nil, err
+		}
+		if resp.StatusCode != http.StatusTooManyRequests || attempt >= maxAttempts {
+			return resp, data, nil
+		}
+		// Silo rate-limits bursts: wait as long as it asks, then retry.
+		select {
+		case <-time.After(retryAfter(resp.Header.Get("Retry-After"), attempt)):
+		case <-ctx.Done():
+			return nil, nil, ctx.Err()
+		}
 	}
-	req.Header.Set("Authorization", "Bearer "+c.APIKey)
-	req.Header.Set("Accept", "application/json")
-	if contentType != "" {
-		req.Header.Set("Content-Type", contentType)
+}
+
+// retryAfter reads a Retry-After header (seconds or an HTTP date), falling
+// back to a growing delay, and caps the wait at a minute.
+func retryAfter(header string, attempt int) time.Duration {
+	wait := time.Duration(attempt) * 2 * time.Second
+	if secs, err := strconv.Atoi(strings.TrimSpace(header)); err == nil && secs >= 0 {
+		wait = time.Duration(secs)*time.Second + 250*time.Millisecond
+	} else if when, err := http.ParseTime(header); err == nil {
+		wait = time.Until(when) + 250*time.Millisecond
 	}
-	for k, v := range headers {
-		req.Header.Set(k, v)
+	if wait < 500*time.Millisecond {
+		wait = 500 * time.Millisecond
 	}
-	resp, err := c.HTTP.Do(req)
-	if err != nil {
-		return nil, nil, fmt.Errorf("cannot reach Silo at %s: %w", c.BaseURL, err)
+	if wait > time.Minute {
+		wait = time.Minute
 	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-	if err != nil {
-		return resp, nil, err
-	}
-	return resp, data, nil
+	return wait
 }
 
 // OverlayImage is one entry of Silo's badge image library.
@@ -95,13 +132,18 @@ func (c *SiloClient) OverlayConfig(ctx context.Context) (*overlayConfig, error) 
 // UploadImage posts image bytes to the badge image library. Silo stores
 // images by content hash, so uploading the same image again returns the
 // existing ref.
-func (c *SiloClient) UploadImage(ctx context.Context, name, filename string, image []byte) (string, error) {
+func (c *SiloClient) UploadImage(ctx context.Context, name, filename, mediaType string, image []byte) (string, error) {
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
 	if err := w.WriteField("name", name); err != nil {
 		return "", err
 	}
-	part, err := w.CreateFormFile("file", filename)
+	// Silo checks the part's own Content-Type (image/png, image/jpeg or
+	// image/webp); CreateFormFile would send application/octet-stream.
+	partHeader := make(textproto.MIMEHeader)
+	partHeader.Set("Content-Disposition", fmt.Sprintf(`form-data; name="file"; filename=%q`, filename))
+	partHeader.Set("Content-Type", mediaType)
+	part, err := w.CreatePart(partHeader)
 	if err != nil {
 		return "", err
 	}
@@ -111,7 +153,7 @@ func (c *SiloClient) UploadImage(ctx context.Context, name, filename string, ima
 	if err := w.Close(); err != nil {
 		return "", err
 	}
-	resp, data, err := c.do(ctx, http.MethodPost, "/api/v2/admin/overlay-images", &buf, w.FormDataContentType(), nil)
+	resp, data, err := c.do(ctx, http.MethodPost, "/api/v2/admin/overlay-images", buf.Bytes(), w.FormDataContentType(), nil)
 	if err != nil {
 		return "", err
 	}
@@ -173,7 +215,7 @@ func (c *SiloClient) SaveCardOverlays(ctx context.Context, document, etag string
 	if etag != "" {
 		headers["If-Match"] = etag
 	}
-	resp, data, err := c.do(ctx, http.MethodPut, "/api/v2/admin/settings/"+url.PathEscape(cardOverlaysKey), bytes.NewReader(body), "application/json", headers)
+	resp, data, err := c.do(ctx, http.MethodPut, "/api/v2/admin/settings/"+url.PathEscape(cardOverlaysKey), body, "application/json", headers)
 	if err != nil {
 		return err
 	}

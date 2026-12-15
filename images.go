@@ -39,6 +39,10 @@ func looksLikeSVG(data []byte) bool {
 	return bytes.Contains(bytes.ToLower(head), []byte("<svg"))
 }
 
+// mediaTypes maps the extension prepareImage returns to the Content-Type
+// Silo's upload expects on the file part.
+var mediaTypes = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp"}
+
 // loadImage reads a badge image from a web address or a data: URI.
 func loadImage(ctx context.Context, raw string) ([]byte, error) {
 	if strings.HasPrefix(raw, "data:") {
