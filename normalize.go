@@ -24,7 +24,7 @@ const (
 	alphaThreshold = 8   // pixels at or below this alpha count as empty
 	colorTolerance = 14  // per channel, for trimming a solid background
 	maxTrimShare   = 0.9 // never trim away more than this share of a side
-	marginShare    = 0.04 // the same thin transparent margin on every badge
+	badgeMargin    = 6    // px; the same thin transparent margin on every badge (4% of 150)
 )
 
 // normalizeBadge returns a PNG of img trimmed to its visible content and
@@ -40,7 +40,7 @@ func normalizeBadge(data []byte) ([]byte, error) {
 		return nil, fmt.Errorf("the image is empty")
 	}
 	w, h := box.Dx(), box.Dy()
-	margin := int(float64(standardHeight)*marginShare + 0.5)
+	margin := badgeMargin
 	contentH := standardHeight - 2*margin
 	contentW := int(float64(w)*float64(contentH)/float64(h) + 0.5)
 	if contentW+2*margin > maxStoredWidth {

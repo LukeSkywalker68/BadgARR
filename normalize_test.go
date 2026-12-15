@@ -44,7 +44,7 @@ func filled(t *testing.T, data []byte) (int, int, bool) {
 		t.Fatal(err)
 	}
 	b := img.Bounds()
-	m := int(float64(standardHeight)*marginShare + 0.5)
+	m := badgeMargin
 	edge := func(x, y int) bool { _, _, _, a := img.At(x, y).RGBA(); return a>>8 > 128 }
 	inside := edge(b.Dx()/2, m+1) && edge(b.Dx()/2, b.Dy()-m-2) && edge(m+1, b.Dy()/2) && edge(b.Dx()-m-2, b.Dy()/2)
 	outside := !edge(b.Dx()/2, 0) && !edge(0, b.Dy()/2)
