@@ -40,8 +40,9 @@ func TestShelfSaveListGetForget(t *testing.T) {
 	if err := shelf.Save(ctx, Recipe{Name: "Classic", Source: "https://x/classic.json", Assignments: a, FillCombined: true}); err != nil {
 		t.Fatal(err)
 	}
-	// Saving the same pack again replaces it rather than adding a second.
-	if err := shelf.Save(ctx, Recipe{Name: "classic ", Assignments: a[:1]}); err != nil {
+	// Saving the same pack again updates it rather than adding a second, and
+	// keeps the badges this save did not include.
+	if err := shelf.Save(ctx, Recipe{Name: "classic ", Assignments: []Assignment{{Target: "resolution|2160p", ImageURL: "https://x/4k-new.png", Name: "4K"}}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := shelf.Save(ctx, Recipe{Name: "Glass", Assignments: a[:2]}); err != nil {
@@ -59,8 +60,8 @@ func TestShelfSaveListGetForget(t *testing.T) {
 		t.Fatalf("glass recipe: %+v", glass.Assignments)
 	}
 	classic, _ := shelf.Get(ctx, packID("Classic"))
-	if len(classic.Assignments) != 1 {
-		t.Fatalf("re-save did not replace: %d", len(classic.Assignments))
+	if len(classic.Assignments) != 2 || classic.Assignments[0].ImageURL != "https://x/4k-new.png" || classic.Source != "https://x/classic.json" {
+		t.Fatalf("re-save: %+v source %q", classic.Assignments, classic.Source)
 	}
 	if err := shelf.Forget(ctx, packID("Glass")); err != nil {
 		t.Fatal(err)

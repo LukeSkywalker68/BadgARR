@@ -28,11 +28,13 @@ The page also has:
   [Kometa's rating logos](https://github.com/Kometa-Team/Kometa/tree/master/defaults/overlays/images/rating),
   like Kometa's rating overlays. Silo shows each title's score beside the logo.
 - **Imported badges** — every image the plugin imported, grouped by pack, showing which badge
-  values use it. Select single images or a whole pack and delete them; **Free up space** deletes
+  values use it. Select single images or a whole pack, pick the Silo badge value for each, and
+  **Use selected on posters** — no upload needed — or delete them; **Free up space** deletes
   imported images no badge shows. Silo's badge image library holds at most 256 images (a limit in
   Silo itself), and each badge value shows one image, so older packs' images often sit unused.
 - **Saved packs** — every import is kept in the plugin's own storage in Silo, outside the
-  256-image library. Remove a pack from Silo to free space and load it back in one step.
+  256-image library. **Choose badges…** opens a saved pack with every badge ticked so you can pick
+  which to apply; remove a pack from Silo to free space.
 - **Same-size badges** — every imported badge is trimmed of the empty border its pack left
   around the artwork, so badges from any pack look the same size in Silo.
 - **Poster badges settings ↗** — a shortcut to Admin > Configure > Server > Appearance.

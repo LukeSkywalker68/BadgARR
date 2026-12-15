@@ -215,6 +215,24 @@ func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPReque
 			}
 			return map[string]string{"message": msg}, nil
 		}), nil
+	case req.GetMethod() == http.MethodPost && path == "/api/use":
+		var body struct {
+			Uses         []Use `json:"uses"`
+			FillCombined bool  `json:"fillCombined"`
+		}
+		if err := json.Unmarshal(req.GetBody(), &body); err != nil {
+			return errorResponse(http.StatusBadRequest, fmt.Errorf("bad request: %w", err)), nil
+		}
+		if r.jobs.running() {
+			return errorResponse(http.StatusConflict, fmt.Errorf("a job is running; try again when it finishes")), nil
+		}
+		return r.withClient(ctx, func(c context.Context, client *SiloClient) (any, error) {
+			msg, err := ApplyImages(c, client, body.Uses, body.FillCombined)
+			if err != nil {
+				return nil, err
+			}
+			return map[string]string{"message": msg}, nil
+		}), nil
 	case req.GetMethod() == http.MethodPost && path == "/api/cleanup":
 		if r.jobs.running() {
 			return errorResponse(http.StatusConflict, fmt.Errorf("a job is running; try again when it finishes")), nil

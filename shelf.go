@@ -120,8 +120,10 @@ func (s *Shelf) List(ctx context.Context) ([]ShelfEntry, error) {
 	return entries, err
 }
 
-// Save stores a pack's recipe, replacing an earlier save of the same name.
-// Inline (data:) images are left out: they would not fit the storage.
+// Save stores a pack's recipe. A pack saved before keeps its other badges:
+// the new assignments replace only those for the same Silo values, so
+// applying a few badges of a saved pack never shrinks it. Inline (data:)
+// images are left out: they would not fit the storage.
 func (s *Shelf) Save(ctx context.Context, r Recipe) error {
 	if strings.TrimSpace(r.Name) == "" {
 		return errors.New("a saved pack needs a name")
@@ -137,9 +139,27 @@ func (s *Shelf) Save(ctx context.Context, r Recipe) error {
 	if len(kept) == 0 {
 		return errors.New("this pack's images are embedded in its file, so it cannot be saved; keep the file to import it again")
 	}
-	r.Assignments = kept
 	r.ID = packID(r.Name)
 	r.SavedAt = time.Now().UTC()
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if old, err := s.get(ctx, r.ID); err == nil {
+		seen := map[string]bool{}
+		for _, a := range kept {
+			seen[a.Target] = true
+		}
+		for _, a := range old.Assignments {
+			if !seen[a.Target] {
+				kept = append(kept, a)
+				seen[a.Target] = true
+			}
+		}
+		if r.Source == "" {
+			r.Source = old.Source
+		}
+	}
+	r.Assignments = kept
 	data, err := json.Marshal(r)
 	if err != nil {
 		return err
@@ -148,8 +168,6 @@ func (s *Shelf) Save(ctx context.Context, r Recipe) error {
 		return fmt.Errorf("this pack is too large to save (%d KB)", len(data)/1024)
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	entries, err := s.index(ctx)
 	if err != nil {
 		return err
@@ -176,6 +194,10 @@ func (s *Shelf) Save(ctx context.Context, r Recipe) error {
 
 // Get returns one saved pack's recipe.
 func (s *Shelf) Get(ctx context.Context, id string) (*Recipe, error) {
+	return s.get(ctx, id)
+}
+
+func (s *Shelf) get(ctx context.Context, id string) (*Recipe, error) {
 	data, found, err := s.store.Read(ctx, shelfPackKey+id)
 	if err != nil {
 		return nil, err

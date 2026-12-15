@@ -235,6 +235,10 @@ type LibraryImage struct {
 	Badge  string   `json:"badge"` // the badge's own name, from the image label
 	URL    string   `json:"url"`
 	UsedBy []string `json:"usedBy"` // "Resolution: 2160p", …
+	// Target is the Silo badge value (badge|key) the image belongs to: where
+	// it is shown now, else its saved pack's mapping, else a guess from its
+	// name. Empty when unknown.
+	Target string `json:"target"`
 }
 
 // LibraryPack groups imported images by the pack they came from.
@@ -311,6 +315,8 @@ func ListLibrary(ctx context.Context, client *SiloClient, shelf *Shelf) (*librar
 		return nil, err
 	}
 	used := usage(doc)
+	shownAt := valueTargets(doc)
+	recipes := map[string]map[string]string{} // pack id -> badge name -> target
 	byPack := map[string]*LibraryPack{}
 	var order []string
 	for _, img := range cfg.Images {
@@ -335,7 +341,25 @@ func ListLibrary(ctx context.Context, client *SiloClient, shelf *Shelf) (*librar
 		if usedBy == nil {
 			usedBy = []string{}
 		}
-		p.Images = append(p.Images, LibraryImage{Ref: img.Ref, Name: img.Name, Badge: badge, URL: imageURL, UsedBy: usedBy})
+		target := shownAt[img.Ref]
+		if target == "" && shelf != nil {
+			id := packID(pack)
+			names, ok := recipes[id]
+			if !ok {
+				names = map[string]string{}
+				if r, err := shelf.Get(ctx, id); err == nil {
+					for _, a := range r.Assignments {
+						names[strings.TrimSpace(a.Name)] = a.Target
+					}
+				}
+				recipes[id] = names
+			}
+			target = names[strings.TrimSpace(badge)]
+		}
+		if target == "" && pack != ratingsPack {
+			target = guessTarget(badge)
+		}
+		p.Images = append(p.Images, LibraryImage{Ref: img.Ref, Name: img.Name, Badge: badge, URL: imageURL, UsedBy: usedBy, Target: target})
 		if len(usedBy) > 0 {
 			p.Used++
 		}
@@ -618,4 +642,137 @@ func UnusedImages(ctx context.Context, client *SiloClient) ([]string, error) {
 		}
 	}
 	return refs, nil
+}
+
+// valueTargets maps each image ref to the first badge value that shows it.
+func valueTargets(doc map[string]any) map[string]string {
+	out := map[string]string{}
+	items, _ := doc["items"].(map[string]any)
+	badges := make([]string, 0, len(items))
+	for b := range items {
+		badges = append(badges, b)
+	}
+	sort.Strings(badges)
+	for _, badge := range badges {
+		item, _ := items[badge].(map[string]any)
+		vi, _ := item["valueImages"].(map[string]any)
+		keys := make([]string, 0, len(vi))
+		for k := range vi {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			if ref, ok := vi[key].(string); ok && out[ref] == "" {
+				if _, known := targetByID[badge+"|"+key]; known {
+					out[ref] = badge + "|" + key
+				}
+			}
+		}
+	}
+	return out
+}
+
+// guessTarget finds the Silo value a badge name means, such as "4K UHD" for
+// resolution 2160p, from the same aliases the import uses.
+func guessTarget(name string) string {
+	n := normalizeName(name)
+	if n == "" {
+		return ""
+	}
+	for _, tg := range Targets {
+		if len(tg.Parts) > 0 {
+			continue
+		}
+		for _, a := range tg.Aliases {
+			if n == a {
+				return tg.ID()
+			}
+		}
+	}
+	return ""
+}
+
+// Use puts one library image on one Silo badge value.
+type Use struct {
+	Ref    string `json:"ref"`
+	Target string `json:"target"`
+}
+
+// ApplyImages puts imported images on badge values in the server-wide
+// Poster badges, replacing the image each value showed before. Nothing is
+// uploaded: the images are already in Silo's library.
+func ApplyImages(ctx context.Context, client *SiloClient, uses []Use, fillCombined bool) (string, error) {
+	if len(uses) == 0 {
+		return "", errors.New("select at least one badge and give it a Silo badge value")
+	}
+	cfg, err := client.OverlayConfig(ctx)
+	if err != nil {
+		return "", err
+	}
+	mine := map[string]bool{}
+	for _, img := range cfg.Images {
+		if _, _, ok := splitImageName(img.Name); ok {
+			mine[img.Ref] = true
+		}
+	}
+	assigned := map[string]string{} // target -> ref
+	for _, u := range uses {
+		if _, ok := targetByID[u.Target]; !ok {
+			return "", fmt.Errorf("unknown Silo badge value %q", u.Target)
+		}
+		if !mine[u.Ref] {
+			return "", fmt.Errorf("image %s is not one this plugin imported", u.Ref)
+		}
+		assigned[u.Target] = u.Ref
+	}
+	if fillCombined {
+		for _, tg := range Targets {
+			if len(tg.Parts) == 0 {
+				continue
+			}
+			if ref, ok := assigned[tg.Badge+"|"+tg.Parts[0]]; ok && assigned[tg.ID()] == "" {
+				assigned[tg.ID()] = ref
+			}
+		}
+	}
+
+	stored, etag, err := client.StoredCardOverlays(ctx)
+	if err != nil {
+		return "", err
+	}
+	doc, err := decodeDocument(stored)
+	if err != nil {
+		return "", err
+	}
+	items := doc["items"].(map[string]any)
+	for id, ref := range assigned {
+		tg := targetByID[id]
+		item, _ := items[tg.Badge].(map[string]any)
+		if item == nil {
+			pos := DefaultPositions[tg.Badge]
+			if pos == "" {
+				pos = "top-left"
+			}
+			item = map[string]any{"position": pos}
+		}
+		item["enabled"] = true
+		vi, _ := item["valueImages"].(map[string]any)
+		if vi == nil {
+			vi = map[string]any{}
+		}
+		vi[tg.Key] = ref
+		if len(vi) > maxValueImages {
+			return "", fmt.Errorf("%s would have %d value images; Silo allows %d", tg.Badge, len(vi), maxValueImages)
+		}
+		item["valueImages"] = vi
+		items[tg.Badge] = item
+	}
+	encoded, err := encodeDocument(doc)
+	if err != nil {
+		return "", err
+	}
+	if err := client.SaveCardOverlays(ctx, encoded, etag); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("Saved. %s now on posters.", plural(len(assigned), "badge value")), nil
 }

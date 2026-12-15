@@ -48,6 +48,7 @@
     { "id": "settings-set", "method": "POST", "path": "/api/settings", "access": "admin" },
     { "id": "ratings-get", "method": "GET", "path": "/api/ratings", "access": "admin" },
     { "id": "ratings-set", "method": "POST", "path": "/api/ratings", "access": "admin" },
+    { "id": "use", "method": "POST", "path": "/api/use", "access": "admin" },
     { "id": "cleanup", "method": "POST", "path": "/api/cleanup", "access": "admin" },
     { "id": "shelf", "method": "GET", "path": "/api/shelf", "access": "admin" },
     { "id": "shelf-pack", "method": "GET", "path": "/api/shelf/*", "access": "admin" },
