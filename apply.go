@@ -44,9 +44,10 @@ type ApplyRequest struct {
 	// FillCombined gives "DV HDR10", "DV HDR10+" and "DV HLG" the DV image
 	// when the pack has no dedicated combined badge.
 	FillCombined bool `json:"fillCombined"`
-	// Standardize trims each badge's empty border and scales it to one
-	// height, so badges from any pack look the same size in Silo.
-	Standardize bool `json:"standardize"`
+	// ImageScale is the size the artwork is drawn at inside each badge
+	// image (0.4 to 1; 0 means 1). Every badge is trimmed of its empty border
+	// first, so badges from any pack look the same size in Silo.
+	ImageScale float64 `json:"imageScale"`
 }
 
 // Job tracks one apply run; the page polls it.
@@ -164,6 +165,15 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 		return
 	}
 
+	scale := req.ImageScale
+	if scale == 0 {
+		scale = maxImageScale
+	}
+	if scale < minImageScale || scale > maxImageScale {
+		fail(fmt.Errorf("image scale %.2f is outside %.2f to %.2f", scale, minImageScale, maxImageScale))
+		return
+	}
+
 	// Unique image addresses, in assignment order.
 	var urls []string
 	names := map[string]string{}
@@ -191,7 +201,7 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 		go func() {
 			defer wg.Done()
 			for imageURL := range work {
-				ref, err := uploadOne(ctx, client, req.PackName, names[imageURL], imageURL, converted[imageURL], req.Standardize)
+				ref, err := uploadOne(ctx, client, req.PackName, names[imageURL], imageURL, converted[imageURL], scale)
 				job.mu.Lock()
 				job.Uploaded++
 				job.mu.Unlock()
@@ -243,7 +253,7 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 	job.mu.Unlock()
 }
 
-func uploadOne(ctx context.Context, client *SiloClient, pack, name, imageURL, converted string, standardize bool) (string, error) {
+func uploadOne(ctx context.Context, client *SiloClient, pack, name, imageURL, converted string, scale float64) (string, error) {
 	var data []byte
 	var err error
 	if converted != "" {
@@ -259,12 +269,10 @@ func uploadOne(ctx context.Context, client *SiloClient, pack, name, imageURL, co
 	if err != nil {
 		return "", err
 	}
-	if standardize {
-		if data, err = normalizeBadge(data); err != nil {
-			return "", err
-		}
-		ext = ".png"
+	if data, err = normalizeBadgeScaled(data, scale); err != nil {
+		return "", err
 	}
+	ext = ".png"
 	label := imageNamePrefix + strings.TrimSpace(name)
 	if pack != "" {
 		label = imageNamePrefix + strings.TrimSpace(pack) + ": " + strings.TrimSpace(name)

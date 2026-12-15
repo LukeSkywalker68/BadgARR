@@ -13,10 +13,12 @@ import (
 	"time"
 )
 
-// Badge size limits from card-overlays.json (style.size).
+// Badge size limits from card-overlays.json (style.size). Sizes below
+// minBadgeSize (down to minLevel) shrink the artwork inside the images.
 const (
 	minBadgeSize = 0.75
 	maxBadgeSize = 2.0
+	minLevel     = 0.45 // XX small: 75% with the artwork at 60%
 )
 
 // presetMetrics mirror web/src/lib/overlays/presets.ts: font size and
@@ -63,6 +65,10 @@ func encodeDocument(doc map[string]any) (string, error) {
 
 // BadgeSettings is what the size control reads and writes.
 type BadgeSettings struct {
+	// Level is the size the page shows (0.45 to 2): Silo's own style.size
+	// from 0.75 up, and below that 0.75 with the artwork drawn smaller.
+	Level       float64            `json:"level"`
+	ImageScale  float64            `json:"imageScale"`
 	Size        float64            `json:"size"`
 	Preset      string             `json:"preset"`
 	Metrics     map[string]float64 `json:"metrics"` // fontSize, paddingBlock of the preset
@@ -94,12 +100,14 @@ func badgeSettingsOf(doc map[string]any) BadgeSettings {
 		}
 	}
 	return BadgeSettings{
-		Size: size, Preset: preset, MinSize: minBadgeSize, MaxSize: maxBadgeSize, ValueImages: count,
+		Level: size, ImageScale: 1, MinSize: minLevel, MaxSize: maxBadgeSize,
+		Size: size, Preset: preset, ValueImages: count,
 		Metrics: map[string]float64{"fontSize": m[0], "paddingBlock": m[1]},
 	}
 }
 
-// ReadBadgeSettings returns the size and preset of the server-wide default.
+// ReadBadgeSettings returns the size and preset of the server-wide default,
+// and the scale the imported badge images were drawn at.
 func ReadBadgeSettings(ctx context.Context, client *SiloClient) (BadgeSettings, error) {
 	stored, _, err := client.StoredCardOverlays(ctx)
 	if err != nil {
@@ -109,16 +117,82 @@ func ReadBadgeSettings(ctx context.Context, client *SiloClient) (BadgeSettings, 
 	if err != nil {
 		return BadgeSettings{}, err
 	}
-	return badgeSettingsOf(doc), nil
+	out := badgeSettingsOf(doc)
+	if scale, err := currentImageScale(ctx, client); err == nil {
+		out.ImageScale = scale
+		if scale < maxImageScale {
+			out.Level = math.Round(minBadgeSize*scale*100) / 100
+		}
+	}
+	return out, nil
+}
+
+// rescalable lists the imported badge images whose artwork the size setting
+// shrinks: every pack except the rating logos, which sit beside a score.
+func rescalable(images []OverlayImage) []OverlayImage {
+	var out []OverlayImage
+	for _, img := range images {
+		if pack, _, ok := splitImageName(img.Name); ok && pack != ratingsPack {
+			out = append(out, img)
+		}
+	}
+	return out
+}
+
+// currentImageScale measures a few imported images and returns the most
+// common scale (a very wide badge alone can read low).
+func currentImageScale(ctx context.Context, client *SiloClient) (float64, error) {
+	cfg, err := client.OverlayConfig(ctx)
+	if err != nil {
+		return 0, err
+	}
+	imgs := rescalable(cfg.Images)
+	if len(imgs) == 0 {
+		return maxImageScale, nil
+	}
+	if len(imgs) > 6 {
+		imgs = imgs[:6]
+	}
+	votes := map[float64]int{}
+	best, bestVotes := maxImageScale, 0
+	for _, img := range imgs {
+		data, err := client.DownloadImage(ctx, img.Ref)
+		if err != nil {
+			continue
+		}
+		scale, err := measureImageScale(data)
+		if err != nil {
+			continue
+		}
+		votes[scale]++
+		if votes[scale] > bestVotes || (votes[scale] == bestVotes && scale < best) {
+			best, bestVotes = scale, votes[scale]
+		}
+	}
+	return best, nil
+}
+
+// SizeResult is the answer to a size change: the new settings, and the job
+// that redraws the badge images when the artwork scale changed.
+type SizeResult struct {
+	BadgeSettings
+	Job string `json:"job,omitempty"`
+}
+
+// sizeFor splits a size level into Silo's style.size and the artwork scale.
+func sizeFor(level float64) (styleSize, imageScale float64) {
+	styleSize = math.Max(minBadgeSize, level)
+	imageScale = math.Min(maxImageScale, level/minBadgeSize)
+	return math.Round(styleSize*100) / 100, math.Round(imageScale*100) / 100
 }
 
 // SaveBadgeSize sets style.size on the server-wide default; it scales every
 // badge, image badges included.
-func SaveBadgeSize(ctx context.Context, client *SiloClient, size float64) (BadgeSettings, error) {
-	if math.IsNaN(size) || size < minBadgeSize || size > maxBadgeSize {
-		return BadgeSettings{}, fmt.Errorf("badge size must be between %.0f%% and %.0f%%", minBadgeSize*100, maxBadgeSize*100)
+func SaveBadgeSize(ctx context.Context, client *SiloClient, level float64) (BadgeSettings, error) {
+	if math.IsNaN(level) || level < minLevel || level > maxBadgeSize {
+		return BadgeSettings{}, fmt.Errorf("badge size must be between %.0f%% and %.0f%%", minLevel*100, maxBadgeSize*100)
 	}
-	size = math.Round(size*100) / 100
+	size, scale := sizeFor(level)
 	stored, etag, err := client.StoredCardOverlays(ctx)
 	if err != nil {
 		return BadgeSettings{}, err
@@ -148,7 +222,10 @@ func SaveBadgeSize(ctx context.Context, client *SiloClient, size float64) (Badge
 	if err := client.SaveCardOverlays(ctx, encoded, etag); err != nil {
 		return BadgeSettings{}, err
 	}
-	return badgeSettingsOf(doc), nil
+	out := badgeSettingsOf(doc)
+	out.ImageScale = scale
+	out.Level = math.Round(level*100) / 100
+	return out, nil
 }
 
 // LibraryImage is one image of Silo's badge library this plugin imported.
@@ -409,9 +486,10 @@ func replaceRefs(doc map[string]any, swap map[string]string) int {
 	return changed
 }
 
-// runStandardize trims and resizes every image this plugin imported earlier,
-// swaps the new images into the Poster badges, and deletes the old ones.
-func runStandardize(ctx context.Context, client *SiloClient, job *Job) {
+// runRescale redraws every image this plugin imported (rating logos aside)
+// trimmed and at scale, swaps the new images into the Poster badges, and
+// deletes the old ones.
+func runRescale(ctx context.Context, client *SiloClient, job *Job, scale float64) {
 	finish := func(state, summary string, err error) {
 		job.mu.Lock()
 		job.State = state
@@ -427,17 +505,12 @@ func runStandardize(ctx context.Context, client *SiloClient, job *Job) {
 		finish("failed", "", err)
 		return
 	}
-	var mine []OverlayImage
-	for _, img := range cfg.Images {
-		if _, _, ok := splitImageName(img.Name); ok {
-			mine = append(mine, img)
-		}
-	}
+	mine := rescalable(cfg.Images)
 	job.mu.Lock()
 	job.Total = len(mine)
 	job.mu.Unlock()
 	if len(mine) == 0 {
-		finish("done", "No imported badges to standardize.", nil)
+		finish("done", "Saved. There are no imported badge images to resize.", nil)
 		return
 	}
 
@@ -451,7 +524,7 @@ func runStandardize(ctx context.Context, client *SiloClient, job *Job) {
 			if err != nil {
 				return "", err
 			}
-			out, err := normalizeBadge(data)
+			out, err := normalizeBadgeScaled(data, scale)
 			if err != nil {
 				return "", err
 			}
@@ -465,7 +538,7 @@ func runStandardize(ctx context.Context, client *SiloClient, job *Job) {
 			job.logf("Skipped %s: %v", badge, err)
 			var apiErr *apiError
 			if errors.As(err, &apiErr) && apiErr.Status == http.StatusConflict {
-				job.logf("Silo's image library is full; run Standardize again after this finishes to do the rest.")
+				job.logf("Silo's image library is full; save the size again after deleting a pack to do the rest.")
 				break
 			}
 			continue
@@ -475,7 +548,7 @@ func runStandardize(ctx context.Context, client *SiloClient, job *Job) {
 		}
 	}
 	if len(swap) == 0 {
-		finish("done", "All imported badges were already standardized.", nil)
+		finish("done", "Saved. The badge images were already this size.", nil)
 		return
 	}
 
@@ -505,5 +578,5 @@ func runStandardize(ctx context.Context, client *SiloClient, job *Job) {
 			job.logf("Could not delete the old copy %s: %v", old, err)
 		}
 	}
-	finish("done", fmt.Sprintf("Standardized %s; %s in the Poster badges now use the new images.", plural(len(swap), "badge image"), plural(changed, "badge value")), nil)
+	finish("done", fmt.Sprintf("Saved. Redrew %s; %s in the Poster badges now use them.", plural(len(swap), "badge image"), plural(changed, "badge value")), nil)
 }

@@ -27,10 +27,28 @@ const (
 	badgeMargin    = 6    // px; the same thin transparent margin on every badge (4% of 150)
 )
 
-// normalizeBadge returns a PNG of img trimmed to its visible content and
-// scaled to standardHeight (narrower only when the badge is wider than
-// Silo's 600px storage limit allows).
+// Image scale limits: 1 fills Silo's badge height; smaller values shrink the
+// artwork inside it, for badge sizes below the 75% Silo itself allows.
+const (
+	minImageScale = 0.4
+	maxImageScale = 1.0
+)
+
+// normalizeBadge trims img to its visible content and scales it to fill
+// standardHeight (narrower only when the badge is wider than Silo's 600px
+// storage limit allows).
 func normalizeBadge(data []byte) ([]byte, error) {
+	return normalizeBadgeScaled(data, maxImageScale)
+}
+
+// normalizeBadgeScaled is normalizeBadge with the artwork drawn at scale of
+// the full badge height, centred in a canvas of the standard height. Silo
+// draws every image badge at one height, so a smaller scale shows a smaller
+// badge.
+func normalizeBadgeScaled(data []byte, scale float64) ([]byte, error) {
+	if scale < minImageScale || scale > maxImageScale || scale != scale {
+		return nil, fmt.Errorf("image scale %.2f is outside %.2f to %.2f", scale, minImageScale, maxImageScale)
+	}
 	src, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("unreadable image: %w", err)
@@ -41,7 +59,8 @@ func normalizeBadge(data []byte) ([]byte, error) {
 	}
 	w, h := box.Dx(), box.Dy()
 	margin := badgeMargin
-	contentH := standardHeight - 2*margin
+	full := standardHeight - 2*margin
+	contentH := int(float64(full)*scale + 0.5)
 	contentW := int(float64(w)*float64(contentH)/float64(h) + 0.5)
 	if contentW+2*margin > maxStoredWidth {
 		contentW = maxStoredWidth - 2*margin
@@ -53,14 +72,42 @@ func normalizeBadge(data []byte) ([]byte, error) {
 	if contentH < 1 {
 		contentH = 1
 	}
-	dst := image.NewNRGBA(image.Rect(0, 0, contentW+2*margin, contentH+2*margin))
-	target := image.Rect(margin, margin, margin+contentW, margin+contentH)
+	canvasH := contentH + 2*margin
+	if scale < maxImageScale {
+		canvasH = standardHeight // keep the full height so Silo shrinks the artwork
+	}
+	top := (canvasH - contentH) / 2
+	dst := image.NewNRGBA(image.Rect(0, 0, contentW+2*margin, canvasH))
+	target := image.Rect(margin, top, margin+contentW, top+contentH)
 	draw.CatmullRom.Scale(dst, target, src, box, draw.Src, nil)
 	var buf bytes.Buffer
 	if err := (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&buf, dst); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// measureImageScale reads back the scale a badge image was made with: its
+// artwork height against the full height. Images Silo stored are WebP.
+func measureImageScale(data []byte) (float64, error) {
+	img, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return 0, fmt.Errorf("unreadable image: %w", err)
+	}
+	box, found, _ := alphaBounds(img)
+	if !found {
+		return 0, fmt.Errorf("the image is empty")
+	}
+	full := float64(img.Bounds().Dy()) * float64(standardHeight-2*badgeMargin) / float64(standardHeight)
+	scale := float64(box.Dy()) / full
+	scale = float64(int(scale*20+0.5)) / 20 // to the nearest 5%
+	if scale > maxImageScale {
+		scale = maxImageScale
+	}
+	if scale < minImageScale {
+		scale = minImageScale
+	}
+	return scale, nil
 }
 
 // contentBounds is the smallest rectangle holding the visible artwork: the

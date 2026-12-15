@@ -21,14 +21,16 @@ The plugin bridges the two:
 
 The page also has:
 
-- **Badge size** — a slider (75%–200%) with a live poster preview. It sets Silo's own badge
-  size for the server-wide default, so every badge, image badges included, grows or shrinks.
+- **Badge size** — a slider from XX small (45%) to XX large (200%) with a live poster preview.
+  From 75% up it sets Silo's own badge size for the server-wide default; Extra small and XX small
+  redraw the imported badge images with smaller artwork, since Silo stops at 75%.
+- **Rating badges** — IMDb, TMDB and Rotten Tomatoes (critics and audience) ratings with
+  [Kometa's rating logos](https://github.com/Kometa-Team/Kometa/tree/master/defaults/overlays/images/rating),
+  like Kometa's rating overlays. Silo shows each title's score beside the logo.
 - **Imported badges** — every image the plugin imported, grouped by pack, showing which badge
   values use it. Delete one badge image or a whole pack; the badges go back to Silo's own look.
-- **Same-size badges** — packs leave different amounts of empty border around their artwork,
-  and Silo draws every image badge at one height, so some looked smaller. Imports now trim that
-  border and scale every badge to one height; **Standardize sizes** does the same for badges
-  imported earlier.
+- **Same-size badges** — every imported badge is trimmed of the empty border its pack left
+  around the artwork, so badges from any pack look the same size in Silo.
 - **Poster badges settings ↗** — a shortcut to Admin > Configure > Server > Appearance.
 
 Badges with no Silo equivalent (streaming services, languages, debrid, SeaDex…) and text-only

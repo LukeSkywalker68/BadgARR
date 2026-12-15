@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"os"
 	goruntime "runtime"
@@ -163,13 +164,55 @@ func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPReque
 		}), nil
 	case req.GetMethod() == http.MethodPost && path == "/api/settings":
 		var body struct {
-			Size float64 `json:"size"`
+			Level float64 `json:"level"`
 		}
 		if err := json.Unmarshal(req.GetBody(), &body); err != nil {
 			return errorResponse(http.StatusBadRequest, fmt.Errorf("bad request: %w", err)), nil
 		}
+		if r.jobs.running() {
+			return errorResponse(http.StatusConflict, fmt.Errorf("another job is running; try again when it finishes")), nil
+		}
 		return r.withClient(ctx, func(c context.Context, client *SiloClient) (any, error) {
-			return SaveBadgeSize(c, client, body.Size)
+			saved, err := SaveBadgeSize(c, client, body.Level)
+			if err != nil {
+				return nil, err
+			}
+			out := SizeResult{BadgeSettings: saved}
+			current, err := currentImageScale(c, client)
+			if err != nil || math.Abs(current-saved.ImageScale) < 0.02 {
+				return out, nil
+			}
+			// The artwork scale changed: redraw the imported badge images.
+			job := &Job{ID: newJobID(), State: "running", Started: time.Now(), Log: []string{}}
+			r.jobs.add(job)
+			go func(scale float64) {
+				jctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+				defer cancel()
+				runRescale(jctx, client, job, scale)
+			}(saved.ImageScale)
+			out.Job = job.ID
+			return out, nil
+		}), nil
+	case req.GetMethod() == http.MethodGet && path == "/api/ratings":
+		return r.withClient(ctx, func(c context.Context, client *SiloClient) (any, error) {
+			return ReadRatings(c, client)
+		}), nil
+	case req.GetMethod() == http.MethodPost && path == "/api/ratings":
+		var body struct {
+			Ratings []RatingState `json:"ratings"`
+		}
+		if err := json.Unmarshal(req.GetBody(), &body); err != nil {
+			return errorResponse(http.StatusBadRequest, fmt.Errorf("bad request: %w", err)), nil
+		}
+		if r.jobs.running() {
+			return errorResponse(http.StatusConflict, fmt.Errorf("another job is running; try again when it finishes")), nil
+		}
+		return r.withClient(ctx, func(c context.Context, client *SiloClient) (any, error) {
+			msg, err := SaveRatings(c, client, body.Ratings)
+			if err != nil {
+				return nil, err
+			}
+			return map[string]string{"message": msg}, nil
 		}), nil
 	case req.GetMethod() == http.MethodGet && path == "/api/library":
 		return r.withClient(ctx, func(c context.Context, client *SiloClient) (any, error) {
@@ -192,22 +235,6 @@ func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPReque
 			}
 			return map[string]string{"message": msg}, nil
 		}), nil
-	case req.GetMethod() == http.MethodPost && path == "/api/standardize":
-		if r.jobs.running() {
-			return errorResponse(http.StatusConflict, fmt.Errorf("another job is running")), nil
-		}
-		client := r.rt.siloClient(ctx)
-		if client.APIKey == "" {
-			return errorResponse(http.StatusPreconditionFailed, fmt.Errorf("add an administrator API key in this plugin's settings first")), nil
-		}
-		job := &Job{ID: newJobID(), State: "running", Started: time.Now(), Log: []string{}}
-		r.jobs.add(job)
-		go func() {
-			jctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
-			defer cancel()
-			runStandardize(jctx, client, job)
-		}()
-		return jsonResponse(http.StatusAccepted, map[string]string{"job": job.ID}), nil
 	case req.GetMethod() == http.MethodPost && path == "/api/image":
 		return r.image(ctx, req.GetBody()), nil
 	case req.GetMethod() == http.MethodPost && path == "/api/apply":

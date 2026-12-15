@@ -81,6 +81,18 @@
     background: repeating-conic-gradient(#8882 0 25%, transparent 0 50%) 0 0/10px 10px; border-radius: 4px; }
   .imgcard .used { font-size: 11px; color: var(--muted); }
   .imgcard .del { position: absolute; top: 6px; right: 6px; padding: 2px 8px; font-size: 12px; }
+  .ratings { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+  .rcard { border: 1px solid var(--line); border-radius: 9px; padding: 12px; background: var(--bg); display: flex; flex-direction: column; gap: 10px; }
+  .rcard.off { opacity: .6; }
+  .rcard header { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .rcard .sample { display: inline-flex; align-items: center; gap: 6px; background: #000b; color: #fff; border-radius: 6px; padding: 4px 8px; font-weight: 700; align-self: flex-start; }
+  .rcard .sample img { height: 22px; }
+  .logos { display: flex; gap: 6px; flex-wrap: wrap; }
+  .logos label { border: 1px solid var(--line); border-radius: 7px; padding: 4px; cursor: pointer; display: flex; align-items: center; justify-content: center; min-width: 48px; height: 40px; }
+  .logos label:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .logos input { position: absolute; opacity: 0; pointer-events: none; }
+  .logos img { height: 28px; max-width: 64px; object-fit: contain; }
+  .logos .mark { font-size: 11px; color: var(--muted); padding: 0 4px; }
   button.danger { background: transparent; color: var(--bad); border: 1px solid var(--bad); }
   button.danger:hover { background: var(--bad); color: #fff; }
 </style>
@@ -93,6 +105,7 @@
   <nav class="top">
     <a href="#import">Import a pack</a>
     <a href="#size">Badge size</a>
+    <a href="#ratings">Rating badges</a>
     <a href="#library">Imported badges</a>
     <a class="primary" href="/admin/settings/appearance" target="_top" title="Admin &gt; Configure &gt; Server &gt; Appearance">Poster badges settings ↗</a>
   </nav>
@@ -146,7 +159,6 @@
   <section class="panel hidden" id="applyPanel">
     <h2>3. Apply to Silo</h2>
     <div class="opts">
-      <label><input type="checkbox" id="standardize" checked> Make all badges the same size (trim empty borders so every badge fills Silo's badge height)</label>
       <label><input type="checkbox" id="replace" checked> Replace existing images on the badges this pack covers</label>
       <label><input type="checkbox" id="enable" checked> Turn on badges that receive images</label>
       <label><input type="checkbox" id="combined" checked> Use the Dolby Vision image for "DV HDR10", "DV HDR10+" and "DV HLG" when the pack has no combined badge</label>
@@ -166,23 +178,31 @@
     <h2>Badge size</h2>
     <div class="sizebox">
       <div>
-        <p class="muted" style="margin-top:0">Makes every poster badge larger or smaller, image badges included. This is Silo's own badge size setting for the server-wide default (75% to 200%).</p>
+        <p class="muted" style="margin-top:0">Makes every poster badge larger or smaller. From 75% up this is Silo's own badge size setting for the server-wide default. Extra small and XX small go further by redrawing your imported badge images smaller (Silo's own text badges stay at 75%).</p>
         <div class="slider">
           <button class="secondary" id="sizeDown" title="Smaller" aria-label="Smaller">−</button>
-          <input type="range" id="sizeRange" min="75" max="200" step="5" value="100" aria-label="Badge size">
+          <input type="range" id="sizeRange" min="45" max="200" step="5" value="100" aria-label="Badge size" list="sizeTicks">
+          <datalist id="sizeTicks"><option value="45"></option><option value="60"></option><option value="75"></option><option value="100"></option><option value="125"></option><option value="150"></option><option value="200"></option></datalist>
           <button class="secondary" id="sizeUp" title="Larger" aria-label="Larger">+</button>
           <span class="val" id="sizeVal">100%</span>
         </div>
         <div class="steps">
+          <button class="secondary" data-size="45">XX small</button>
+          <button class="secondary" data-size="60">Extra small</button>
           <button class="secondary" data-size="75">Small</button>
           <button class="secondary" data-size="100">Default</button>
           <button class="secondary" data-size="125">Large</button>
-          <button class="secondary" data-size="150">Larger</button>
-          <button class="secondary" data-size="200">Huge</button>
+          <button class="secondary" data-size="150">Extra large</button>
+          <button class="secondary" data-size="200">XX large</button>
         </div>
         <div class="row" style="margin-top:14px">
           <button id="sizeSave" disabled>Save size</button>
           <span class="muted" id="sizeMsg"></span>
+        </div>
+        <div id="sizeProgress" class="hidden" style="margin-top:10px">
+          <progress id="sizeBar" value="0" max="1"></progress>
+          <div id="sizeText" class="muted"></div>
+          <pre class="log" id="sizeLog"></pre>
         </div>
       </div>
       <div class="poster" aria-label="Preview">
@@ -192,20 +212,22 @@
     </div>
   </section>
 
+  <section class="panel" id="ratings">
+    <h2>Rating badges</h2>
+    <p class="muted" style="margin-top:0">Show ratings on posters with Kometa's rating logos (<a href="https://kometa.wiki/en/latest/defaults/overlays/ratings/" target="_blank" rel="noopener">like Kometa's rating overlays</a>). Silo fills in each title's score beside the logo. The logos are downloaded from Kometa's GitHub when you save.</p>
+    <div class="ratings" id="ratingCards"><span class="muted">Loading…</span></div>
+    <div class="row" style="margin-top:12px">
+      <button id="ratingsSave">Save rating badges</button>
+      <span class="muted" id="ratingsMsg"></span>
+    </div>
+  </section>
+
   <section class="panel" id="library">
     <div class="row" style="justify-content:space-between;margin-bottom:8px">
       <h2 style="margin:0">Imported badges</h2>
-      <div class="row">
-        <button class="secondary" id="libStandardize" title="Trim empty borders and resize every imported badge to the same height">Standardize sizes</button>
-        <button class="secondary" id="libRefresh">Refresh</button>
-      </div>
+      <button class="secondary" id="libRefresh">Refresh</button>
     </div>
     <p class="muted" id="libSummary" style="margin-top:0">Loading…</p>
-    <div id="stdProgress" class="hidden" style="margin-bottom:10px">
-      <progress id="stdBar" value="0" max="1"></progress>
-      <div id="stdText" class="muted"></div>
-      <pre class="log" id="stdLog"></pre>
-    </div>
     <div id="libList"></div>
   </section>
 </main>
@@ -429,7 +451,7 @@
       const body = JSON.stringify({
         packName: currentName, assignments: list,
         replaceExisting: $("#replace").checked, enableBadges: $("#enable").checked, fillCombined: $("#combined").checked,
-        standardize: $("#standardize").checked,
+        imageScale: sizeImageScale,
       });
       if (body.length > 3_500_000) throw new Error("too many converted images for one import; untick some rows and apply in two goes");
       const { job } = await api("api/apply", { method: "POST", body });
@@ -460,8 +482,11 @@
   }
 
   // ---- badge size
-  let sizeSaved = 100, sizeMetrics = { fontSize: 10, paddingBlock: 2 }, previewImages = [];
-  const clampSize = (v) => Math.min(200, Math.max(75, Math.round(v / 5) * 5));
+  let sizeSaved = 100, sizeImageScale = 1, sizeMetrics = { fontSize: 10, paddingBlock: 2 }, previewImages = [];
+  const clampSize = (v) => Math.min(200, Math.max(45, Math.round(v / 5) * 5));
+  // A level splits into Silo's own size (75% to 200%) and, below 75%, the
+  // scale the plugin draws the artwork at inside each badge image.
+  const splitLevel = (v) => ({ style: Math.max(75, v) / 100, image: Math.min(1, v / 75) });
   function setSize(v) {
     v = clampSize(v);
     $("#sizeRange").value = v;
@@ -471,9 +496,11 @@
     renderPreview();
   }
   function renderPreview() {
-    const size = +$("#sizeRange").value / 100;
+    const lv = splitLevel(+$("#sizeRange").value);
+    const size = lv.style;
     const k = 222 / 185; // preview card is 222px wide; Silo's reference card is 185
-    const h = (sizeMetrics.fontSize + 2 * sizeMetrics.paddingBlock) * 1.6 * size * k;
+    // Library images are drawn at the saved artwork scale; preview the new one.
+    const h = (sizeMetrics.fontSize + 2 * sizeMetrics.paddingBlock) * 1.6 * size * k * (lv.image / sizeImageScale);
     const imgs = previewImages.slice(0, 3);
     $("#previewStack").innerHTML = imgs.length
       ? imgs.map((u) => `<img src="${esc(u)}" alt="" style="height:${h.toFixed(1)}px">`).join("")
@@ -487,7 +514,8 @@
   async function loadSize() {
     try {
       const s = await api("api/settings");
-      sizeSaved = clampSize(s.size * 100);
+      sizeSaved = clampSize(s.level * 100);
+      sizeImageScale = s.imageScale || 1;
       sizeMetrics = s.metrics || sizeMetrics;
       setSize(sizeSaved);
     } catch (e) {
@@ -499,13 +527,97 @@
     $("#sizeSave").disabled = true;
     $("#sizeMsg").textContent = "Saving…";
     try {
-      const s = await api("api/settings", { method: "POST", body: JSON.stringify({ size: v / 100 }) });
-      sizeSaved = clampSize(s.size * 100);
+      const s = await api("api/settings", { method: "POST", body: JSON.stringify({ level: v / 100 }) });
+      sizeSaved = clampSize(s.level * 100);
+      sizeImageScale = s.imageScale || 1;
+      if (s.job) {
+        // The artwork scale changed: the plugin redraws the imported badges.
+        $("#sizeProgress").classList.remove("hidden");
+        $("#sizeLog").textContent = "";
+        for (;;) {
+          const j = await api("api/jobs/" + encodeURIComponent(s.job));
+          $("#sizeBar").max = Math.max(1, j.total); $("#sizeBar").value = j.uploaded;
+          $("#sizeLog").textContent = (j.log || []).join("\n");
+          if (j.state === "running") {
+            $("#sizeText").textContent = `Redrawing badge images: ${j.uploaded} of ${j.total}…`;
+            await new Promise((r) => setTimeout(r, 1000));
+            continue;
+          }
+          $("#sizeText").innerHTML = j.state === "done"
+            ? `<span style="color:var(--ok)">${esc(j.summary)}</span>`
+            : `<span style="color:var(--bad)">Failed:</span> ${esc(j.error)}`;
+          break;
+        }
+        await loadLibrary();
+      }
       setSize(sizeSaved);
       $("#sizeMsg").innerHTML = `<span style="color:var(--ok)">Saved ${sizeSaved}%.</span>`;
     } catch (e) {
       $("#sizeMsg").textContent = "Failed: " + e.message;
       $("#sizeSave").disabled = false;
+    }
+  });
+
+  // ---- rating badges
+  const POSITIONS = [["left-edge", "Left edge"], ["right-edge", "Right edge"], ["top-left", "Top left"], ["bottom-left", "Bottom left"], ["bottom-right", "Bottom right"]];
+  const SAMPLE_SCORE = { rating_imdb: "7.8", rating_tmdb: "7.6", rating_rt: "91%", rating_rt_audience: "88%" };
+  let ratings = null;
+  async function loadRatings() {
+    try {
+      ratings = await api("api/ratings");
+      ratings.state.forEach((st) => { if (st.logo === "custom") st.keepable = true; });
+      renderRatings();
+    } catch (e) {
+      $("#ratingCards").innerHTML = `<span class="muted">${esc(e.message)}</span>`;
+    }
+  }
+  function renderRatings() {
+    $("#ratingCards").innerHTML = ratings.badges.map((b, i) => {
+      const st = ratings.state.find((x) => x.id === b.id) || { enabled: false, position: b.defaultPosition, logo: "" };
+      // A badge that is not set up yet starts with Kometa's first logo.
+      if (st.logo === undefined || (st.logo === "" && !st.enabled && !st.touched)) st.logo = b.logos[0].key;
+      const logo = b.logos.find((l) => l.key === st.logo);
+      return `<div class="rcard ${st.enabled ? "" : "off"}" data-i="${i}">
+        <header><label><input type="checkbox" class="r-on" ${st.enabled ? "checked" : ""}> ${esc(b.label)}</label></header>
+        <span class="sample">${logo ? `<img src="${esc(logo.url)}" alt="">` : st.logo === "custom" && st.imageURL ? `<img src="${esc(st.imageURL)}" alt="">` : `<span>${esc(b.label.split(" ")[0])}</span>`}${SAMPLE_SCORE[b.id] || ""}</span>
+        <div class="logos">
+          ${b.logos.map((l) => `<label title="${esc(l.name)}"><input type="radio" name="logo-${i}" value="${esc(l.key)}" ${st.logo === l.key ? "checked" : ""}><img src="${esc(l.url)}" alt="${esc(l.name)}"></label>`).join("")}
+          ${st.logo === "custom" || (st.imageURL && st.keepable) ? `<label title="The image set in Silo now"><input type="radio" name="logo-${i}" value="custom" ${st.logo === "custom" ? "checked" : ""}><img src="${esc(st.imageURL)}" alt="Current image"></label>` : ""}
+          <label title="Silo's own source mark"><input type="radio" name="logo-${i}" value="" ${st.logo === "" ? "checked" : ""}><span class="mark">Silo text</span></label>
+        </div>
+        <select class="r-pos">${POSITIONS.map(([v, t]) => `<option value="${v}" ${st.position === v ? "selected" : ""}>${t}</option>`).join("")}</select>
+      </div>`;
+    }).join("");
+  }
+  $("#ratingCards").addEventListener("change", (e) => {
+    const card = e.target.closest(".rcard");
+    if (!card) return;
+    const b = ratings.badges[+card.dataset.i];
+    let st = ratings.state.find((x) => x.id === b.id);
+    if (!st) { st = { id: b.id, enabled: false, position: b.defaultPosition, logo: b.logos[0].key }; ratings.state.push(st); }
+    if (e.target.classList.contains("r-on")) st.enabled = e.target.checked;
+    if (e.target.type === "radio") { st.logo = e.target.value; st.touched = true; }
+    if (e.target.classList.contains("r-pos")) st.position = e.target.value;
+    renderRatings();
+  });
+  $("#ratingsSave").addEventListener("click", async () => {
+    if (!ratings) return;
+    $("#ratingsSave").disabled = true;
+    $("#ratingsMsg").textContent = "Saving…";
+    try {
+      const body = ratings.badges.map((b) => {
+        const st = ratings.state.find((x) => x.id === b.id) || { enabled: false, position: b.defaultPosition, logo: b.logos[0].key };
+        return { id: b.id, enabled: !!st.enabled, position: st.position || b.defaultPosition, logo: st.logo ?? b.logos[0].key };
+      });
+      const r = await api("api/ratings", { method: "POST", body: JSON.stringify({ ratings: body }) });
+      $("#ratingsMsg").innerHTML = `<span style="color:var(--ok)">${esc(r.message)}</span>`;
+      await loadRatings();
+      loadLibrary();
+      loadStatus();
+    } catch (e) {
+      $("#ratingsMsg").textContent = "Failed: " + e.message;
+    } finally {
+      $("#ratingsSave").disabled = false;
     }
   });
 
@@ -519,7 +631,7 @@
       $("#libSummary").textContent = count
         ? `${count} badge image${count === 1 ? "" : "s"} imported from ${library.packs.length} pack${library.packs.length === 1 ? "" : "s"}. Silo's image library holds ${library.total} of ${library.libraryMax}.`
         : "No badges imported yet.";
-      previewImages = library.packs.flatMap((p) => p.images.filter((i) => i.usedBy.length).map((i) => i.url));
+      previewImages = library.packs.filter((p) => p.name !== "Kometa ratings").flatMap((p) => p.images.filter((i) => i.usedBy.length).map((i) => i.url));
       renderPreview();
       $("#libList").innerHTML = library.packs.map((p, pi) => `
         <div class="packcard">
@@ -568,36 +680,6 @@
     }
   });
   $("#libRefresh").addEventListener("click", loadLibrary);
-  $("#libStandardize").addEventListener("click", async () => {
-    if (!confirm("Trim the empty border of every imported badge and resize them all to the same height? Silo gets new copies of the images and the old ones are deleted.")) return;
-    const btn = $("#libStandardize");
-    btn.disabled = true;
-    $("#stdProgress").classList.remove("hidden");
-    $("#stdText").textContent = "Starting…";
-    $("#stdLog").textContent = "";
-    try {
-      const { job } = await api("api/standardize", { method: "POST", body: "{}" });
-      for (;;) {
-        const j = await api("api/jobs/" + encodeURIComponent(job));
-        $("#stdBar").max = Math.max(1, j.total); $("#stdBar").value = j.uploaded;
-        $("#stdLog").textContent = (j.log || []).join("\n");
-        if (j.state === "running") {
-          $("#stdText").textContent = `Standardizing badges: ${j.uploaded} of ${j.total}…`;
-          await new Promise((r) => setTimeout(r, 1000));
-          continue;
-        }
-        $("#stdText").innerHTML = j.state === "done"
-          ? `<span style="color:var(--ok)">Done.</span> ${esc(j.summary)}`
-          : `<span style="color:var(--bad)">Failed:</span> ${esc(j.error)}`;
-        break;
-      }
-    } catch (e) {
-      $("#stdText").textContent = "Failed: " + e.message;
-    } finally {
-      btn.disabled = false;
-      loadLibrary();
-    }
-  });
 
   // ---- boot
   (async () => {
@@ -605,6 +687,7 @@
     try { const t = await api("api/targets"); targets = t.targets; badgeLabels = t.badges; } catch { /* shown on preview */ }
     loadCatalog(false);
     loadSize();
+    loadRatings();
     loadLibrary();
   })();
 })();
