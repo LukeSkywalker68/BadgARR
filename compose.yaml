@@ -6,6 +6,10 @@ services:
     image: ghcr.io/lukeskywalker68/badgarr:${BADGARR_TAG:-latest}
     container_name: badgarr
     restart: unless-stopped
+    # Docker's default bridge network: no new network per stack, so it also
+    # works on hosts whose network address pools are used up. Set
+    # BADGARR_NETWORK_MODE to another network's name to join that instead.
+    network_mode: ${BADGARR_NETWORK_MODE:-bridge}
     ports:
       - "${BADGARR_PORT:-7979}:7979"
     environment:
