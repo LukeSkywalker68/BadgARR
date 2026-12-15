@@ -1,0 +1,258 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math/big"
+	"net/http"
+	"time"
+)
+
+const (
+	sessionCookie  = "badgarr_session"
+	sessionTTL     = 30 * 24 * time.Hour
+	codeTTL        = 10 * time.Minute
+	codeAttempts   = 5
+	codesPerWindow = 3
+	codeWindow     = 15 * time.Minute
+)
+
+type ctxKey int
+
+const userKey ctxKey = 1
+
+func randomToken() string {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func hashToken(t string) string {
+	h := sha256.Sum256([]byte(t))
+	return hex.EncodeToString(h[:])
+}
+
+func sixDigits() string {
+	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
+	if err != nil {
+		panic(err)
+	}
+	return fmt.Sprintf("%06d", n.Int64())
+}
+
+// codeHash binds a code to its address so equal codes for two addresses
+// never collide.
+func codeHash(email, code string) string { return hashToken(email + "\x00" + code) }
+
+// startSession signs a user in on this browser.
+func (a *App) startSession(w http.ResponseWriter, r *http.Request, u *User) error {
+	token := randomToken()
+	if err := a.store.CreateSession(r.Context(), hashToken(token), u.ID, sessionTTL); err != nil {
+		return err
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookie, Value: token, Path: "/", HttpOnly: true, Secure: a.cfg.Secure(),
+		SameSite: http.SameSiteLaxMode, MaxAge: int(sessionTTL.Seconds()),
+	})
+	return nil
+}
+
+func (a *App) currentUser(r *http.Request) *User {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil || c.Value == "" {
+		return nil
+	}
+	u, err := a.store.SessionUser(r.Context(), hashToken(c.Value))
+	if err != nil {
+		return nil
+	}
+	return u
+}
+
+// withUser puts the signed-in user (if any) on the request.
+func (a *App) withUser(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if u := a.currentUser(r); u != nil {
+			r = r.WithContext(context.WithValue(r.Context(), userKey, u))
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func userOf(r *http.Request) *User {
+	u, _ := r.Context().Value(userKey).(*User)
+	return u
+}
+
+// requireUser answers 401 unless someone is signed in.
+func requireUser(h func(http.ResponseWriter, *http.Request, *User)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		u := userOf(r)
+		if u == nil {
+			writeError(w, http.StatusUnauthorized, errors.New("sign in first"))
+			return
+		}
+		h(w, r, u)
+	}
+}
+
+// csrf guards every state-changing request: the page's own fetch calls add
+// the X-Badgarr header, which a form or link on another site cannot send
+// without a CORS preflight Badgarr never approves.
+func csrf(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+		default:
+			if r.Header.Get("X-Badgarr") != "1" {
+				writeError(w, http.StatusForbidden, errors.New("request blocked: missing X-Badgarr header"))
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// mayCreate says whether a new account may be made for this address.
+func (a *App) mayCreate(ctx context.Context, email string) bool {
+	if a.cfg.Signups == "open" || a.cfg.AllowedEmails[email] {
+		return true
+	}
+	n, err := a.store.CountUsers(ctx)
+	return err == nil && n == 0 // the very first account sets the server up
+}
+
+// signIn finds or creates the account for a verified identity.
+func (a *App) signIn(ctx context.Context, provider, subject, email, name, avatar string) (*User, error) {
+	if subject != "" {
+		if u, err := a.store.UserByIdentity(ctx, provider, subject); err == nil {
+			a.store.UpdateProfile(ctx, u.ID, name, avatar)
+			return u, nil
+		}
+	}
+	email = normEmail(email)
+	if email == "" {
+		return nil, errors.New("your account has no verified email address")
+	}
+	u, err := a.store.UserByEmail(ctx, email)
+	if errors.Is(err, ErrNotFound) {
+		if !a.mayCreate(ctx, email) {
+			return nil, errors.New("this Badgarr server is not taking new accounts; ask its owner to add your email address")
+		}
+		u, err = a.store.CreateUser(ctx, email, name, avatar)
+		if err == nil {
+			slog.Info("account created", "user", u.ID, "provider", provider, "admin", u.IsAdmin)
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if subject != "" {
+		if err := a.store.LinkIdentity(ctx, provider, subject, u.ID); err != nil {
+			return nil, err
+		}
+	}
+	a.store.UpdateProfile(ctx, u.ID, name, avatar)
+	return u, nil
+}
+
+// POST /auth/email/start {email}
+func (a *App) emailStart(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Email string `json:"email"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	email := normEmail(body.Email)
+	if email == "" {
+		writeError(w, http.StatusBadRequest, errors.New("enter a valid email address"))
+		return
+	}
+	if !a.ipLimit.Allow(clientIP(r)) {
+		writeError(w, http.StatusTooManyRequests, errors.New("too many sign-in attempts; wait a few minutes"))
+		return
+	}
+	ctx := r.Context()
+	// The same answer whether or not the address has an account, so the
+	// form cannot be used to find out who uses this server.
+	ok := map[string]string{"message": "If this address can sign in, a 6-digit code is on its way. It works for 10 minutes."}
+	_, err := a.store.UserByEmail(ctx, email)
+	if errors.Is(err, ErrNotFound) && !a.mayCreate(ctx, email) {
+		writeJSON(w, http.StatusOK, ok)
+		return
+	}
+	if n, err := a.store.RecentCodes(ctx, email, time.Now().Add(-codeWindow)); err != nil || n >= codesPerWindow {
+		writeError(w, http.StatusTooManyRequests, errors.New("a code was sent several times already; wait 15 minutes or use the last code"))
+		return
+	}
+	code := sixDigits()
+	if err := a.store.AddCode(ctx, email, codeHash(email, code), codeTTL); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if err := a.mailer.SendCode(ctx, email, code); err != nil {
+		slog.Error("sending sign-in code", "err", err)
+		writeError(w, http.StatusBadGateway, errors.New("the sign-in email could not be sent; check the SMTP settings"))
+		return
+	}
+	writeJSON(w, http.StatusOK, ok)
+}
+
+// POST /auth/email/verify {email, code}
+func (a *App) emailVerify(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Email string `json:"email"`
+		Code  string `json:"code"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	email := normEmail(body.Email)
+	if email == "" || len(body.Code) != 6 {
+		writeError(w, http.StatusBadRequest, errors.New("enter the 6-digit code from the email"))
+		return
+	}
+	if !a.ipLimit.Allow(clientIP(r)) {
+		writeError(w, http.StatusTooManyRequests, errors.New("too many sign-in attempts; wait a few minutes"))
+		return
+	}
+	ok, err := a.store.UseCode(r.Context(), email, codeHash(email, body.Code), codeAttempts)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if !ok {
+		writeError(w, http.StatusUnauthorized, errors.New("that code is wrong or has expired"))
+		return
+	}
+	u, err := a.signIn(r.Context(), "email", "", email, "", "")
+	if err != nil {
+		writeError(w, http.StatusForbidden, err)
+		return
+	}
+	if err := a.startSession(w, r, u); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": u})
+}
+
+// POST /auth/logout
+func (a *App) logout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		a.store.DeleteSession(r.Context(), hashToken(c.Value))
+	}
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: a.cfg.Secure(), SameSite: http.SameSiteLaxMode})
+	writeJSON(w, http.StatusOK, map[string]string{"message": "Signed out."})
+}

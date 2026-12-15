@@ -1,0 +1,13 @@
+services:
+  badgarr:
+    image: ghcr.io/lukeskywalker68/badgarr:latest
+    container_name: badgarr
+    restart: unless-stopped
+    ports:
+      - "7979:7979"
+    env_file: .env
+    volumes:
+      - badgarr-data:/data
+
+volumes:
+  badgarr-data:
