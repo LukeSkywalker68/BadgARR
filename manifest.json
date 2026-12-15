@@ -1,0 +1,76 @@
+{
+  "plugin_id": "community.nuvio-badges",
+  "version": "0.1.0",
+  "checksum": "__CHECKSUM__",
+  "silo_api_version": "v1",
+  "category": "Appearance",
+  "supported_platforms": [
+    { "os": "darwin", "arch": "arm64" },
+    { "os": "freebsd", "arch": "amd64" },
+    { "os": "freebsd", "arch": "arm64" },
+    { "os": "linux", "arch": "amd64" },
+    { "os": "linux", "arch": "arm64" }
+  ],
+  "presentation": {
+    "display_name": "Nuvio Badge Importer",
+    "summary": "Import poster badge packs from nuviobadges.com (Nuvio badge JSON) into Silo's Poster badges.",
+    "description_markdown": "Browse the badge packs listed on [nuviobadges.com](https://nuviobadges.com/#packs), or paste any Nuvio badge URL or JSON file. The plugin reads each badge's regex and image, maps it to the matching Silo poster badge value (for example `4K` to `resolution` / `2160p`, `Dolby Vision` to `hdr` / `DV`, `Atmos` to `audio` / `Atmos`), uploads the images to Silo's badge image library and writes them into the server-wide Poster badges default (Admin > Configure > Server > Appearance > Poster badges).\n\nYou can review and change every mapping before anything is written.",
+    "setup_markdown": "1. In Silo, create an API key for an administrator account.\n2. Open this plugin's settings and paste the key under **Silo API access**. Leave the server URL empty unless the plugin cannot reach Silo on its internal address.\n3. Open **Nuvio Badges** from the admin sidebar, pick a pack, review the mapping and press **Apply**.\n4. Check the result under Admin > Configure > Server > Appearance > Poster badges.",
+    "source_url": "https://github.com/LukeSkywalker68/silo-plugin-nuvio-badges",
+    "support_url": "https://github.com/LukeSkywalker68/silo-plugin-nuvio-badges/issues",
+    "publisher_name": "Community",
+    "license_spdx": "MIT"
+  },
+  "capabilities": [
+    {
+      "type": "http_routes.v1",
+      "id": "ui",
+      "display_name": "Nuvio badge importer",
+      "description": "Admin page that imports Nuvio badge packs into Silo poster badges."
+    }
+  ],
+  "http_routes": [
+    {
+      "id": "page",
+      "method": "GET",
+      "path": "/",
+      "access": "admin",
+      "navigable": true,
+      "navigation_label": "Nuvio Badges",
+      "navigation_kind": "admin"
+    },
+    { "id": "status", "method": "GET", "path": "/api/status", "access": "admin" },
+    { "id": "packs", "method": "GET", "path": "/api/packs", "access": "admin" },
+    { "id": "targets", "method": "GET", "path": "/api/targets", "access": "admin" },
+    { "id": "preview", "method": "POST", "path": "/api/preview", "access": "admin" },
+    { "id": "apply", "method": "POST", "path": "/api/apply", "access": "admin" },
+    { "id": "jobs", "method": "GET", "path": "/api/jobs/*", "access": "admin" }
+  ],
+  "global_config_schema": [
+    {
+      "key": "silo",
+      "title": "Silo API access",
+      "description": "An administrator API key lets the plugin upload badge images and save the server-wide Poster badges default.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"api_key\":{\"type\":\"string\"},\"server_url\":{\"type\":\"string\"}},\"additionalProperties\":false}",
+      "required": true,
+      "admin_form": {
+        "submit_label": "Save Silo API access",
+        "fields": [
+          {
+            "key": "api_key",
+            "label": "Admin API key",
+            "description": "API key of an administrator account.",
+            "control": "ADMIN_FORM_CONTROL_PASSWORD",
+            "secret": true
+          },
+          {
+            "key": "server_url",
+            "label": "Silo server URL (optional)",
+            "description": "Leave empty to use Silo's internal address. Example: http://127.0.0.1:8090",
+            "control": "ADMIN_FORM_CONTROL_TEXT"
+          }
+        ]
+      }
+    }
+  ]
+}

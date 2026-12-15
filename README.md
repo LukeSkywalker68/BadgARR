@@ -1,0 +1,62 @@
+# Nuvio Badge Importer for Silo
+
+A [Silo](https://github.com/Silo-Server) plugin that imports poster badge packs from
+[nuviobadges.com](https://nuviobadges.com/#packs) — or any Nuvio badge JSON — into Silo's
+**Poster badges** (Admin > Configure > Server > Appearance > Poster badges).
+
+## What it does
+
+Nuvio badges are regex filters on release names, each with an image. Silo's poster badges are
+fixed badges (`resolution`, `hdr`, `audio`, …) whose values can each show an uploaded image.
+The plugin bridges the two:
+
+1. Lists every pack on nuviobadges.com (live, from the site's own index), or loads a pack URL,
+   an uploaded `.json` file, or pasted JSON.
+2. Runs each badge's regex against sample release names for every Silo value and proposes the
+   most specific match — `4K` → `resolution` / `2160p`, `Dolby Vision` → `hdr` / `DV`,
+   `DD+` → `audio` / `EAC3`, `x265` → `video_codec` / `H.265`, `IMAX` → `edition` / `IMAX`, and so on.
+3. Shows the mapping so you can change or skip any row.
+4. Uploads the images to Silo's badge image library and writes them into the server-wide
+   Poster badges default (`defaults.card_overlays`), keeping every other setting as it was.
+
+Badges with no Silo equivalent (streaming services, languages, debrid, SeaDex…) and text-only
+badges are skipped: Silo draws its own text badges.
+
+## Install
+
+### From a plugin repository (recommended)
+
+1. Admin > Plugins > Repositories > **Add repository**, URL:
+   `https://github.com/LukeSkywalker68/silo-plugin-nuvio-badges/releases/latest/download/repository.json`
+2. Install **Nuvio Badge Importer** from the catalog.
+
+### Upload the binary
+
+Download `plugin-<os>-<arch>` for your server from the
+[latest release](../../releases/latest) and upload it in Admin > Plugins.
+
+## Set up
+
+1. Create an API key for an **administrator** account in Silo.
+2. Admin > Plugins > Nuvio Badge Importer > settings: paste the key under **Silo API access**.
+   Leave the server URL empty unless the plugin cannot reach Silo on its internal address.
+3. Open **Nuvio Badges** in the admin sidebar.
+
+## Notes
+
+- Silo's image library holds 256 images and each badge up to 32 value images.
+- Profiles that saved their own Poster badges keep their own setting; reset it in that profile to
+  follow the new server default.
+- With the combined `resolution_hdr` / `resolution_hdr_audio` badges turned on, Silo hides the
+  separate badges that carry these images.
+- Images belong to each pack's creator; check their license before you use them.
+
+## Develop
+
+```bash
+make test
+make build
+```
+
+Releases: push a `v*` tag. The workflow in `.github/workflows/release.yml` builds the binaries,
+attests them, and publishes `repository.json` for Silo.

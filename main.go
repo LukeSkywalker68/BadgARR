@@ -1,0 +1,311 @@
+// Command silo-plugin-nuvio-badges is a Silo plugin that imports badge packs
+// from nuviobadges.com (Nuvio badge JSON) into Silo's Poster badges.
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	goruntime "runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/hashicorp/go-hclog"
+
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/httproute"
+	publicmanifest "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/manifest"
+	sdkruntime "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/runtime"
+	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/runtimedefault"
+)
+
+// version is set at build time: -ldflags "-X main.version=1.2.3".
+var version string
+
+//go:embed manifest.json
+var manifestJSON []byte
+
+//go:embed web/index.html
+var indexHTML []byte
+
+const defaultServerURL = "http://127.0.0.1:8090"
+
+type settings struct {
+	APIKey    string
+	ServerURL string
+}
+
+type runtimeServer struct {
+	runtimedefault.Server
+	manifest *pluginv1.PluginManifest
+
+	mu  sync.RWMutex
+	cfg settings
+}
+
+func (s *runtimeServer) GetManifest(context.Context, *pluginv1.GetManifestRequest) (*pluginv1.GetManifestResponse, error) {
+	return &pluginv1.GetManifestResponse{Manifest: s.manifest}, nil
+}
+
+// Configure receives the admin's saved settings. The API key is a secret:
+// it is kept in memory only.
+func (s *runtimeServer) Configure(_ context.Context, req *pluginv1.ConfigureRequest) (*pluginv1.ConfigureResponse, error) {
+	var cfg settings
+	for _, entry := range req.GetConfig() {
+		if entry.GetKey() != "silo" || entry.GetValue() == nil {
+			continue
+		}
+		fields := entry.GetValue().GetFields()
+		cfg.APIKey = strings.TrimSpace(fields["api_key"].GetStringValue())
+		cfg.ServerURL = strings.TrimRight(strings.TrimSpace(fields["server_url"].GetStringValue()), "/")
+	}
+	s.mu.Lock()
+	s.cfg = cfg
+	s.mu.Unlock()
+	return &pluginv1.ConfigureResponse{}, nil
+}
+
+func (s *runtimeServer) siloClient(ctx context.Context) *SiloClient {
+	s.mu.RLock()
+	cfg := s.cfg
+	s.mu.RUnlock()
+	base := cfg.ServerURL
+	if base == "" {
+		if host := sdkruntime.Host(); host != nil {
+			hctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			if info, err := host.GetHostInfo(hctx); err == nil {
+				base = firstNonEmpty(info.InternalBaseURL, info.PublicBaseURL)
+			}
+			cancel()
+		}
+	}
+	if base == "" {
+		base = defaultServerURL
+	}
+	return &SiloClient{BaseURL: strings.TrimRight(base, "/"), APIKey: cfg.APIKey, HTTP: &http.Client{Timeout: 60 * time.Second}}
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}
+
+type routesServer struct {
+	pluginv1.UnimplementedHttpRoutesServer
+	rt     *runtimeServer
+	jobs   *jobStore
+	logger hclog.Logger
+}
+
+func jsonResponse(status int, v any) *pluginv1.HandleHTTPResponse {
+	body, _ := json.Marshal(v)
+	return &pluginv1.HandleHTTPResponse{
+		StatusCode: int32(status),
+		Headers:    map[string]string{"Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"},
+		Body:       body,
+	}
+}
+
+func errorResponse(status int, err error) *pluginv1.HandleHTTPResponse {
+	return jsonResponse(status, map[string]string{"error": err.Error()})
+}
+
+func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPRequest) (*pluginv1.HandleHTTPResponse, error) {
+	// The host already enforces "access": "admin"; check again so a host
+	// misconfiguration never exposes the admin key's powers.
+	viewer, ok := httproute.ViewerOf(req)
+	if !ok || !viewer.Admin {
+		return errorResponse(http.StatusForbidden, fmt.Errorf("administrators only")), nil
+	}
+	path := req.GetPath()
+	switch {
+	case req.GetMethod() == http.MethodGet && (path == "/" || path == ""):
+		return &pluginv1.HandleHTTPResponse{
+			StatusCode: http.StatusOK,
+			Headers: map[string]string{
+				"Content-Type":  "text/html; charset=utf-8",
+				"Cache-Control": "no-store",
+			},
+			Body: indexHTML,
+		}, nil
+	case req.GetMethod() == http.MethodGet && path == "/api/status":
+		return r.status(ctx), nil
+	case req.GetMethod() == http.MethodGet && path == "/api/packs":
+		refresh := false
+		if q := req.GetQuery(); q != nil {
+			if v, ok := q.GetFields()["refresh"]; ok {
+				refresh = queryString(v) != ""
+			}
+		}
+		cat, err := LoadCatalog(ctx, refresh)
+		if err != nil {
+			return errorResponse(http.StatusBadGateway, err), nil
+		}
+		return jsonResponse(http.StatusOK, cat), nil
+	case req.GetMethod() == http.MethodGet && path == "/api/targets":
+		return jsonResponse(http.StatusOK, map[string]any{"targets": Targets, "badges": BadgeLabels}), nil
+	case req.GetMethod() == http.MethodPost && path == "/api/preview":
+		return r.preview(ctx, req.GetBody()), nil
+	case req.GetMethod() == http.MethodPost && path == "/api/apply":
+		return r.apply(ctx, req.GetBody()), nil
+	case req.GetMethod() == http.MethodGet && strings.HasPrefix(path, "/api/jobs/"):
+		job := r.jobs.get(strings.TrimPrefix(path, "/api/jobs/"))
+		if job == nil {
+			return errorResponse(http.StatusNotFound, fmt.Errorf("no such import (the plugin may have restarted)")), nil
+		}
+		return &pluginv1.HandleHTTPResponse{
+			StatusCode: http.StatusOK,
+			Headers:    map[string]string{"Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"},
+			Body:       job.snapshot(),
+		}, nil
+	}
+	return errorResponse(http.StatusNotFound, fmt.Errorf("not found")), nil
+}
+
+// queryString reads a query value the host sent as a string or a list.
+func queryString(v interface {
+	GetStringValue() string
+}) string {
+	return v.GetStringValue()
+}
+
+func (r *routesServer) status(ctx context.Context) *pluginv1.HandleHTTPResponse {
+	client := r.rt.siloClient(ctx)
+	out := map[string]any{"server": client.BaseURL, "configured": client.APIKey != "", "version": r.rt.manifest.GetVersion()}
+	if client.APIKey == "" {
+		out["ok"] = false
+		out["message"] = "Add an administrator API key in this plugin's settings (Admin > Plugins > Nuvio Badge Importer)."
+		return jsonResponse(http.StatusOK, out)
+	}
+	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	cfg, err := client.OverlayConfig(cctx)
+	if err != nil {
+		out["ok"] = false
+		out["message"] = err.Error()
+		return jsonResponse(http.StatusOK, out)
+	}
+	if _, _, err := client.StoredCardOverlays(cctx); err != nil {
+		out["ok"] = false
+		out["message"] = "The API key cannot read admin settings; it must belong to an administrator. " + err.Error()
+		return jsonResponse(http.StatusOK, out)
+	}
+	out["ok"] = cfg.ImageUploadsAvailable
+	out["images"] = len(cfg.Images)
+	out["imageLimit"] = maxLibrarySize
+	if !cfg.ImageUploadsAvailable {
+		out["message"] = "This Silo server has no storage for badge images, so packs cannot be imported."
+	}
+	return jsonResponse(http.StatusOK, out)
+}
+
+type previewRequest struct {
+	URL  string `json:"url"`
+	JSON string `json:"json"`
+	Name string `json:"name"`
+}
+
+func (r *routesServer) preview(ctx context.Context, body []byte) *pluginv1.HandleHTTPResponse {
+	var req previewRequest
+	if err := json.Unmarshal(body, &req); err != nil {
+		return errorResponse(http.StatusBadRequest, fmt.Errorf("bad request: %w", err))
+	}
+	data := []byte(req.JSON)
+	if strings.TrimSpace(req.JSON) == "" {
+		if strings.TrimSpace(req.URL) == "" {
+			return errorResponse(http.StatusBadRequest, fmt.Errorf("give a pack URL or paste its JSON"))
+		}
+		fetched, err := fetchURL(ctx, req.URL, 16<<20)
+		if err != nil {
+			return errorResponse(http.StatusBadGateway, fmt.Errorf("cannot download the pack: %w", err))
+		}
+		data = fetched
+	}
+	pack, err := ParsePack(data)
+	if err != nil {
+		return errorResponse(http.StatusUnprocessableEntity, err)
+	}
+	rows := BuildMapping(pack)
+	counts := map[string]int{}
+	for _, row := range rows {
+		counts[row.Status]++
+	}
+	return jsonResponse(http.StatusOK, map[string]any{"name": req.Name, "rows": rows, "counts": counts})
+}
+
+func (r *routesServer) apply(ctx context.Context, body []byte) *pluginv1.HandleHTTPResponse {
+	var req ApplyRequest
+	if err := json.Unmarshal(body, &req); err != nil {
+		return errorResponse(http.StatusBadRequest, fmt.Errorf("bad request: %w", err))
+	}
+	if err := req.validate(); err != nil {
+		return errorResponse(http.StatusUnprocessableEntity, err)
+	}
+	if r.jobs.running() {
+		return errorResponse(http.StatusConflict, fmt.Errorf("an import is already running"))
+	}
+	client := r.rt.siloClient(ctx)
+	if client.APIKey == "" {
+		return errorResponse(http.StatusPreconditionFailed, fmt.Errorf("add an administrator API key in this plugin's settings first"))
+	}
+	job := &Job{ID: newJobID(), State: "running", Started: time.Now(), Log: []string{}}
+	r.jobs.add(job)
+	go func() {
+		jctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+		defer cancel()
+		runApply(jctx, client, req, job)
+		r.logger.Info("nuvio badge import finished", "job", job.ID, "state", job.State)
+	}()
+	return jsonResponse(http.StatusAccepted, map[string]string{"job": job.ID})
+}
+
+func main() {
+	logger := hclog.New(&hclog.LoggerOptions{Name: "nuvio-badges"})
+	manifest, err := loadManifest()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "load manifest: %v\n", err)
+		os.Exit(1)
+	}
+	rt := &runtimeServer{manifest: manifest}
+	sdkruntime.Serve(sdkruntime.ServeConfig{
+		Logger: logger,
+		Servers: sdkruntime.CapabilityServers{
+			Runtime:    rt,
+			HttpRoutes: &routesServer{rt: rt, jobs: &jobStore{jobs: map[string]*Job{}}, logger: logger},
+		},
+	})
+}
+
+func loadManifest() (*pluginv1.PluginManifest, error) {
+	manifest, err := publicmanifest.Load(manifestJSON)
+	if err != nil {
+		return nil, fmt.Errorf("load embedded manifest: %w", err)
+	}
+	if version != "" {
+		manifest.Version = strings.TrimPrefix(version, "v")
+	}
+	executablePath, err := os.Executable()
+	if err != nil {
+		return nil, fmt.Errorf("resolve executable path: %w", err)
+	}
+	binaryData, err := os.ReadFile(executablePath)
+	if err != nil {
+		return nil, fmt.Errorf("read executable %q: %w", executablePath, err)
+	}
+	checksum := sha256.Sum256(binaryData)
+	manifest.Checksum = hex.EncodeToString(checksum[:])
+	if len(manifest.GetSupportedPlatforms()) == 0 {
+		manifest.SupportedPlatforms = []*pluginv1.SupportedPlatform{{Os: goruntime.GOOS, Arch: goruntime.GOARCH}}
+	}
+	return manifest, nil
+}

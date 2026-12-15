@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nuvio Badges</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #0f1115; --panel: #171a21; --line: #2a2f3a; --text: #e8eaf0; --muted: #9aa3b2;
+    --accent: #6ea8ff; --ok: #4cc38a; --warn: #e5b454; --bad: #ef6b6b; --chip: #222733;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f6f7f9; --panel: #fff; --line: #dde1e8; --text: #161a22; --muted: #5d6675; --chip: #eef1f5; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px 20px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  p.sub { color: var(--muted); margin: 0 0 20px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  input[type=text], input[type=search], select, textarea {
+    background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; font: inherit;
+  }
+  input[type=text], input[type=search] { flex: 1; min-width: 220px; }
+  textarea { width: 100%; min-height: 90px; font-family: ui-monospace, monospace; font-size: 12px; }
+  button { background: var(--accent); color: #fff; border: 0; border-radius: 7px; padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; }
+  button.secondary { background: var(--chip); color: var(--text); border: 1px solid var(--line); }
+  button:disabled { opacity: .5; cursor: default; }
+  .status { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--chip); }
+  .status.ok { border-color: var(--ok); } .status.bad { border-color: var(--bad); }
+  .tabs { display: flex; gap: 4px; margin-bottom: 12px; }
+  .tabs button { background: transparent; color: var(--muted); border: 1px solid transparent; }
+  .tabs button.active { background: var(--chip); color: var(--text); border-color: var(--line); }
+  .packs { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; max-height: 520px; overflow: auto; padding: 2px; }
+  .pack { border: 1px solid var(--line); border-radius: 9px; padding: 10px; cursor: pointer; background: var(--bg); }
+  .pack:hover, .pack.sel { border-color: var(--accent); }
+  .pack .name { font-weight: 600; }
+  .pack .meta { color: var(--muted); font-size: 12px; }
+  .pack .prev { display: flex; gap: 4px; margin-top: 8px; height: 26px; align-items: center; overflow: hidden; border-radius: 5px; padding: 3px; }
+  .pack .prev.dark { background: #1b1d22; } .pack .prev.light { background: #e9ebef; }
+  .pack .prev img { height: 20px; max-width: 70px; object-fit: contain; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; position: sticky; top: 0; background: var(--panel); }
+  td img { height: 26px; max-width: 110px; object-fit: contain; background: repeating-conic-gradient(#8882 0 25%, transparent 0 50%) 0 0/10px 10px; border-radius: 4px; }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 99px; font-size: 11px; background: var(--chip); color: var(--muted); }
+  .tag.mapped { color: var(--ok); } .tag.superseded { color: var(--warn); }
+  .muted { color: var(--muted); }
+  .tablewrap { max-height: 560px; overflow: auto; }
+  .opts label { display: flex; gap: 6px; align-items: center; }
+  progress { width: 100%; height: 10px; }
+  pre.log { white-space: pre-wrap; font-size: 12px; color: var(--muted); max-height: 200px; overflow: auto; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Nuvio Badges</h1>
+  <p class="sub">Import a badge pack from <a href="https://nuviobadges.com/#packs" target="_blank" rel="noopener">nuviobadges.com</a> into Silo's Poster badges (Admin &gt; Configure &gt; Server &gt; Appearance &gt; Poster badges).</p>
+
+  <div id="status" class="status panel">Checking the connection to Silo…</div>
+
+  <section class="panel">
+    <h2>1. Choose a pack</h2>
+    <div class="tabs">
+      <button class="active" data-tab="browse">Browse nuviobadges.com</button>
+      <button data-tab="url">Pack URL</button>
+      <button data-tab="file">Upload / paste JSON</button>
+    </div>
+    <div data-pane="browse">
+      <div class="row" style="margin-bottom:10px">
+        <input type="search" id="q" placeholder="Search packs, creators, styles…">
+        <select id="collection"><option value="">All collections</option></select>
+        <select id="kind"><option value="image">Image badges</option><option value="">All kinds</option></select>
+        <button class="secondary" id="refresh">Refresh list</button>
+      </div>
+      <div id="packs" class="packs"><span class="muted">Loading packs…</span></div>
+    </div>
+    <div data-pane="url" class="hidden">
+      <div class="row">
+        <input type="text" id="url" placeholder="https://raw.githubusercontent.com/…/badges.json">
+        <button id="loadUrl">Load pack</button>
+      </div>
+      <p class="muted">Any Nuvio badge URL works (GitHub raw, Gist raw, or the creator's site). GitHub page links are converted to raw links.</p>
+    </div>
+    <div data-pane="file" class="hidden">
+      <div class="row" style="margin-bottom:8px"><input type="file" id="file" accept=".json,application/json"></div>
+      <textarea id="json" placeholder='{"groups":[…],"filters":[…]}'></textarea>
+      <div class="row" style="margin-top:8px"><button id="loadJson">Load JSON</button></div>
+    </div>
+  </section>
+
+  <section class="panel hidden" id="mapPanel">
+    <h2>2. Review the mapping — <span id="packName"></span></h2>
+    <p class="muted" id="counts"></p>
+    <div class="row" style="margin-bottom:8px">
+      <label><input type="checkbox" id="showAll"> Show badges that will be skipped</label>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th style="width:36px"></th><th>Badge</th><th>Image</th><th>Nuvio group</th><th>Silo badge value</th><th>Status</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel hidden" id="applyPanel">
+    <h2>3. Apply to Silo</h2>
+    <div class="opts">
+      <label><input type="checkbox" id="replace" checked> Replace existing images on the badges this pack covers</label>
+      <label><input type="checkbox" id="enable" checked> Turn on badges that receive images</label>
+      <label><input type="checkbox" id="combined" checked> Use the Dolby Vision image for "DV HDR10", "DV HDR10+" and "DV HLG" when the pack has no combined badge</label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="apply">Apply <span id="applyCount"></span></button>
+      <span class="muted">Uploads the images to Silo's badge image library and saves the server-wide Poster badges default.</span>
+    </div>
+    <div id="progress" class="hidden" style="margin-top:12px">
+      <progress id="bar" value="0" max="1"></progress>
+      <div id="progressText" class="muted"></div>
+      <pre class="log" id="log"></pre>
+    </div>
+  </section>
+</main>
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const api = async (path, opts = {}) => {
+    const res = await fetch(path, { credentials: "same-origin", headers: { "Content-Type": "application/json" }, ...opts });
+    let data = null;
+    try { data = await res.json(); } catch { /* not json */ }
+    if (!res.ok) throw new Error((data && data.error) || `Request failed (${res.status})`);
+    return data;
+  };
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  let targets = [], badgeLabels = {}, catalog = null, rows = [], currentName = "", selectedPack = null;
+
+  // ---- status
+  async function loadStatus() {
+    const el = $("#status");
+    try {
+      const s = await api("api/status");
+      el.className = "status panel " + (s.ok ? "ok" : "bad");
+      el.textContent = s.ok
+        ? `Connected to Silo at ${s.server}. Badge image library: ${s.images} of ${s.imageLimit} images used.`
+        : `Not ready: ${s.message || "unknown problem"} (server: ${s.server})`;
+    } catch (e) {
+      el.className = "status panel bad";
+      el.textContent = "Cannot check the connection: " + e.message;
+    }
+  }
+
+  // ---- tabs
+  document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("active", x === b));
+    document.querySelectorAll("[data-pane]").forEach((p) => p.classList.toggle("hidden", p.dataset.pane !== b.dataset.tab));
+  }));
+
+  // ---- catalog
+  async function loadCatalog(refresh) {
+    $("#packs").innerHTML = '<span class="muted">Loading packs…</span>';
+    try {
+      catalog = await api("api/packs" + (refresh ? "?refresh=1" : ""));
+      const sel = $("#collection");
+      sel.innerHTML = '<option value="">All collections</option>' +
+        (catalog.collections || []).map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
+      renderPacks();
+    } catch (e) {
+      $("#packs").innerHTML = `<span class="muted">${esc(e.message)} — use the "Pack URL" tab instead.</span>`;
+    }
+  }
+  function renderPacks() {
+    const q = $("#q").value.trim().toLowerCase();
+    const col = $("#collection").value, kind = $("#kind").value;
+    const list = (catalog?.packs || []).filter((p) =>
+      (!col || p.collection === col) && (!kind || p.kind === kind) &&
+      (!q || [p.name, p.creator, p.note, (p.groupNames || []).join(" ")].join(" ").toLowerCase().includes(q)));
+    $("#packs").innerHTML = list.length ? list.map((p, i) => `
+      <div class="pack ${selectedPack === p.url ? "sel" : ""}" data-url="${esc(p.url)}" data-name="${esc(p.name)}">
+        <div class="name">${esc(p.name)}</div>
+        <div class="meta">${esc(p.creator)} · ${p.badges} badges${p.note ? " · " + esc(p.note) : ""}${p.animated ? " · animated" : ""}</div>
+        <div class="prev ${p.bg === "light" ? "light" : "dark"}">${(p.preview || []).map((x) => `<img loading="lazy" alt="${esc(x.n)}" title="${esc(x.n)}" src="${esc(x.i)}">`).join("")}</div>
+      </div>`).join("") : '<span class="muted">No pack matches.</span>';
+  }
+  $("#packs").addEventListener("click", (e) => {
+    const card = e.target.closest(".pack");
+    if (!card) return;
+    selectedPack = card.dataset.url;
+    renderPacks();
+    preview({ url: card.dataset.url, name: card.dataset.name });
+  });
+  ["#q", "#collection", "#kind"].forEach((s) => $(s).addEventListener("input", renderPacks));
+  $("#refresh").addEventListener("click", () => loadCatalog(true));
+  $("#loadUrl").addEventListener("click", () => {
+    const url = $("#url").value.trim();
+    if (url) preview({ url, name: url.split("/").pop().replace(/\.json$/i, "") });
+  });
+  $("#file").addEventListener("change", async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    $("#json").value = await f.text();
+    preview({ json: $("#json").value, name: f.name.replace(/\.json$/i, "") });
+  });
+  $("#loadJson").addEventListener("click", () => {
+    if ($("#json").value.trim()) preview({ json: $("#json").value, name: "Pasted pack" });
+  });
+
+  // ---- mapping
+  const STATUS_TEXT = { mapped: "will import", superseded: "covered by another badge", unmapped: "no Silo equivalent", "text-only": "text badge (no image)", disabled: "disabled in pack" };
+  async function preview(body) {
+    $("#mapPanel").classList.remove("hidden");
+    $("#rows").innerHTML = '<tr><td colspan="6" class="muted">Reading the pack…</td></tr>';
+    $("#applyPanel").classList.add("hidden");
+    try {
+      const res = await api("api/preview", { method: "POST", body: JSON.stringify(body) });
+      currentName = body.name || res.name || "Pack";
+      $("#packName").textContent = currentName;
+      rows = res.rows.map((r) => ({ ...r, choice: r.targets[0] || "", include: r.status === "mapped" }));
+      // A badge can win several values (rare): keep the extra ones as their own rows.
+      const extra = [];
+      rows.forEach((r) => r.targets.slice(1).forEach((t) => extra.push({ ...r, choice: t, include: true, extra: true })));
+      rows = rows.concat(extra);
+      const c = res.counts;
+      $("#counts").textContent = `${res.rows.length} badges: ${c.mapped || 0} map to Silo values, ${c.superseded || 0} covered by a more specific badge, ${c.unmapped || 0} have no Silo equivalent (streaming services, languages…), ${c["text-only"] || 0} are text-only.`;
+      renderRows();
+      $("#applyPanel").classList.remove("hidden");
+    } catch (e) {
+      $("#rows").innerHTML = `<tr><td colspan="6" style="color:var(--bad)">${esc(e.message)}</td></tr>`;
+    }
+  }
+  function targetOptions(selected, candidates) {
+    const cands = new Set(candidates || []);
+    const groups = {};
+    targets.forEach((t) => (groups[t.badge] ||= []).push(t));
+    let html = '<option value="">— skip —</option>';
+    for (const [badge, list] of Object.entries(groups)) {
+      html += `<optgroup label="${esc(badgeLabels[badge] || badge)}">` + list.map((t) => {
+        const id = `${t.badge}|${t.key}`;
+        return `<option value="${esc(id)}" ${id === selected ? "selected" : ""}>${esc(t.key)}${cands.has(id) ? " ✓" : ""}</option>`;
+      }).join("") + "</optgroup>";
+    }
+    return html;
+  }
+  function renderRows() {
+    const showAll = $("#showAll").checked;
+    const html = rows.map((r, i) => {
+      if (!showAll && !r.include && r.status !== "mapped" && r.status !== "superseded") return "";
+      const canPick = !!r.imageURL;
+      return `<tr>
+        <td><input type="checkbox" data-i="${i}" class="inc" ${r.include ? "checked" : ""} ${canPick ? "" : "disabled"}></td>
+        <td>${esc(r.name)}${r.extra ? ' <span class="tag">also</span>' : ""}</td>
+        <td>${r.imageURL ? `<img loading="lazy" src="${esc(r.imageURL)}" alt="">` : '<span class="muted">—</span>'}</td>
+        <td class="muted">${esc(r.group)}</td>
+        <td>${canPick ? `<select data-i="${i}" class="tgt">${targetOptions(r.choice, r.candidates)}</select>` : '<span class="muted">—</span>'}</td>
+        <td><span class="tag ${esc(r.status)}" title="${esc(r.note || "")}">${esc(STATUS_TEXT[r.status] || r.status)}</span></td>
+      </tr>`;
+    }).join("");
+    $("#rows").innerHTML = html || '<tr><td colspan="6" class="muted">Nothing in this pack maps to a Silo badge value. Tick "Show badges that will be skipped" to assign them yourself.</td></tr>';
+    updateCount();
+  }
+  $("#showAll").addEventListener("change", renderRows);
+  $("#rows").addEventListener("change", (e) => {
+    const i = +e.target.dataset.i;
+    if (e.target.classList.contains("inc")) rows[i].include = e.target.checked;
+    if (e.target.classList.contains("tgt")) { rows[i].choice = e.target.value; rows[i].include = !!e.target.value; renderRows(); }
+    updateCount();
+  });
+  function assignments() {
+    const byTarget = new Map();
+    rows.forEach((r) => { if (r.include && r.choice && r.imageURL) byTarget.set(r.choice, { target: r.choice, imageURL: r.imageURL, name: r.name }); });
+    return [...byTarget.values()];
+  }
+  function updateCount() { $("#applyCount").textContent = `(${assignments().length} values)`; }
+
+  // ---- apply
+  $("#apply").addEventListener("click", async () => {
+    const list = assignments();
+    if (!list.length) return alert("Pick at least one Silo badge value.");
+    if (!confirm(`Upload ${list.length} badge images and update Silo's server-wide Poster badges default?`)) return;
+    $("#apply").disabled = true;
+    $("#progress").classList.remove("hidden");
+    $("#log").textContent = "";
+    $("#progressText").textContent = "Starting…";
+    try {
+      const { job } = await api("api/apply", { method: "POST", body: JSON.stringify({
+        packName: currentName, assignments: list,
+        replaceExisting: $("#replace").checked, enableBadges: $("#enable").checked, fillCombined: $("#combined").checked,
+      }) });
+      await poll(job);
+    } catch (e) {
+      $("#progressText").textContent = "Failed: " + e.message;
+    } finally {
+      $("#apply").disabled = false;
+      loadStatus();
+    }
+  });
+  async function poll(id) {
+    for (;;) {
+      const j = await api("api/jobs/" + encodeURIComponent(id));
+      $("#bar").max = Math.max(1, j.total); $("#bar").value = j.uploaded;
+      $("#log").textContent = (j.log || []).join("\n");
+      if (j.state === "running") {
+        $("#progressText").textContent = `Uploading images: ${j.uploaded} of ${j.total}…`;
+        await new Promise((r) => setTimeout(r, 1000));
+        continue;
+      }
+      $("#progressText").innerHTML = j.state === "done"
+        ? `<span style="color:var(--ok)">Done.</span> ${esc(j.summary).replace(/\n/g, "<br>")}<br><span class="muted">Profiles that saved their own Poster badges keep their own setting; reset it there to see the new default.</span>`
+        : `<span style="color:var(--bad)">Failed:</span> ${esc(j.error)}`;
+      return;
+    }
+  }
+
+  // ---- boot
+  (async () => {
+    loadStatus();
+    try { const t = await api("api/targets"); targets = t.targets; badgeLabels = t.badges; } catch { /* shown on preview */ }
+    loadCatalog(false);
+  })();
+})();
+</script>
+</body>
+</html>
