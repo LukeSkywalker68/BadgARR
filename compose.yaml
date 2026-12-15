@@ -1,11 +1,27 @@
+# Badgarr stack. Works with `docker compose up -d` (settings from a .env file
+# next to it) or as a Git stack in Dockhand / Portainer (settings in the
+# stack's environment variables). Only BADGARR_BASE_URL is required.
 services:
   badgarr:
-    image: ghcr.io/lukeskywalker68/badgarr:latest
+    image: ghcr.io/lukeskywalker68/badgarr:${BADGARR_TAG:-latest}
     container_name: badgarr
     restart: unless-stopped
     ports:
-      - "7979:7979"
-    env_file: .env
+      - "${BADGARR_PORT:-7979}:7979"
+    environment:
+      BADGARR_BASE_URL: ${BADGARR_BASE_URL:?Set BADGARR_BASE_URL to the address you open Badgarr at, e.g. http://192.168.1.10:7979}
+      BADGARR_SIGNUPS: ${BADGARR_SIGNUPS:-closed}
+      BADGARR_ALLOWED_EMAILS: ${BADGARR_ALLOWED_EMAILS:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      BADGARR_TRUST_PROXY: ${BADGARR_TRUST_PROXY:-0}
     volumes:
       - badgarr-data:/data
 

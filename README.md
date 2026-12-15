@@ -45,6 +45,13 @@ docker logs badgarr
 The first account becomes the admin. Sign-ups are then closed; add friends with
 `BADGARR_ALLOWED_EMAILS=a@x.com,b@y.com` or open them with `BADGARR_SIGNUPS=open`.
 
+### Dockhand (or Portainer)
+
+Create a stack from Git: repository `https://github.com/LukeSkywalker68/BadgARR`, branch `main`,
+compose file `compose.yaml`. In the stack's environment variables set at least
+`BADGARR_BASE_URL` (e.g. `http://192.168.1.10:7979`); the others are listed in `.env.example`.
+Mark `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_SECRET` and `SMTP_PASSWORD` as secrets.
+
 Update:
 
 ```bash
