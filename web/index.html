@@ -146,6 +146,7 @@
   <section class="panel hidden" id="applyPanel">
     <h2>3. Apply to Silo</h2>
     <div class="opts">
+      <label><input type="checkbox" id="standardize" checked> Make all badges the same size (trim empty borders so every badge fills Silo's badge height)</label>
       <label><input type="checkbox" id="replace" checked> Replace existing images on the badges this pack covers</label>
       <label><input type="checkbox" id="enable" checked> Turn on badges that receive images</label>
       <label><input type="checkbox" id="combined" checked> Use the Dolby Vision image for "DV HDR10", "DV HDR10+" and "DV HLG" when the pack has no combined badge</label>
@@ -194,9 +195,17 @@
   <section class="panel" id="library">
     <div class="row" style="justify-content:space-between;margin-bottom:8px">
       <h2 style="margin:0">Imported badges</h2>
-      <button class="secondary" id="libRefresh">Refresh</button>
+      <div class="row">
+        <button class="secondary" id="libStandardize" title="Trim empty borders and resize every imported badge to the same height">Standardize sizes</button>
+        <button class="secondary" id="libRefresh">Refresh</button>
+      </div>
     </div>
     <p class="muted" id="libSummary" style="margin-top:0">Loading…</p>
+    <div id="stdProgress" class="hidden" style="margin-bottom:10px">
+      <progress id="stdBar" value="0" max="1"></progress>
+      <div id="stdText" class="muted"></div>
+      <pre class="log" id="stdLog"></pre>
+    </div>
     <div id="libList"></div>
   </section>
 </main>
@@ -420,6 +429,7 @@
       const body = JSON.stringify({
         packName: currentName, assignments: list,
         replaceExisting: $("#replace").checked, enableBadges: $("#enable").checked, fillCombined: $("#combined").checked,
+        standardize: $("#standardize").checked,
       });
       if (body.length > 3_500_000) throw new Error("too many converted images for one import; untick some rows and apply in two goes");
       const { job } = await api("api/apply", { method: "POST", body });
@@ -558,6 +568,36 @@
     }
   });
   $("#libRefresh").addEventListener("click", loadLibrary);
+  $("#libStandardize").addEventListener("click", async () => {
+    if (!confirm("Trim the empty border of every imported badge and resize them all to the same height? Silo gets new copies of the images and the old ones are deleted.")) return;
+    const btn = $("#libStandardize");
+    btn.disabled = true;
+    $("#stdProgress").classList.remove("hidden");
+    $("#stdText").textContent = "Starting…";
+    $("#stdLog").textContent = "";
+    try {
+      const { job } = await api("api/standardize", { method: "POST", body: "{}" });
+      for (;;) {
+        const j = await api("api/jobs/" + encodeURIComponent(job));
+        $("#stdBar").max = Math.max(1, j.total); $("#stdBar").value = j.uploaded;
+        $("#stdLog").textContent = (j.log || []).join("\n");
+        if (j.state === "running") {
+          $("#stdText").textContent = `Standardizing badges: ${j.uploaded} of ${j.total}…`;
+          await new Promise((r) => setTimeout(r, 1000));
+          continue;
+        }
+        $("#stdText").innerHTML = j.state === "done"
+          ? `<span style="color:var(--ok)">Done.</span> ${esc(j.summary)}`
+          : `<span style="color:var(--bad)">Failed:</span> ${esc(j.error)}`;
+        break;
+      }
+    } catch (e) {
+      $("#stdText").textContent = "Failed: " + e.message;
+    } finally {
+      btn.disabled = false;
+      loadLibrary();
+    }
+  });
 
   // ---- boot
   (async () => {

@@ -192,6 +192,22 @@ func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPReque
 			}
 			return map[string]string{"message": msg}, nil
 		}), nil
+	case req.GetMethod() == http.MethodPost && path == "/api/standardize":
+		if r.jobs.running() {
+			return errorResponse(http.StatusConflict, fmt.Errorf("another job is running")), nil
+		}
+		client := r.rt.siloClient(ctx)
+		if client.APIKey == "" {
+			return errorResponse(http.StatusPreconditionFailed, fmt.Errorf("add an administrator API key in this plugin's settings first")), nil
+		}
+		job := &Job{ID: newJobID(), State: "running", Started: time.Now(), Log: []string{}}
+		r.jobs.add(job)
+		go func() {
+			jctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+			defer cancel()
+			runStandardize(jctx, client, job)
+		}()
+		return jsonResponse(http.StatusAccepted, map[string]string{"job": job.ID}), nil
 	case req.GetMethod() == http.MethodPost && path == "/api/image":
 		return r.image(ctx, req.GetBody()), nil
 	case req.GetMethod() == http.MethodPost && path == "/api/apply":

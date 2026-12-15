@@ -25,6 +25,10 @@ The page also has:
   size for the server-wide default, so every badge, image badges included, grows or shrinks.
 - **Imported badges** — every image the plugin imported, grouped by pack, showing which badge
   values use it. Delete one badge image or a whole pack; the badges go back to Silo's own look.
+- **Same-size badges** — packs leave different amounts of empty border around their artwork,
+  and Silo draws every image badge at one height, so some looked smaller. Imports now trim that
+  border and scale every badge to one height; **Standardize sizes** does the same for badges
+  imported earlier.
 - **Poster badges settings ↗** — a shortcut to Admin > Configure > Server > Appearance.
 
 Badges with no Silo equivalent (streaming services, languages, debrid, SeaDex…) and text-only

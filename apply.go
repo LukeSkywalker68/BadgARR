@@ -44,6 +44,9 @@ type ApplyRequest struct {
 	// FillCombined gives "DV HDR10", "DV HDR10+" and "DV HLG" the DV image
 	// when the pack has no dedicated combined badge.
 	FillCombined bool `json:"fillCombined"`
+	// Standardize trims each badge's empty border and scales it to one
+	// height, so badges from any pack look the same size in Silo.
+	Standardize bool `json:"standardize"`
 }
 
 // Job tracks one apply run; the page polls it.
@@ -188,7 +191,7 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 		go func() {
 			defer wg.Done()
 			for imageURL := range work {
-				ref, err := uploadOne(ctx, client, req.PackName, names[imageURL], imageURL, converted[imageURL])
+				ref, err := uploadOne(ctx, client, req.PackName, names[imageURL], imageURL, converted[imageURL], req.Standardize)
 				job.mu.Lock()
 				job.Uploaded++
 				job.mu.Unlock()
@@ -240,7 +243,7 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 	job.mu.Unlock()
 }
 
-func uploadOne(ctx context.Context, client *SiloClient, pack, name, imageURL, converted string) (string, error) {
+func uploadOne(ctx context.Context, client *SiloClient, pack, name, imageURL, converted string, standardize bool) (string, error) {
 	var data []byte
 	var err error
 	if converted != "" {
@@ -255,6 +258,12 @@ func uploadOne(ctx context.Context, client *SiloClient, pack, name, imageURL, co
 	data, ext, err := prepareImage(data)
 	if err != nil {
 		return "", err
+	}
+	if standardize {
+		if data, err = normalizeBadge(data); err != nil {
+			return "", err
+		}
+		ext = ".png"
 	}
 	label := imageNamePrefix + strings.TrimSpace(name)
 	if pack != "" {

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"time"
 )
 
 // Badge size limits from card-overlays.json (style.size).
@@ -369,4 +370,140 @@ func plural(n int, word string) string {
 		return "1 " + word
 	}
 	return fmt.Sprintf("%d %ss", n, word)
+}
+
+// DownloadImage reads one image's stored bytes back from Silo.
+func (c *SiloClient) DownloadImage(ctx context.Context, ref string) ([]byte, error) {
+	resp, data, err := c.do(ctx, http.MethodGet, "/api/v2/overlay-images/"+url.PathEscape(ref), nil, "", map[string]string{"Accept": "image/webp,image/*;q=0.9,*/*;q=0.5"})
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, &apiError{resp.StatusCode, string(data)}
+	}
+	return data, nil
+}
+
+// replaceRefs points every use of an old ref at its replacement.
+func replaceRefs(doc map[string]any, swap map[string]string) int {
+	changed := 0
+	items, _ := doc["items"].(map[string]any)
+	for _, raw := range items {
+		item, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		if ref, ok := item["image"].(string); ok && swap[ref] != "" {
+			item["image"] = swap[ref]
+			changed++
+		}
+		if vi, ok := item["valueImages"].(map[string]any); ok {
+			for key, r := range vi {
+				if ref, ok := r.(string); ok && swap[ref] != "" {
+					vi[key] = swap[ref]
+					changed++
+				}
+			}
+		}
+	}
+	return changed
+}
+
+// runStandardize trims and resizes every image this plugin imported earlier,
+// swaps the new images into the Poster badges, and deletes the old ones.
+func runStandardize(ctx context.Context, client *SiloClient, job *Job) {
+	finish := func(state, summary string, err error) {
+		job.mu.Lock()
+		job.State = state
+		job.Summary = summary
+		if err != nil {
+			job.Error = err.Error()
+		}
+		job.Finished = time.Now()
+		job.mu.Unlock()
+	}
+	cfg, err := client.OverlayConfig(ctx)
+	if err != nil {
+		finish("failed", "", err)
+		return
+	}
+	var mine []OverlayImage
+	for _, img := range cfg.Images {
+		if _, _, ok := splitImageName(img.Name); ok {
+			mine = append(mine, img)
+		}
+	}
+	job.mu.Lock()
+	job.Total = len(mine)
+	job.mu.Unlock()
+	if len(mine) == 0 {
+		finish("done", "No imported badges to standardize.", nil)
+		return
+	}
+
+	swap := map[string]string{}
+	for _, img := range mine {
+		if ctx.Err() != nil {
+			break
+		}
+		newRef, err := func() (string, error) {
+			data, err := client.DownloadImage(ctx, img.Ref)
+			if err != nil {
+				return "", err
+			}
+			out, err := normalizeBadge(data)
+			if err != nil {
+				return "", err
+			}
+			return client.UploadImage(ctx, img.Name, "badge.png", "image/png", out)
+		}()
+		job.mu.Lock()
+		job.Uploaded++
+		job.mu.Unlock()
+		if err != nil {
+			_, badge, _ := splitImageName(img.Name)
+			job.logf("Skipped %s: %v", badge, err)
+			var apiErr *apiError
+			if errors.As(err, &apiErr) && apiErr.Status == http.StatusConflict {
+				job.logf("Silo's image library is full; run Standardize again after this finishes to do the rest.")
+				break
+			}
+			continue
+		}
+		if newRef != img.Ref {
+			swap[img.Ref] = newRef
+		}
+	}
+	if len(swap) == 0 {
+		finish("done", "All imported badges were already standardized.", nil)
+		return
+	}
+
+	stored, etag, err := client.StoredCardOverlays(ctx)
+	if err != nil {
+		finish("failed", "", err)
+		return
+	}
+	doc, err := decodeDocument(stored)
+	if err != nil {
+		finish("failed", "", err)
+		return
+	}
+	changed := replaceRefs(doc, swap)
+	if changed > 0 {
+		encoded, err := encodeDocument(doc)
+		if err == nil {
+			err = client.SaveCardOverlays(ctx, encoded, etag)
+		}
+		if err != nil {
+			finish("failed", "", err)
+			return
+		}
+	}
+	for old := range swap {
+		if err := client.DeleteImage(ctx, old); err != nil {
+			job.logf("Could not delete the old copy %s: %v", old, err)
+		}
+	}
+	finish("done", fmt.Sprintf("Standardized %s; %s in the Poster badges now use the new images.", plural(len(swap), "badge image"), plural(changed, "badge value")), nil)
 }
