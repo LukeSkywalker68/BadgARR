@@ -140,6 +140,8 @@ func TestApplyLook(t *testing.T) {
 			{Target: "resolution|2160p", Name: "4K", ImageURL: "https://x/logo.png", ImageData: logo, Plate: gold},
 			{Target: "resolution|1080p", Name: "1080p", ImageURL: "https://x/logo.png", ImageData: logo, Plate: blue},
 			{Target: "hdr|DV", Name: "DV", ImageURL: "https://x/logo.png", ImageData: logo, Plate: gold},
+			// A badge made on the website: the image is its own address.
+			{Target: "hdr|DV HLG", Name: "DV+HLG", ImageURL: logo, Design: []byte(`{"txt":"DV+HLG"}`)},
 		}}
 	rt, _ := newTestRuntime(t, siloSrv.URL)
 	configure(t, rt, "k", site.srv.URL+"/sync/bgr_good")
@@ -147,9 +149,10 @@ func TestApplyLook(t *testing.T) {
 	if st := rt.syncer.Status(context.Background()); !st.OK {
 		t.Fatalf("sync: %+v", st)
 	}
-	// One logo, two plates: two uploads, each the standard height.
+	// One logo, two plates, and the made badge: three uploads, each the
+	// standard height.
 	silo.lock(func() {
-		if silo.uploads != 2 || len(silo.images) != 2 {
+		if silo.uploads != 3 || len(silo.images) != 3 {
 			t.Fatalf("uploads %d, images %d", silo.uploads, len(silo.images))
 		}
 		for ref, data := range silo.images {
@@ -162,7 +165,7 @@ func TestApplyLook(t *testing.T) {
 	items := silo.doc(t)["items"].(map[string]any)
 	res := items["resolution"].(map[string]any)["valueImages"].(map[string]any)
 	hdr := items["hdr"].(map[string]any)["valueImages"].(map[string]any)
-	if res["2160p"] == res["1080p"] || res["2160p"] != hdr["DV"] {
+	if res["2160p"] == res["1080p"] || res["2160p"] != hdr["DV"] || hdr["DV HLG"] == nil || hdr["DV HLG"] == hdr["DV"] {
 		t.Fatalf("refs: %v %v", res, hdr)
 	}
 }

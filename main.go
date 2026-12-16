@@ -180,6 +180,7 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST /api/mapping", requireUser(a.mapping))
 	mux.HandleFunc("GET /api/image", requireUser(a.image))
 	mux.HandleFunc("GET /api/badge-art", a.badgeArt)
+	mux.HandleFunc("POST /api/badge-art", requireUser(a.madeArt))
 	mux.HandleFunc("GET /api/profiles", requireUser(a.listProfiles))
 	mux.HandleFunc("POST /api/profiles", requireUser(a.saveProfile))
 	mux.HandleFunc("GET /api/profiles/{id}", requireUser(a.getProfile))

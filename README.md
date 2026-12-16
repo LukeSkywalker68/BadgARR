@@ -39,6 +39,14 @@ plus a **Silo plug-in** that lives in this repository too.
     without a plate of their own (transparent images) on one: the pack's own colours, glass,
     black, white or none, with no, a subtle, a strong or the pack's border, rounded, pill or
     square. The pack page's **As in Silo / Original** switch shows the difference.
+  - **Make a badge**: when a pack has no badge for a value (FR Neon has none for DV + HLG, for
+    example), press **Make** on that value. The badge maker follows the
+    [FR Badges maker](https://farizmohd70.github.io/FR-Badges/make.html?tab=badge): 26 looks,
+    text with a second line and a symbol, 11 fonts, outline, shadow, glow, a built-in icon or your
+    own image, colours and gradients (also for the text, for lettering like FR Neon), gloss,
+    border and shape. The badge is kept inside the profile, so it needs no hosting; Silo gets
+    it on the next sync, at the same size as the rest. **Edit** opens it again, a badge you made
+    can go on other values too ("Made by you"), and **Download PNG** saves a copy.
   - **Badge size**: from XX small (45%) to XX large (200%), with a live poster preview. From 75%
     up it is Silo's own badge size; smaller sizes redraw the badge images with smaller artwork.
   - **Rating badges**: IMDb, TMDB and Rotten Tomatoes (critics and audience) ratings with
@@ -169,3 +177,9 @@ A tag `vX.Y.Z` publishes the Docker image (`ghcr.io/lukeskywalker68/badgarr`) an
 with the plug-in and its Silo repository index.
 
 MIT licensed.
+
+The badge maker's drawing code is ported from [FR Badges](https://github.com/farizmohd70/FR-Badges)
+by farizmohd70 (MIT; its notice is in `web/src/site/maker/draw.ts`). Its fonts (Inter, Poppins,
+Montserrat, Rubik, Space Grotesk, Oswald, Barlow Condensed, Bebas Neue, Anton, Playfair Display,
+Roboto Mono) are under the SIL Open Font License 1.1, bundled from
+[Fontsource](https://fontsource.org).

@@ -2,7 +2,12 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -16,6 +21,10 @@ import (
 //
 //	GET /api/badge-art?u=<image URL>&f=<fill>&b=<border>&s=<tag style>
 //	                  &plate=<pack|glass|…>&border=<pack|…>&shape=<rounded|…>
+//
+// and, for badges made on the website (signed in):
+//
+//	POST /api/badge-art {"image": "data:image/png;base64,…", "plate": {…}, "look": {…}}
 
 const (
 	artCacheBytes = 48 << 20
@@ -116,6 +125,75 @@ func (a *App) badgeArt(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", "image/png")
 	h.Set("Cache-Control", "public, max-age=86400")
+	h.Set("Content-Security-Policy", "sandbox; default-src 'none'")
+	w.Write(data)
+}
+
+// madePNG decodes a made badge's image: a base64 PNG data: URI.
+func madePNG(uri string) ([]byte, bool) {
+	rest, ok := strings.CutPrefix(uri, "data:image/png;base64,")
+	if !ok || len(uri) > maxImageData {
+		return nil, false
+	}
+	data, err := base64.StdEncoding.DecodeString(rest)
+	if err != nil || http.DetectContentType(data) != "image/png" {
+		return nil, false
+	}
+	return data, true
+}
+
+// POST /api/badge-art: a made badge drawn the way the plug-in uploads it.
+func (a *App) madeArt(w http.ResponseWriter, r *http.Request, u *User) {
+	var in struct {
+		Image string          `json:"image"`
+		Plate *badgekit.Plate `json:"plate"`
+		Look  badgekit.Look   `json:"look"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, maxImageData+4096)).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, errors.New("unreadable request"))
+		return
+	}
+	raw, ok := madePNG(in.Image)
+	if !ok {
+		writeError(w, http.StatusBadRequest, errors.New("the image must be a PNG under 2 MiB"))
+		return
+	}
+	look := in.Look
+	look.Standard = true
+	if err := look.Check(); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	var f, b, s string
+	if p := in.Plate; p != nil {
+		for _, c := range []string{p.Fill, p.Border} {
+			if _, ok := badgekit.ParseColor(c); c != "" && !ok {
+				writeError(w, http.StatusBadRequest, errors.New("unknown plate colour"))
+				return
+			}
+		}
+		f, b, s = p.Fill, p.Border, p.Style
+	}
+	sum := sha256.Sum256(raw)
+	key := strings.Join([]string{"made", hex.EncodeToString(sum[:]), f, b, s, look.Plate, look.Border, look.Shape}, "\x00")
+	ip := clientIP(r)
+	data, err := a.art.get(key, func() ([]byte, error) {
+		if !a.artLimit.Allow(ip) {
+			return nil, errArtBusy
+		}
+		return badgekit.RenderBadge(raw, in.Plate, look, 1)
+	})
+	if errors.Is(err, errArtBusy) {
+		writeError(w, http.StatusTooManyRequests, err)
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "image/png")
+	h.Set("Cache-Control", "private, max-age=86400")
 	h.Set("Content-Security-Policy", "sandbox; default-src 'none'")
 	w.Write(data)
 }

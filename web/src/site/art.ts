@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { Filter, Look, Plate } from "./types";
 
 /** The standard look: every badge one size (FR Glass), bare logos on the
@@ -40,4 +41,46 @@ export function recolor(c: string | undefined, swap: Record<string, string>): st
   const rgb = h.length === 8 ? h.slice(2) : h, alpha = h.length === 8 ? h.slice(0, 2) : "";
   const to = swap["#" + rgb];
   return to ? "#" + alpha + to.replace("#", "").toUpperCase() : c;
+}
+
+// Made badges (and SVG badges drawn to PNG) live in the profile as data:
+// URIs; the server draws them the way Silo will get them.
+const made = new Map<string, string>();
+const waiting = new Set<() => void>();
+
+export const isMade = (u: string) => u.startsWith("data:image/png");
+
+function madeArt(data: string, plate: Plate | undefined, look: Look): string {
+  const key = [look.plate, look.border, look.shape, plate?.fill, plate?.border, plate?.style, data].join("|");
+  const got = made.get(key);
+  if (got !== undefined) return got || data;
+  made.set(key, "");
+  fetch("/api/badge-art", {
+    method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Badgarr": "1" },
+    body: JSON.stringify({ image: data, plate, look }),
+  })
+    .then((r) => (r.ok ? r.blob() : Promise.reject()))
+    .then((b) => made.set(key, URL.createObjectURL(b)))
+    .catch(() => made.set(key, data))
+    .finally(() => waiting.forEach((f) => f()));
+  return data;
+}
+
+/** artSrc is an assignment's image as Silo will get it. */
+export function artSrc(a: { imageURL: string; imageData?: string; plate?: Plate }, look: Look | null | undefined): string {
+  const data = a.imageData || (isMade(a.imageURL) ? a.imageURL : "");
+  if (!data) return artURL(a.imageURL, a.plate, look);
+  return look?.standard ? madeArt(data, a.plate, look) : data;
+}
+
+/** useArtRedraw re-renders the page when a made badge's drawing arrives. */
+export function useArtRedraw() {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const f = () => tick((n) => n + 1);
+    waiting.add(f);
+    return () => {
+      waiting.delete(f);
+    };
+  }, []);
 }

@@ -72,6 +72,11 @@ plate. `plate` is `pack` (the badge's own `plate` colours from the pack: Nuvio's
 `internal/badgekit/render.go`, shared by the plug-in and the website, so the website's previews
 (`GET /api/badge-art?u=&f=&b=&s=&plate=&border=&shape=`, PNG, cached) match Silo exactly.
 
+A badge made on the website (**Make a badge**) has a PNG `data:` URI as its `imageURL` (up to
+2 MiB) and its maker settings in `design`, which the plug-in ignores. The plug-in uploads it like
+any other image, so plug-ins from 0.6 on take it. The editor previews it with
+`POST /api/badge-art {"image", "plate", "look"}` (signed in).
+
 On the website, `POST /api/profiles/{id}/apply {"serverIds"}` puts a profile on servers; the
 server list's `pending` says a server has not reported the current revision yet.
 

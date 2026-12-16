@@ -23,6 +23,7 @@ const (
 	maxServers     = 20
 	maxProfileBody = 12 << 20
 	maxImageData   = 2 << 20 // one rendered PNG, as a data: URI
+	maxDesign      = 8 << 10 // a made badge's maker settings
 	maxReportBody  = 16 << 10
 	// syncCheckSeconds is how often plug-ins check: a 304 while nothing
 	// changed, so a change reaches Silo within a minute.
@@ -150,13 +151,22 @@ func validateProfile(p *Profile) error {
 		if len([]rune(as.Name)) > 120 {
 			as.Name = string([]rune(as.Name)[:120])
 		}
-		if _, err := cleanURL(as.ImageURL); err != nil || len(as.ImageURL) > 2048 {
+		if strings.HasPrefix(as.ImageURL, "data:") {
+			// A badge made on the website: the image is its own address.
+			if _, ok := madePNG(as.ImageURL); !ok {
+				return fmt.Errorf("badge %q: a made badge must be a PNG under 2 MiB", as.Name)
+			}
+			as.ImageData = ""
+		} else if _, err := cleanURL(as.ImageURL); err != nil || len(as.ImageURL) > 2048 {
 			return fmt.Errorf("badge %q has no usable image address", as.Name)
 		}
 		if as.ImageData != "" {
 			if !strings.HasPrefix(as.ImageData, "data:image/png;base64,") || len(as.ImageData) > maxImageData {
-				return fmt.Errorf("badge %q: the converted image must be a PNG under 1.5 MiB", as.Name)
+				return fmt.Errorf("badge %q: the converted image must be a PNG under 2 MiB", as.Name)
 			}
+		}
+		if len(as.Design) > 0 && (len(as.Design) > maxDesign || !json.Valid(as.Design) || as.Design[0] != '{') {
+			return fmt.Errorf("badge %q: unreadable badge design", as.Name)
 		}
 	}
 	for badge, n := range perBadge {

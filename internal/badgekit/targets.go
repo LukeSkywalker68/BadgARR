@@ -15,7 +15,7 @@ type Target struct {
 	Aliases []string `json:"-"` // normalized badge names that mean this value
 	// Parts marks a combined value (such as "DV HDR10"). Combined values take
 	// the image of a dedicated combined Nuvio badge, or else the first part's.
-	Parts []string `json:"-"`
+	Parts []string `json:"parts,omitempty"`
 	// RequireName accepts a badge only when its name contains one of the
 	// aliases, for values whose release-name tokens are ambiguous (a "TS"
 	// badge usually means Telesync, not the M2TS container).

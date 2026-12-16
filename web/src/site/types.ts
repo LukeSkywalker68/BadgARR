@@ -21,7 +21,7 @@ export type Filter = {
 };
 export type Pack = { filters: Filter[]; groups: { id: string; name: string }[]; broken?: string[] };
 
-export type Target = { badge: string; key: string; label: string };
+export type Target = { badge: string; key: string; label: string; parts?: string[] };
 export type RatingLogo = { key: string; name: string; url: string };
 export type RatingBadge = { id: string; label: string; defaultPosition: string; logos: RatingLogo[] };
 export type Kit = {
@@ -33,7 +33,7 @@ export type Kit = {
 
 export type Plate = { fill?: string; border?: string; style?: string };
 export type Look = { standard: boolean; plate?: string; border?: string; shape?: string };
-export type Assignment = { target: string; name: string; imageURL: string; imageData?: string; plate?: Plate };
+export type Assignment = { target: string; name: string; imageURL: string; imageData?: string; plate?: Plate; design?: unknown };
 export type RatingSetting = { id: string; enabled: boolean; position?: string; logo: string };
 export type ProfileData = {
   assignments: Assignment[]; enableBadges: boolean; replaceExisting: boolean; fillCombined: boolean;

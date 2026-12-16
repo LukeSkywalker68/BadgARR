@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { errText } from "../../shared/api";
 import { Poster, type PosterBadge } from "../../shared/Poster";
 import { Icon } from "../../shared/icons";
@@ -10,7 +10,11 @@ import { useApply } from "../apply";
 import { posterLabel, usePosters } from "../posters";
 import { PosterStrip } from "../PosterStrip";
 import { BadgeLookPanel } from "../LookPanels";
-import { artURL, fallback, plateOf } from "../art";
+import { artSrc, fallback, isMade, plateOf, useArtRedraw } from "../art";
+import type { Made } from "../maker/MakeBadge";
+
+// The badge maker loads only when it is opened (with its fonts).
+const MakeBadge = lazy(() => import("../maker/MakeBadge").then((m) => ({ default: m.MakeBadge })));
 
 type Loaded = { prof: Profile; kit: Kit; pack: Pack | null; rows: MappingRow[] };
 
@@ -78,6 +82,9 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
   const [positions, setPositions] = useState<Record<string, string>>(d.positions || {});
   const [look, setLook] = useState<Look | null>(d.look || null);
   const [showAll, setShowAll] = useState(false);
+  // The value whose badge is being made in the maker.
+  const [making, setMaking] = useState<{ id: string; label: string; text: string } | null>(null);
+  useArtRedraw();
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState("Silo servers using this profile pick up changes within a minute.");
@@ -107,12 +114,28 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
       const next = { ...cur };
       if (!imageURL) delete next[target];
       else if (!cur[target] || cur[target].imageURL !== imageURL) {
-        const c = choices.find((x) => x.imageURL === imageURL) || cur[target];
-        next[target] = { target, name: c.name, imageURL, plate: c.plate };
+        const c = choices.find((x) => x.imageURL === imageURL);
+        // A badge made for another value can go here too.
+        const m = Object.values(cur).find((a) => a.imageURL === imageURL);
+        next[target] = c ? { target, name: c.name, imageURL, plate: c.plate } : m ? { ...m, target } : cur[target];
       }
       return next;
     });
     setDirty(true);
+  };
+  // A made badge sits on the pack's usual plate, like the pack's own badges.
+  const packPlate = useMemo(() => {
+    const n: Record<string, [number, Plate | undefined]> = {};
+    for (const c of choices) {
+      const k = JSON.stringify(c.plate || null);
+      n[k] = [(n[k]?.[0] || 0) + 1, c.plate];
+    }
+    return Object.values(n).sort((a, b) => b[0] - a[0])[0]?.[1];
+  }, [choices]);
+  const madeBadge = (target: string, m: Made) => {
+    setAssigned((cur) => ({ ...cur, [target]: { target, name: m.name, imageURL: m.imageURL, design: m.design, plate: packPlate } }));
+    setDirty(true);
+    setMaking(null);
   };
   const setRating = (rid: string, patch: Partial<RatingSetting>) => {
     setRatings((list) => list.map((r) => (r.id === rid ? { ...r, ...patch } : r)));
@@ -126,7 +149,7 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
     const t = kit.targets.find((t) => t.badge === badge && assigned[badge + "|" + t.key]);
     if (!t) continue;
     const a = assigned[badge + "|" + t.key];
-    posterBadges.push({ key: badge, image: a.imageData || artURL(a.imageURL, a.plate, look), text: a.name, position: placeOf(badge) });
+    posterBadges.push({ key: badge, image: artSrc(a, look), text: a.name, position: placeOf(badge) });
   }
   if (manageRatings)
     for (const r of ratings.filter((r) => r.enabled)) {
@@ -266,6 +289,7 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
             <label className="toggle"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show every Silo value</label>
           </div>
           <Values kit={kit} assigned={assigned} suggested={suggested} choices={choices} showAll={showAll} onChange={setValue} look={look}
+            onMake={(id, t) => setMaking({ id, label: t.label || t.key, text: t.parts?.length ? t.parts.join("+") : t.label || t.key })}
             placeOf={placeOf} onPlace={(badge, pos) => (setPositions((p) => ({ ...p, [badge]: pos })), setDirty(true))} />
         </div>
         <aside className="sidecol">
@@ -288,15 +312,25 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
         </aside>
       </div>
       {element}
+      {making && (
+        <Suspense fallback={<div className="modal"><div className="sheet"><p className="muted">Opening the badge maker…</p></div></div>}>
+          <MakeBadge label={making.label} text={making.text} design={assigned[making.id]?.design}
+            neon={/neon/i.test((prof.packName || "") + " " + (prof.packUrl || ""))}
+            onDone={(m) => madeBadge(making.id, m)} onClose={() => setMaking(null)} />
+        </Suspense>
+      )}
     </>
   );
 }
 
-function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look }: {
+function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look, onMake }: {
   kit: Kit; assigned: Record<string, Assignment>; suggested: Record<string, string[]>; look: Look | null;
+  onMake: (target: string, t: Kit["targets"][number]) => void;
   choices: { name: string; imageURL: string; plate?: Plate }[]; showAll: boolean; onChange: (target: string, imageURL: string) => void;
   placeOf: (badge: string) => string; onPlace: (badge: string, pos: string) => void;
 }) {
+  // Badges made in this profile, offered on every value.
+  const made = [...new Map(Object.values(assigned).filter((a) => isMade(a.imageURL)).map((a) => [a.imageURL, a])).values()];
   const panels = kit.order
     .map((badge) => {
       const list = kit.targets.filter((t) => t.badge === badge && (showAll || assigned[badge + "|" + t.key] || (suggested[badge + "|" + t.key] || []).length));
@@ -318,19 +352,23 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
               const id = badge + "|" + t.key, cur = assigned[id];
               const sug = new Set(suggested[id] || []);
               const good = choices.filter((c) => sug.has(c.imageURL)), rest = choices.filter((c) => !sug.has(c.imageURL));
-              const known = cur && !choices.some((c) => c.imageURL === cur.imageURL);
+              const known = cur && !isMade(cur.imageURL) && !choices.some((c) => c.imageURL === cur.imageURL);
               return (
                 <div className="vrow" key={id}>
                   <span className="vkey">{t.label || t.key}</span>
                   <span className="vimg">
-                    {cur ? <img className="bimg" src={cur.imageData || artURL(cur.imageURL, cur.plate || choices.find((c) => c.imageURL === cur.imageURL)?.plate, look)} onError={fallback(cur.imageData || cur.imageURL)} alt={cur.name} /> : <span className="ttag" style={{ background: "#2a2735", color: "#cfcbe0" }}>{t.label || t.key}</span>}
+                    {cur ? <img className="bimg" src={artSrc({ ...cur, plate: cur.plate || choices.find((c) => c.imageURL === cur.imageURL)?.plate }, look)} onError={fallback(cur.imageData || cur.imageURL)} alt={cur.name} /> : <span className="ttag" style={{ background: "#2a2735", color: "#cfcbe0" }}>{t.label || t.key}</span>}
                   </span>
                   <select className="field" value={cur ? cur.imageURL : ""} onChange={(e) => onChange(id, e.target.value)} aria-label={"Badge for " + (t.label || t.key)}>
                     <option value="">Silo's own text badge</option>
                     {known && <option value={cur.imageURL}>{cur.name}</option>}
                     {good.length > 0 && <optgroup label="Matches this value">{good.map((c, i) => <option key={i} value={c.imageURL}>{c.name}</option>)}</optgroup>}
+                    {made.length > 0 && <optgroup label="Made by you">{made.map((c, i) => <option key={i} value={c.imageURL}>{c.name}</option>)}</optgroup>}
                     {rest.length > 0 && <optgroup label="Other badges in the pack">{rest.map((c, i) => <option key={i} value={c.imageURL}>{c.name}</option>)}</optgroup>}
                   </select>
+                  <button className="btn ghost sm vmake" onClick={() => onMake(id, t)} title={(cur && isMade(cur.imageURL) ? "Edit the badge made for " : "Make a badge for ") + (t.label || t.key)}>
+                    {cur && isMade(cur.imageURL) ? "Edit" : "Make"}
+                  </button>
                 </div>
               );
             })}

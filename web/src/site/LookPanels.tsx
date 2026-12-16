@@ -1,5 +1,5 @@
 import type { Assignment, Look } from "./types";
-import { STANDARD, artURL, fallback } from "./art";
+import { STANDARD, artSrc, fallback } from "./art";
 
 function Chips<T extends string>({ value, options, onChange, disabled }: {
   value: T | undefined; options: [T, string][]; onChange: (v: T) => void; disabled?: boolean;
@@ -47,7 +47,7 @@ export function BadgeLookPanel({ look, onChange, sample }: { look: Look | null; 
         <div className="lookstrip">
           {sample.map((a) => {
             const raw = a.imageData || a.imageURL;
-            return <img key={a.target} className="bimg" src={a.imageData ? raw : artURL(a.imageURL, a.plate, look)} onError={fallback(raw)} alt={a.name} title={a.name} />;
+            return <img key={a.target} className="bimg" src={artSrc(a, look)} onError={fallback(raw)} alt={a.name} title={a.name} />;
           })}
         </div>
       )}

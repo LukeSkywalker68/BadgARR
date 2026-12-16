@@ -1,6 +1,9 @@
 package badgekit
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // What the website and the plug-in say to each other. The plug-in always
 // calls the website, never the other way round, so the website needs no
@@ -17,6 +20,10 @@ type Assignment struct {
 	// Plate is the badge's own plate in its pack, drawn behind a bare logo
 	// when the profile's Look asks for the pack's colours.
 	Plate *Plate `json:"plate,omitempty"`
+	// Design is the badge maker's settings for a badge made on the website
+	// (its ImageURL is then a PNG data: URI), so it can be edited again.
+	// The plug-in ignores it.
+	Design json.RawMessage `json:"design,omitempty"`
 }
 
 // ArtKey names the badge image an assignment uploads: the same image with

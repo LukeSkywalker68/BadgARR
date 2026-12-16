@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"fmt"
 	"image"
 	"image/color"
@@ -91,5 +92,66 @@ func TestBadgeArtAndLook(t *testing.T) {
 	_, m := h.do(c, "POST", "/api/mapping", `{"url":"`+h.pack.URL+`"}`, true)
 	if rows := m["rows"].([]any); len(rows) == 0 {
 		t.Fatal("no rows")
+	}
+}
+
+func TestMadeBadges(t *testing.T) {
+	h := newHarness(t)
+	// A made badge: white lettering on a transparent canvas, 240 px tall.
+	img := image.NewNRGBA(image.Rect(0, 0, 400, 240))
+	for y := 80; y < 160; y++ {
+		for x := 60; x < 340; x++ {
+			if (x/20)%2 == 0 {
+				img.Set(x, y, color.NRGBA{255, 255, 255, 255})
+			}
+		}
+	}
+	var buf bytes.Buffer
+	png.Encode(&buf, img)
+	uri := "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes())
+
+	art := func(c *http.Client, body string) (int, image.Image) {
+		req, _ := http.NewRequest("POST", h.srv.URL+"/api/badge-art", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Badgarr", "1")
+		resp, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		out, _ := png.Decode(resp.Body)
+		return resp.StatusCode, out
+	}
+	body := `{"image":"` + uri + `","plate":{"fill":"#00000000","style":"filled"},"look":{"plate":"pack","shape":"pill"}}`
+	if st, _ := art(newClient(), body); st != 401 {
+		t.Fatalf("made art without sign-in: %d", st)
+	}
+	c := newClient()
+	h.signIn(c, "owner@x.test")
+	if st, out := art(c, body); st != 200 || out == nil || out.Bounds().Dy() != 160 {
+		t.Fatalf("made art: %d %v", st, out)
+	}
+	if st, _ := art(c, `{"image":"data:image/jpeg;base64,AAAA"}`); st != 400 {
+		t.Fatalf("made art with a JPEG: %d", st)
+	}
+
+	// A profile keeps a made badge (its image is its own address) and its
+	// design; the sync carries both.
+	for _, bad := range []string{`"imageURL":"data:image/png;base64,bm90IGEgcG5n"`, `"imageURL":"` + uri + `","design":"x"`} {
+		body := `{"name":"P","data":{"assignments":[{"target":"hdr|DV HLG","name":"DV+HLG",` + bad + `}]}}`
+		if st, _ := h.do(c, "POST", "/api/profiles", body, true); st != 422 {
+			t.Errorf("profile with %.60s accepted: %d", bad, st)
+		}
+	}
+	st, prof := h.do(c, "POST", "/api/profiles", `{"name":"Made","data":{"assignments":[{"target":"hdr|DV HLG","name":"DV+HLG","imageURL":"`+uri+`","design":{"txt":"DV+HLG","font":"Inter"}}]}}`, true)
+	if st != 200 {
+		t.Fatalf("profile: %d %v", st, prof)
+	}
+	_, srv := h.do(c, "POST", "/api/servers", fmt.Sprintf(`{"name":"S","profileId":%v}`, prof["id"]), true)
+	link := strings.Replace(srv["link"].(string), "http://localhost:7979", h.srv.URL, 1)
+	_, _, payload := syncGet(t, link, "")
+	a := payload["apply"].(map[string]any)["assignments"].([]any)[0].(map[string]any)
+	if a["imageURL"] != uri || a["design"].(map[string]any)["txt"] != "DV+HLG" {
+		t.Fatalf("payload: %.120v", a)
 	}
 }
