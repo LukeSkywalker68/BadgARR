@@ -81,6 +81,12 @@
       "access": "admin"
     },
     {
+      "id": "poster-image",
+      "method": "GET",
+      "path": "/api/poster-image/*",
+      "access": "admin"
+    },
+    {
       "id": "badge-image",
       "method": "GET",
       "path": "/api/badge-image/*",

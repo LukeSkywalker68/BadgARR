@@ -320,32 +320,17 @@ type previewPoster struct {
 }
 
 // posterPool keeps recent titles with posters for a few minutes: their
-// poster links are signed and short-lived.
+// poster links are signed and short-lived. The page loads each poster
+// through the plug-in (Image), which reads it from Silo with its own
+// credentials, so a poster shows whatever kind of link Silo gives.
 type posterPool struct {
-	mu    sync.Mutex
-	at    time.Time
-	cards []catalogCard
+	mu     sync.Mutex
+	at     time.Time
+	cards  []catalogCard
+	images map[int][]byte
 }
 
 const posterPoolFor = 10 * time.Minute
-
-// pageImage turns a poster address Silo gave the plug-in into one the
-// page can load: Silo's own paths stay relative (the page is on Silo's
-// origin, the plug-in may use an internal address); others stay absolute.
-func pageImage(base, raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil || raw == "" {
-		return ""
-	}
-	b, _ := url.Parse(base)
-	if !u.IsAbs() || (b != nil && u.Host == b.Host) {
-		return u.RequestURI()
-	}
-	if u.Scheme != "https" && u.Scheme != "http" {
-		return ""
-	}
-	return u.String()
-}
 
 // Random picks a title with a poster, other than skip.
 func (p *posterPool) Random(ctx context.Context, c *SiloClient, skip string) (*previewPoster, error) {
@@ -367,13 +352,43 @@ func (p *posterPool) Random(ctx context.Context, c *SiloClient, skip string) (*p
 		if len(all) == 0 {
 			return nil, errors.New("Silo has no titles with posters yet")
 		}
-		p.cards, p.at = all, time.Now()
+		p.cards, p.at, p.images = all, time.Now(), map[int][]byte{}
 	}
-	pick := p.cards[rand.IntN(len(p.cards))]
-	for i := 0; i < 4 && pick.Title == skip && len(p.cards) > 1; i++ {
-		pick = p.cards[rand.IntN(len(p.cards))]
+	i := rand.IntN(len(p.cards))
+	for n := 0; n < 4 && p.cards[i].Title == skip && len(p.cards) > 1; n++ {
+		i = rand.IntN(len(p.cards))
 	}
+	pick := p.cards[i]
 	s := sampleOf(pick)
 	return &previewPoster{Title: s.Title, Year: s.Year, Kind: s.Kind, Series: s.Series, Season: s.Season, Episode: s.Episode,
-		Image: pageImage(c.BaseURL, pick.PosterURL), Badges: s.Badges, Ratings: s.Ratings}, nil
+		Image: fmt.Sprintf("api/poster-image/%d?at=%d", i, p.at.Unix()), Badges: s.Badges, Ratings: s.Ratings}, nil
+}
+
+// Image is the poster of the pool's title i, read from Silo.
+func (p *posterPool) Image(ctx context.Context, c *SiloClient, i int) ([]byte, string, error) {
+	p.mu.Lock()
+	if i < 0 || i >= len(p.cards) {
+		p.mu.Unlock()
+		return nil, "", errors.New("no such poster; shuffle again")
+	}
+	if data, ok := p.images[i]; ok {
+		p.mu.Unlock()
+		return data, http.DetectContentType(data), nil
+	}
+	raw := p.cards[i].PosterURL
+	p.mu.Unlock()
+	uri, err := c.posterData(ctx, raw)
+	if err != nil {
+		return nil, "", err
+	}
+	data, err := decodeDataURI(uri)
+	if err != nil {
+		return nil, "", err
+	}
+	p.mu.Lock()
+	if p.images != nil && len(p.images) < 60 {
+		p.images[i] = data
+	}
+	p.mu.Unlock()
+	return data, http.DetectContentType(data), nil
 }

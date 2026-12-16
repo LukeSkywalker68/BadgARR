@@ -11,6 +11,7 @@ import { Profiles } from "./pages/Profiles";
 import { ProfileEditor } from "./pages/Profile";
 import { Servers } from "./pages/Servers";
 import { PairPage } from "./pages/Pair";
+import { Studio } from "./pages/Studio";
 
 export function App() {
   const [me, setMe] = useState<Me | null>(null);
@@ -27,12 +28,13 @@ export function App() {
   );
 }
 
-type Tab = "packs" | "favorites" | "profiles" | "servers" | "account";
+type Tab = "packs" | "favorites" | "studio" | "profiles" | "servers" | "account";
 
 function tabOf(h: string): Tab {
   if (h === "#/favorites") return "favorites";
   if (h.startsWith("#/account") || h.startsWith("#/signin")) return "account";
   if (h.startsWith("#/profile")) return "profiles";
+  if (h.startsWith("#/studio")) return "studio";
   if (h.startsWith("#/servers") || h.startsWith("#/pair")) return "servers";
   return "packs";
 }
@@ -47,6 +49,7 @@ function route(h: string) {
   if (path === "/signin") return <SignIn error={params.get("error") || ""} />;
   if (path === "/account") return <Account />;
   if (path === "/profiles") return <Profiles />;
+  if (path === "/studio") return <Studio />;
   if ((m = path.match(/^\/profile\/(\d+)$/))) return <ProfileEditor key={m[1]} id={+m[1]} />;
   if (path === "/servers") return <Servers />;
   if (path === "/pair") return <PairPage code={params.get("code") || ""} />;
@@ -60,6 +63,7 @@ function route(h: string) {
 const NAV: { tab: Tab; href: string; icon: IconName; label: string; short: string }[] = [
   { tab: "packs", href: "#/", icon: "packs", label: "Packs", short: "Packs" },
   { tab: "favorites", href: "#/favorites", icon: "star", label: "Favorites", short: "Favorites" },
+  { tab: "studio", href: "#/studio", icon: "studio", label: "Studio", short: "Studio" },
   { tab: "profiles", href: "#/profiles", icon: "profiles", label: "Profiles", short: "Profiles" },
   { tab: "servers", href: "#/servers", icon: "link", label: "Silo servers", short: "Silo" },
 ];
@@ -86,17 +90,13 @@ function Shell() {
           <Wordmark />
         </a>
         <nav className="sidenav">
-          {NAV.slice(0, 2).map((n) => (
+          {NAV.slice(0, 3).map((n) => (
             <a key={n.tab} href={n.href} className={tab === n.tab ? "on" : ""}>
               <Icon name={n.icon} />
               {n.label}
             </a>
           ))}
-          <a className="soon" aria-disabled="true" title="Coming next">
-            <Icon name="studio" />
-            Studio<em>Soon</em>
-          </a>
-          {NAV.slice(2).map((n) => (
+          {NAV.slice(3).map((n) => (
             <a key={n.tab} href={n.href} className={tab === n.tab ? "on" : ""}>
               <Icon name={n.icon} />
               {n.label}

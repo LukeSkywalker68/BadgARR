@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	goruntime "runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -383,6 +384,20 @@ func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPReque
 		return jsonResponse(http.StatusOK, Status{Version: r.rt.manifest.GetVersion(), Silo: r.rt.siloStatus(ctx), Badgarr: b}), nil
 	case get && path == "/api/current":
 		return r.current(ctx), nil
+	case get && strings.HasPrefix(path, "/api/poster-image/"):
+		i, err := strconv.Atoi(strings.TrimPrefix(path, "/api/poster-image/"))
+		if err != nil {
+			return errorResponse(http.StatusNotFound, errors.New("no such poster")), nil
+		}
+		cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		data, ct, err := r.rt.posters.Image(cctx, r.rt.siloClient(ctx), i)
+		if err != nil {
+			return errorResponse(http.StatusNotFound, err), nil
+		}
+		return &pluginv1.HandleHTTPResponse{StatusCode: http.StatusOK, Body: data, Headers: map[string]string{
+			"Content-Type": ct, "Cache-Control": "private, max-age=600", "X-Content-Type-Options": "nosniff",
+		}}, nil
 	case get && path == "/api/poster":
 		client := r.rt.siloClient(ctx)
 		if !client.HasCredentials() {

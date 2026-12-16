@@ -7,7 +7,8 @@ import { profileFromPack } from "./svg";
 /** What to send to Silo: a pack (its profile is reused or made) or a profile. */
 export type ApplyWhat =
   | { pack: { url: string; name: string } }
-  | { profileId: number; name: string; before?: () => Promise<boolean> };
+  | { profileId: number; name: string; before?: () => Promise<boolean> }
+  | { make: (progress: (t: string) => void) => Promise<number>; name: string };
 
 type Dialog =
   | { step: "pick"; what: ApplyWhat; servers: Server[]; chosen: Set<number> }
@@ -42,12 +43,15 @@ export function useApply() {
           if (current) {
             const p = await api.get<Profile>("/api/profiles/" + current).catch(() => null);
             if (p) {
-              const { badgeSize, manageRatings, ratings, enableBadges, replaceExisting, fillCombined, positions } = p.data;
-              base = { badgeSize, manageRatings, ratings, enableBadges, replaceExisting, fillCombined, positions };
+              const { badgeSize, manageRatings, ratings, enableBadges, replaceExisting, fillCombined, positions, look, siloStyle } = p.data;
+              base = { badgeSize, manageRatings, ratings, enableBadges, replaceExisting, fillCombined, positions, siloStyle };
+              if (look) base.look = look;
             }
           }
           profileId = await profileFromPack(what.pack.url, what.pack.name, (t) => setDialog({ step: "busy", title, text: t }), base);
         }
+      } else if ("make" in what) {
+        profileId = await what.make((t) => setDialog({ step: "busy", title, text: t }));
       } else {
         profileId = what.profileId;
         if (what.before && !(await what.before())) {

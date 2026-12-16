@@ -45,6 +45,8 @@ type App struct {
 	pairLimit *rateLimiter
 	pollLimit *rateLimiter
 	posters   *posterCache
+	art       *artCache
+	artLimit  *rateLimiter
 }
 
 func main() {
@@ -130,6 +132,8 @@ func NewApp(cfg *Config, store *Store) *App {
 		syncLimit: newRateLimiter(150, 10*time.Minute),
 		pairLimit: newRateLimiter(10, 10*time.Minute),
 		pollLimit: newRateLimiter(400, 10*time.Minute),
+		art:       newArtCache(),
+		artLimit:  newRateLimiter(1500, 10*time.Minute),
 		posters:   &posterCache{m: map[string]posterCacheEntry{}, http: &http.Client{Timeout: 15 * time.Second}, base: "https://api.themoviedb.org/3"},
 	}
 }
@@ -175,6 +179,7 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("GET /api/targets", a.getTargets)
 	mux.HandleFunc("POST /api/mapping", requireUser(a.mapping))
 	mux.HandleFunc("GET /api/image", requireUser(a.image))
+	mux.HandleFunc("GET /api/badge-art", a.badgeArt)
 	mux.HandleFunc("GET /api/profiles", requireUser(a.listProfiles))
 	mux.HandleFunc("POST /api/profiles", requireUser(a.saveProfile))
 	mux.HandleFunc("GET /api/profiles/{id}", requireUser(a.getProfile))

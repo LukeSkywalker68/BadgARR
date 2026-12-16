@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 	"sort"
 	"strings"
 	"time"
@@ -32,6 +33,8 @@ type Row struct {
 	Targets    []string `json:"targets"`    // proposed target ids (badge|key)
 	Candidates []string `json:"candidates"` // every target the badge's regex matched
 	Note       string   `json:"note,omitempty"`
+	// Plate is the badge's own plate colours in the pack.
+	Plate *badgekit.Plate `json:"plate,omitempty"`
 }
 
 type filterInfo struct {
@@ -103,6 +106,9 @@ func BuildMapping(pack *NuvioPack) []Row {
 			group = f.GroupID
 		}
 		rows[i] = Row{ID: f.ID, Name: f.Name, Group: group, ImageURL: strings.TrimSpace(f.ImageURL), Targets: []string{}, Candidates: []string{}}
+		if f.TagColor != "" || f.BorderColor != "" || f.TagStyle != "" {
+			rows[i].Plate = &badgekit.Plate{Fill: f.TagColor, Border: f.BorderColor, Style: f.TagStyle}
+		}
 		if rows[i].ImageURL == "" {
 			rows[i].Status = StatusTextOnly
 			continue

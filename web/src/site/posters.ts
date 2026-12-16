@@ -49,5 +49,6 @@ export function usePosters() {
       live = false;
     };
   }, [me.user, me.posterLookup]);
-  return { silo, samples, loaded };
+  // With posters from Silo, samples without a picture would only look blank.
+  return { silo, samples: silo.length ? samples.filter((s) => s.image) : samples, loaded };
 }

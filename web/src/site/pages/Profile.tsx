@@ -3,12 +3,14 @@ import { errText } from "../../shared/api";
 import { Poster, type PosterBadge } from "../../shared/Poster";
 import { Icon } from "../../shared/icons";
 import { api, useApp, useLoad } from "../state";
-import type { Assignment, Kit, MappingRow, Pack, Profile, RatingSetting } from "../types";
+import type { Assignment, Kit, Look, MappingRow, Pack, Plate, Profile, RatingSetting, SiloStyle } from "../types";
 import { NeedUser } from "../App";
 import { defaultRatings, withPngs } from "../svg";
 import { useApply } from "../apply";
 import { posterLabel, usePosters } from "../posters";
 import { PosterStrip } from "../PosterStrip";
+import { BadgeLookPanel, SiloStylePanel } from "../LookPanels";
+import { artURL, fallback, plateOf } from "../art";
 
 type Loaded = { prof: Profile; kit: Kit; pack: Pack | null; rows: MappingRow[] };
 
@@ -74,10 +76,12 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
     return defaultRatings(kit.ratings).map((r) => ({ ...r, ...saved[r.id] }));
   });
   const [positions, setPositions] = useState<Record<string, string>>(d.positions || {});
+  const [look, setLook] = useState<Look | null>(d.look || null);
+  const [siloStyle, setSiloStyle] = useState<SiloStyle | null>(d.siloStyle || null);
   const [showAll, setShowAll] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [saveMsg, setSaveMsg] = useState("Silo servers using this profile pick up changes within 10 minutes.");
+  const [saveMsg, setSaveMsg] = useState("Silo servers using this profile pick up changes within a minute.");
   const change = <T,>(set: (v: T) => void) => (v: T) => (set(v), setDirty(true));
 
   useEffect(() => {
@@ -89,7 +93,10 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
 
   // Badges that can go on a value: the pack's images, the ones whose
   // pattern matched that value first.
-  const choices = useMemo(() => (pack ? pack.filters : []).filter((f) => f.imageURL).map((f) => ({ name: f.name, imageURL: f.imageURL! })), [pack]);
+  const choices = useMemo(
+    () => (pack ? pack.filters : []).filter((f) => f.imageURL).map((f) => ({ name: f.name, imageURL: f.imageURL!, plate: plateOf(f) as Plate | undefined })),
+    [pack],
+  );
   const suggested = useMemo(() => {
     const s: Record<string, string[]> = {};
     for (const r of rows) for (const c of r.candidates || []) (s[c] ||= []).push(r.imageURL);
@@ -102,7 +109,7 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
       if (!imageURL) delete next[target];
       else if (!cur[target] || cur[target].imageURL !== imageURL) {
         const c = choices.find((x) => x.imageURL === imageURL) || cur[target];
-        next[target] = { target, name: c.name, imageURL };
+        next[target] = { target, name: c.name, imageURL, plate: c.plate };
       }
       return next;
     });
@@ -120,7 +127,7 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
     const t = kit.targets.find((t) => t.badge === badge && assigned[badge + "|" + t.key]);
     if (!t) continue;
     const a = assigned[badge + "|" + t.key];
-    posterBadges.push({ key: badge, image: a.imageData || a.imageURL, text: a.name, position: placeOf(badge) });
+    posterBadges.push({ key: badge, image: a.imageData || artURL(a.imageURL, a.plate, look), text: a.name, position: placeOf(badge) });
   }
   if (manageRatings)
     for (const r of ratings.filter((r) => r.enabled)) {
@@ -132,12 +139,13 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
   const save = async (): Promise<boolean> => {
     setSaving(true);
     let ok = false;
-    const list = Object.values(assigned).map((a) => ({ ...a }));
+    // Each badge keeps its plate colours from the pack (older profiles have none).
+    const list = Object.values(assigned).map((a) => ({ ...a, plate: a.plate || choices.find((c) => c.imageURL === a.imageURL)?.plate }));
     const failed = await withPngs(list, setSaveMsg);
     try {
       const saved = await api.put<Profile>("/api/profiles/" + prof.id, {
         name, packUrl: prof.packUrl, packName: prof.packName,
-        data: { assignments: list, ...opts, badgeSize: manageSize ? level : 0, manageRatings, ratings, positions },
+        data: { assignments: list, ...opts, badgeSize: manageSize ? level : 0, manageRatings, ratings, positions, look, siloStyle },
       });
       setAssigned(Object.fromEntries(saved.data.assignments.map((a) => [a.target, a])));
       setDirty(false);
@@ -219,6 +227,10 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
             </div>
           </section>
 
+          <BadgeLookPanel look={look} onChange={change(setLook)}
+            sample={Object.values(assigned).slice(0, 8).map((a) => ({ ...a, plate: a.plate || choices.find((c) => c.imageURL === a.imageURL)?.plate }))} />
+          <SiloStylePanel style={siloStyle} onChange={change(setSiloStyle)} />
+
           <section className="panel">
             <div className="phd">
               <h2>Rating badges</h2>
@@ -255,7 +267,7 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
             <span className="muted small">Pick the badge each Silo value shows. Values left on Silo's own text badge keep Silo's look.</span>
             <label className="toggle"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show every Silo value</label>
           </div>
-          <Values kit={kit} assigned={assigned} suggested={suggested} choices={choices} showAll={showAll} onChange={setValue}
+          <Values kit={kit} assigned={assigned} suggested={suggested} choices={choices} showAll={showAll} onChange={setValue} look={look}
             placeOf={placeOf} onPlace={(badge, pos) => (setPositions((p) => ({ ...p, [badge]: pos })), setDirty(true))} />
         </div>
         <aside className="sidecol">
@@ -282,9 +294,9 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
   );
 }
 
-function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace }: {
-  kit: Kit; assigned: Record<string, Assignment>; suggested: Record<string, string[]>;
-  choices: { name: string; imageURL: string }[]; showAll: boolean; onChange: (target: string, imageURL: string) => void;
+function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look }: {
+  kit: Kit; assigned: Record<string, Assignment>; suggested: Record<string, string[]>; look: Look | null;
+  choices: { name: string; imageURL: string; plate?: Plate }[]; showAll: boolean; onChange: (target: string, imageURL: string) => void;
   placeOf: (badge: string) => string; onPlace: (badge: string, pos: string) => void;
 }) {
   const panels = kit.order
@@ -313,7 +325,7 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
                 <div className="vrow" key={id}>
                   <span className="vkey">{t.label || t.key}</span>
                   <span className="vimg">
-                    {cur ? <img className="bimg" src={cur.imageData || cur.imageURL} alt={cur.name} /> : <span className="ttag" style={{ background: "#2a2735", color: "#cfcbe0" }}>{t.label || t.key}</span>}
+                    {cur ? <img className="bimg" src={cur.imageData || artURL(cur.imageURL, cur.plate || choices.find((c) => c.imageURL === cur.imageURL)?.plate, look)} onError={fallback(cur.imageData || cur.imageURL)} alt={cur.name} /> : <span className="ttag" style={{ background: "#2a2735", color: "#cfcbe0" }}>{t.label || t.key}</span>}
                   </span>
                   <select className="field" value={cur ? cur.imageURL : ""} onChange={(e) => onChange(id, e.target.value)} aria-label={"Badge for " + (t.label || t.key)}>
                     <option value="">Silo's own text badge</option>

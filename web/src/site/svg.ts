@@ -1,5 +1,6 @@
 import type { Assignment, MappingRow, ProfileData, RatingBadge, RatingSetting } from "./types";
 import { api } from "./state";
+import { STANDARD } from "./art";
 
 // SVG badges: Silo takes PNG, JPEG and WebP only, and SVG badges often carry
 // text only a browser draws well, so they are drawn to PNG here.
@@ -74,12 +75,13 @@ export function defaultRatings(badges: RatingBadge[]): RatingSetting[] {
 export async function profileFromPack(url: string, name: string, toast: (t: string) => void, base: Partial<ProfileData> = {}): Promise<number> {
   const m = await api.post<{ rows: MappingRow[] }>("/api/mapping", { url });
   const assignments: Assignment[] = [];
-  for (const row of m.rows) for (const target of row.targets || []) assignments.push({ target, name: row.name, imageURL: row.imageURL });
+  for (const row of m.rows) for (const target of row.targets || []) assignments.push({ target, name: row.name, imageURL: row.imageURL, plate: row.plate });
   if (!assignments.length) throw new Error("No badge in this pack fits a Silo badge value, so there is nothing to send to Silo.");
   const failed = await withPngs(assignments, toast);
   const saved = await api.post<{ id: number }>("/api/profiles", {
     name, packUrl: url, packName: name,
-    data: { enableBadges: true, replaceExisting: true, fillCombined: true, badgeSize: 0, manageRatings: false, ratings: [], ...base, assignments },
+    // New profiles draw every badge the standard way (FR Glass size).
+    data: { enableBadges: true, replaceExisting: true, fillCombined: true, badgeSize: 0, manageRatings: false, ratings: [], look: STANDARD, ...base, assignments },
   });
   toast(failed.length ? `Profile made. ${failed.length} SVG badge(s) could not be drawn.` : "Profile made.");
   return saved.id;

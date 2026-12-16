@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 	"time"
 )
 
@@ -52,6 +53,11 @@ type ProfileData struct {
 	Ratings       []RatingSetting `json:"ratings"`
 	// Positions moves badges (badge id -> top-left, left-edge, …).
 	Positions map[string]string `json:"positions,omitempty"`
+	// Look draws every badge image the standard way (FR Glass size, plates
+	// behind bare logos); nil sends images as they are.
+	Look *badgekit.Look `json:"look,omitempty"`
+	// SiloStyle is the style of Silo's own text badges; nil leaves it.
+	SiloStyle *badgekit.SiloStyle `json:"siloStyle,omitempty"`
 }
 
 type Profile struct {

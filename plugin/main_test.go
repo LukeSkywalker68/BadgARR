@@ -24,7 +24,7 @@ func TestManifestLoads(t *testing.T) {
 	}
 	// Exactly the routes of docs/connect.md.
 	want := []string{
-		"GET /", "GET /assets/*", "GET /api/status", "GET /api/current", "GET /api/poster", "GET /api/badge-image/*",
+		"GET /", "GET /assets/*", "GET /api/status", "GET /api/current", "GET /api/poster", "GET /api/poster-image/*", "GET /api/badge-image/*",
 		"POST /api/silo/connect", "POST /api/silo/cancel", "POST /api/silo/disconnect",
 		"POST /api/badgarr/pair", "POST /api/badgarr/pair/cancel", "POST /api/badgarr/unlink",
 		"POST /api/badgarr/sync", "GET /api/jobs/*",
@@ -215,6 +215,27 @@ func TestMergeMovesBadges(t *testing.T) {
 		t.Fatalf("positions: %v", items)
 	}
 	if !strings.Contains(out.summary, "Moved: ") {
+		t.Errorf("summary: %s", out.summary)
+	}
+}
+
+func TestMergeSiloStyle(t *testing.T) {
+	stored := `{"version":2,"preset":"classic","order":[],"items":{},"style":{"size":1.25,"shape":"pill","uppercase":true,"borderWidth":2,"borderColor":"#FFFFFFD9"}}`
+	req := ApplyRequest{Apply: badgekit.Apply{SiloStyle: &badgekit.SiloStyle{
+		Preset: "vibrant", Shape: "rounded", Weight: "extrabold", Letters: "default", Shadow: "on", Fill: "#000000FF", Border: "none",
+	}}}
+	out, err := mergeDocument(stored, req, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	_ = json.Unmarshal([]byte(out.encoded), &doc)
+	st := doc["style"].(map[string]any)
+	if doc["preset"] != "vibrant" || st["shape"] != "rounded" || st["fontWeight"] != "extrabold" || st["shadow"] != true ||
+		st["background"] != "#000000FF" || st["borderWidth"] != 0.0 || st["borderColor"] != nil || st["uppercase"] != nil || st["size"] != 1.25 {
+		t.Fatalf("style: %v preset %v", st, doc["preset"])
+	}
+	if !strings.Contains(out.summary, "Silo's text badges: look vibrant") {
 		t.Errorf("summary: %s", out.summary)
 	}
 }

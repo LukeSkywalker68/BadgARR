@@ -39,6 +39,7 @@ func (a *App) getTargets(w http.ResponseWriter, r *http.Request) {
 		"sizes": badgekit.SizeSteps, "minLevel": badgekit.MinLevel, "maxLevel": badgekit.MaxLevel,
 		"minStyleSize": badgekit.MinStyleSize, "presetMetrics": badgekit.PresetMetrics,
 		"cornerLimit": badgekit.CornerLimit, "railLimit": badgekit.RailLimit,
+		"lookChoices": badgekit.LookChoices, "siloStyleChoices": badgekit.SiloStyleChoices,
 	})
 }
 
@@ -168,6 +169,28 @@ func validateProfile(p *Profile) error {
 			return fmt.Errorf("the badge size must be between %.0f%% and %.0f%%", badgekit.MinLevel*100, badgekit.MaxLevel*100)
 		}
 		d.BadgeSize = math.Round(d.BadgeSize*100) / 100
+	}
+	if l := p.Data.Look; l != nil {
+		if err := l.Check(); err != nil {
+			return err
+		}
+	}
+	if st := p.Data.SiloStyle; st != nil {
+		if err := st.Check(); err != nil {
+			return err
+		}
+	}
+	for _, as := range p.Data.Assignments {
+		if pl := as.Plate; pl != nil {
+			for _, c := range []string{pl.Fill, pl.Border} {
+				if _, ok := badgekit.ParseColor(c); c != "" && !ok {
+					return fmt.Errorf("badge %q: unknown colour %q", as.Name, c)
+				}
+			}
+			if len(pl.Style) > 40 {
+				return fmt.Errorf("badge %q: unknown plate style", as.Name)
+			}
+		}
 	}
 	for badge, pos := range p.Data.Positions {
 		if BadgeLabels[badge] == "" {
@@ -458,6 +481,7 @@ func (a *App) buildPayload(ctx context.Context, v *Server) (*SyncPayload, error)
 				PackName: p.Name, Source: p.PackURL, Assignments: p.Data.Assignments,
 				ReplaceExisting: p.Data.ReplaceExisting, EnableBadges: p.Data.EnableBadges, FillCombined: p.Data.FillCombined,
 				BadgeSize: p.Data.BadgeSize, Positions: p.Data.Positions,
+				Look: p.Data.Look, SiloStyle: p.Data.SiloStyle,
 			}
 			if p.Data.ManageRatings {
 				out.Apply.Ratings = append([]RatingSetting{}, p.Data.Ratings...)

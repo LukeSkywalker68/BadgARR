@@ -174,15 +174,14 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 			return "", fmt.Errorf("image scale %.2f is outside %.2f to %.2f", scale, badgekit.MinImageScale, badgekit.MaxImageScale)
 		}
 
-		// Unique image addresses, in assignment order.
+		// Unique badge images (an image with another plate is another
+		// one), in assignment order.
 		var urls []string
-		names := map[string]string{}
-		converted := map[string]string{}
+		first := map[string]badgekit.Assignment{}
 		for _, a := range req.Assignments {
-			if _, seen := names[a.ImageURL]; !seen {
-				urls = append(urls, a.ImageURL)
-				names[a.ImageURL] = a.Name
-				converted[a.ImageURL] = a.ImageData
+			if _, seen := first[a.ArtKey()]; !seen {
+				urls = append(urls, a.ArtKey())
+				first[a.ArtKey()] = a
 			}
 		}
 		if len(cfg.Images)+len(urls) > maxLibrarySize {
@@ -199,17 +198,18 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				for imageURL := range work {
-					ref, err := uploadOne(ctx, client, req.PackName, names[imageURL], imageURL, converted[imageURL], scale)
+				for key := range work {
+					a := first[key]
+					ref, err := uploadOne(ctx, client, req.PackName, a, req.Look, scale)
 					job.mu.Lock()
 					job.Uploaded++
 					job.mu.Unlock()
 					if err != nil {
-						job.logf("Skipped %s: %v", names[imageURL], err)
+						job.logf("Skipped %s: %v", a.Name, err)
 						continue
 					}
 					refsMu.Lock()
-					refs[imageURL] = ref
+					refs[key] = ref
 					refsMu.Unlock()
 				}
 			}()
@@ -247,12 +247,15 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 	return doc.summary, nil
 }
 
-func uploadOne(ctx context.Context, client *SiloClient, pack, name, imageURL, converted string, scale float64) (string, error) {
+// uploadOne uploads one badge image: drawn the standard way when the
+// profile has a Look (badgekit.RenderBadge), else trimmed and scaled.
+func uploadOne(ctx context.Context, client *SiloClient, pack string, a badgekit.Assignment, look *badgekit.Look, scale float64) (string, error) {
+	name, imageURL := a.Name, a.ImageURL
 	var data []byte
 	var err error
-	if converted != "" {
+	if a.ImageData != "" {
 		// The website already rendered this (SVG) badge to PNG.
-		data, err = decodeDataURI(converted)
+		data, err = decodeDataURI(a.ImageData)
 	} else {
 		data, err = loadImage(ctx, imageURL)
 	}
@@ -263,7 +266,12 @@ func uploadOne(ctx context.Context, client *SiloClient, pack, name, imageURL, co
 	if err != nil {
 		return "", err
 	}
-	if data, err = normalizeBadgeScaled(data, scale); err != nil {
+	if look != nil && look.Standard {
+		data, err = badgekit.RenderBadge(data, a.Plate, *look, scale)
+	} else {
+		data, err = normalizeBadgeScaled(data, scale)
+	}
+	if err != nil {
 		return "", err
 	}
 	const ext = ".png"
@@ -300,7 +308,7 @@ func mergeDocument(stored string, req ApplyRequest, refs map[string]string) (*me
 	// target id -> ref
 	assigned := map[string]string{}
 	for _, a := range req.Assignments {
-		if ref, ok := refs[a.ImageURL]; ok {
+		if ref, ok := refs[a.ArtKey()]; ok {
 			assigned[a.Target] = ref
 		}
 	}
@@ -402,6 +410,9 @@ func mergeDocument(stored string, req ApplyRequest, refs map[string]string) (*me
 	if len(moved) > 0 {
 		summary = append(summary, "Moved: "+strings.Join(moved, ", ")+".")
 	}
+	if line := setSiloStyle(doc, req.SiloStyle); line != "" {
+		summary = append(summary, line)
+	}
 	if req.StyleSize > 0 {
 		setStyleSize(doc, req.StyleSize)
 		summary = append(summary, sizeLine(req))
@@ -442,4 +453,91 @@ func sizeLine(req ApplyRequest) string {
 		line += fmt.Sprintf(" (Silo at %.0f%%, badge artwork drawn at %.0f%%)", req.StyleSize*100, req.ImageScale*100)
 	}
 	return line + "."
+}
+
+// setSiloStyle writes the style of Silo's own text badges (the preset and
+// style fields of card-overlays.json): "" leaves a field, "default" clears
+// it so the preset decides. It answers a summary line, "" when unchanged.
+func setSiloStyle(doc map[string]any, st *badgekit.SiloStyle) string {
+	if st == nil {
+		return ""
+	}
+	style, _ := doc["style"].(map[string]any)
+	if style == nil {
+		style = map[string]any{}
+	}
+	var said []string
+	put := func(field string, v any, label string) {
+		if v == nil {
+			delete(style, field)
+		} else {
+			style[field] = v
+		}
+		said = append(said, label)
+	}
+	if st.Preset != "" {
+		doc["preset"] = st.Preset
+		said = append(said, "look "+st.Preset)
+	}
+	switch st.Shape {
+	case "":
+	case "default":
+		put("shape", nil, "shape from the look")
+	default:
+		put("shape", st.Shape, "shape "+st.Shape)
+	}
+	switch st.Weight {
+	case "":
+	case "default":
+		put("fontWeight", nil, "weight from the look")
+	default:
+		put("fontWeight", st.Weight, "weight "+st.Weight)
+	}
+	switch st.Letters {
+	case "":
+	case "default":
+		put("uppercase", nil, "letters from the look")
+	default:
+		put("uppercase", st.Letters == "capitals", "letters "+st.Letters)
+	}
+	switch st.Shadow {
+	case "":
+	case "default":
+		put("shadow", nil, "shadow from the look")
+	default:
+		put("shadow", st.Shadow == "on", "shadow "+st.Shadow)
+	}
+	for _, c := range []struct{ v, field, label string }{{st.Fill, "background", "fill"}, {st.Text, "textColor", "text"}} {
+		switch c.v {
+		case "":
+		case "default":
+			put(c.field, nil, c.label+" from the look")
+		default:
+			put(c.field, c.v, c.label+" "+c.v)
+		}
+	}
+	switch st.Border {
+	case "":
+	case "default":
+		delete(style, "borderColor")
+		put("borderWidth", nil, "border from the look")
+	case "none":
+		delete(style, "borderColor")
+		put("borderWidth", 0, "no border")
+	case "subtle":
+		style["borderColor"] = "#FFFFFF59"
+		put("borderWidth", 1, "subtle border")
+	case "strong":
+		style["borderColor"] = "#FFFFFFD9"
+		put("borderWidth", 2, "strong border")
+	}
+	if len(style) == 0 {
+		delete(doc, "style")
+	} else {
+		doc["style"] = style
+	}
+	if len(said) == 0 {
+		return ""
+	}
+	return "Silo's text badges: " + strings.Join(said, ", ") + "."
 }

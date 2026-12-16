@@ -1,4 +1,14 @@
+import { useEffect, useState } from "react";
 import "./poster.css";
+
+/** coverFor picks two colours from a title, so a poster without a picture
+ * still gets its own cover rather than a blank card. */
+function coverFor(title: string) {
+  let h = 0;
+  for (const ch of title) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const a = h % 360, b = (a + 40 + (h >> 9) % 80) % 360;
+  return `radial-gradient(90% 60% at 70% 20%, hsla(${b}, 70%, 55%, .55), transparent 65%), linear-gradient(165deg, hsl(${a}, 45%, 26%), hsl(${b}, 50%, 12%))`;
+}
 
 /** One badge on the preview poster. */
 export type PosterBadge = {
@@ -29,6 +39,10 @@ export function Poster({
   badges, level = 1, preset = "classic", width = 210, title = "Preview", light = false, image, limits = true,
 }: { badges: PosterBadge[]; level?: number; preset?: string; width?: number; title?: string; light?: boolean; image?: string; limits?: boolean }) {
   const [font, pad] = METRICS[preset] || METRICS.classic;
+  // A picture that fails to load gets the drawn cover too.
+  const [broken, setBroken] = useState("");
+  useEffect(() => setBroken(""), [image]);
+  const pic = image && broken !== image ? image : undefined;
   const { style, image: artScale } = sizeFor(level || 1);
   const unit = width / 185;
   const boxH = (font + 2 * pad) * 1.6 * style * unit;
@@ -59,8 +73,9 @@ export function Poster({
   // Each side is one column, so a tall top-left stack pushes the edge
   // badges down instead of covering them.
   return (
-    <div className={"poster-card" + (light ? " light" : "") + (image ? " real" : "")} style={{ width, height: width * 1.5 }} aria-label={title}>
-      {image && <img className="pc-bg" src={image} alt="" referrerPolicy="no-referrer" />}
+    <div className={"poster-card" + (light ? " light" : "") + (pic ? " real" : "")} style={{ width, height: width * 1.5 }} aria-label={title}>
+      {pic ? <img className="pc-bg" src={pic} alt="" referrerPolicy="no-referrer" onError={() => setBroken(pic)} />
+        : !light && <div className="pc-cover" style={{ background: coverFor(title) }}><span style={{ fontSize: Math.max(13, width / 9) }}>{title}</span></div>}
       <div className="pc-col pc-left" style={{ gap: 4 * unit }}>
         {group("top-left")}
         <div className="pc-mid">{group("left-edge")}</div>
@@ -70,7 +85,7 @@ export function Poster({
         <div className="pc-mid">{group("right-edge")}</div>
         {group("bottom-right")}
       </div>
-      {!image && <div className="pc-title">{title}</div>}
+      {!pic && light && <div className="pc-title">{title}</div>}
     </div>
   );
 }

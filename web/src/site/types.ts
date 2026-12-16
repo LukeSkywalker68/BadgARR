@@ -31,16 +31,21 @@ export type Kit = {
   cornerLimit: number; railLimit: number;
 };
 
-export type Assignment = { target: string; name: string; imageURL: string; imageData?: string };
+export type Plate = { fill?: string; border?: string; style?: string };
+export type Look = { standard: boolean; plate?: string; border?: string; shape?: string };
+export type SiloStyle = { preset?: string; shape?: string; weight?: string; letters?: string; shadow?: string; fill?: string; text?: string; border?: string };
+export type Assignment = { target: string; name: string; imageURL: string; imageData?: string; plate?: Plate };
 export type RatingSetting = { id: string; enabled: boolean; position?: string; logo: string };
 export type ProfileData = {
   assignments: Assignment[]; enableBadges: boolean; replaceExisting: boolean; fillCombined: boolean;
   badgeSize: number; manageRatings: boolean; ratings: RatingSetting[] | null;
   positions?: Record<string, string>;
+  look?: Look | null;
+  siloStyle?: SiloStyle | null;
 };
 export type Profile = { id: number; name: string; packUrl: string; packName: string; data: ProfileData; updated: string };
 export type ProfileSummary = { id: number; name: string; packUrl: string; packName: string; badges: number; servers: number; updated: string };
-export type MappingRow = { name: string; imageURL: string; targets: string[]; candidates: string[] };
+export type MappingRow = { name: string; imageURL: string; targets: string[]; candidates: string[]; plate?: Plate };
 
 export type Report = { ok: boolean; message: string; applied: number; plugin: string; at: string };
 export type Server = { id: number; name: string; profileId: number | null; locked: boolean; lastSeen?: string; report?: Report; pending?: boolean };

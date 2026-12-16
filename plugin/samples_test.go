@@ -1,12 +1,17 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
+	"image"
 	"image/color"
+	"image/png"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 )
 
 func TestPosterSamples(t *testing.T) {
@@ -67,6 +72,8 @@ func TestPosterSamples(t *testing.T) {
 func TestPreviewPoster(t *testing.T) {
 	silo := newFakeSilo()
 	silo.apiKey = "k"
+	png := testPNG(t, color.RGBA{10, 20, 30, 255})
+	silo.poster, _ = base64.StdEncoding.DecodeString(strings.TrimPrefix(png, "data:image/png;base64,"))
 	siloSrv := httptest.NewServer(silo.handler())
 	defer siloSrv.Close()
 	rt, _ := newTestRuntime(t, siloSrv.URL)
@@ -81,9 +88,14 @@ func TestPreviewPoster(t *testing.T) {
 			t.Fatalf("poster: %d %s", resp.GetStatusCode(), resp.GetBody())
 		}
 		seen[out["title"].(string)] = true
-		// Silo's own poster paths stay relative: the page is on Silo's origin.
-		if img := out["image"].(string); !strings.HasPrefix(img, "/posters/") {
+		// The page loads the poster through the plug-in.
+		img := out["image"].(string)
+		if !strings.HasPrefix(img, "api/poster-image/") {
 			t.Fatalf("image %q", img)
+		}
+		got, _ := call(t, rt, "GET", "/"+strings.SplitN(img, "?", 2)[0], nil)
+		if got.GetStatusCode() != 200 || got.GetHeaders()["Content-Type"] != "image/png" || len(got.GetBody()) != len(silo.poster) {
+			t.Fatalf("poster image: %d %v %d", got.GetStatusCode(), got.GetHeaders(), len(got.GetBody()))
 		}
 		if out["title"] == "Heat" && (out["badges"].(map[string]any)["resolution"] != "4K" || out["ratings"].(map[string]any)["rating_imdb"] != 8.3) {
 			t.Fatalf("heat: %v", out)
@@ -92,10 +104,65 @@ func TestPreviewPoster(t *testing.T) {
 	if !seen["Heat"] || !seen["Alien"] || seen["No poster"] {
 		t.Fatalf("titles seen: %v", seen)
 	}
-	if got := pageImage("http://127.0.0.1:8090", "http://127.0.0.1:8090/api/v2/item-posters/x?sig=1"); got != "/api/v2/item-posters/x?sig=1" {
-		t.Errorf("internal address kept: %q", got)
+	if resp, _ := call(t, rt, "GET", "/api/poster-image/99", nil); resp.GetStatusCode() != 404 {
+		t.Fatalf("unknown poster: %d", resp.GetStatusCode())
 	}
-	if got := pageImage("http://127.0.0.1:8090", "https://cdn.example/p.jpg"); got != "https://cdn.example/p.jpg" {
-		t.Errorf("CDN address: %q", got)
+}
+
+// stripes is a bare logo: white bars on transparency.
+func stripes(t *testing.T) string {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, 90, 40))
+	for y := 8; y < 32; y++ {
+		for x := 5; x < 85; x++ {
+			if (x/6)%2 == 0 {
+				img.Set(x, y, color.NRGBA{255, 255, 255, 255})
+			}
+		}
+	}
+	var buf bytes.Buffer
+	png.Encode(&buf, img)
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes())
+}
+
+func TestApplyLook(t *testing.T) {
+	silo := newFakeSilo()
+	silo.apiKey = "k"
+	siloSrv := httptest.NewServer(silo.handler())
+	defer siloSrv.Close()
+	site := newFakeSite(t)
+	logo := stripes(t)
+	gold := &badgekit.Plate{Fill: "#000000", Border: "#FFD500", Style: "bordered"}
+	blue := &badgekit.Plate{Fill: "#000000", Border: "#176BE8", Style: "bordered"}
+	site.apply = map[string]any{"packName": "Studio", "replaceExisting": true, "enableBadges": true,
+		"look": badgekit.Look{Standard: true, Plate: "pack", Shape: "rounded"},
+		"assignments": []badgekit.Assignment{
+			{Target: "resolution|2160p", Name: "4K", ImageURL: "https://x/logo.png", ImageData: logo, Plate: gold},
+			{Target: "resolution|1080p", Name: "1080p", ImageURL: "https://x/logo.png", ImageData: logo, Plate: blue},
+			{Target: "hdr|DV", Name: "DV", ImageURL: "https://x/logo.png", ImageData: logo, Plate: gold},
+		}}
+	rt, _ := newTestRuntime(t, siloSrv.URL)
+	configure(t, rt, "k", site.srv.URL+"/sync/bgr_good")
+	rt.syncer.SyncOnce(context.Background(), false)
+	if st := rt.syncer.Status(context.Background()); !st.OK {
+		t.Fatalf("sync: %+v", st)
+	}
+	// One logo, two plates: two uploads, each the standard height.
+	silo.lock(func() {
+		if silo.uploads != 2 || len(silo.images) != 2 {
+			t.Fatalf("uploads %d, images %d", silo.uploads, len(silo.images))
+		}
+		for ref, data := range silo.images {
+			img, err := png.Decode(bytes.NewReader(data))
+			if err != nil || img.Bounds().Dy() != badgekit.ArtHeight {
+				t.Fatalf("image %s: %v %v", ref, err, img.Bounds())
+			}
+		}
+	})
+	items := silo.doc(t)["items"].(map[string]any)
+	res := items["resolution"].(map[string]any)["valueImages"].(map[string]any)
+	hdr := items["hdr"].(map[string]any)["valueImages"].(map[string]any)
+	if res["2160p"] == res["1080p"] || res["2160p"] != hdr["DV"] {
+		t.Fatalf("refs: %v %v", res, hdr)
 	}
 }
