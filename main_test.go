@@ -45,7 +45,7 @@ func TestCatalogManifestDecodesLikeSilo(t *testing.T) {
 	if got.GetPluginId() != "community.nuvio-badges" || got.GetChecksum() != "" {
 		t.Fatalf("decoded manifest: id %q checksum %q", got.GetPluginId(), got.GetChecksum())
 	}
-	if len(got.GetHttpRoutes()) != len(m.GetHttpRoutes()) || len(got.GetGlobalConfigSchema()) != 1 {
+	if len(got.GetHttpRoutes()) != len(m.GetHttpRoutes()) || len(got.GetGlobalConfigSchema()) != 2 || got.GetGlobalConfigSchema()[1].GetKey() != "badgarr" {
 		t.Fatalf("routes or config schema lost in the catalog manifest")
 	}
 	if c := got.GetGlobalConfigSchema()[0].GetAdminForm().GetFields()[0].GetControl(); c != pluginv1.AdminFormControl_ADMIN_FORM_CONTROL_PASSWORD {

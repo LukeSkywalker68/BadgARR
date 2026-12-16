@@ -41,14 +41,23 @@ const defaultServerURL = "http://127.0.0.1:8090"
 type settings struct {
 	APIKey    string
 	ServerURL string
+	// BadgarrLink is the secret sync link from a Badgarr website.
+	BadgarrLink string
 }
 
 type runtimeServer struct {
 	runtimedefault.Server
 	manifest *pluginv1.PluginManifest
 
-	mu  sync.RWMutex
-	cfg settings
+	mu     sync.RWMutex
+	cfg    settings
+	syncer *Syncer
+}
+
+func (s *runtimeServer) badgarrLink() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cfg.BadgarrLink
 }
 
 func (s *runtimeServer) GetManifest(context.Context, *pluginv1.GetManifestRequest) (*pluginv1.GetManifestResponse, error) {
@@ -60,16 +69,26 @@ func (s *runtimeServer) GetManifest(context.Context, *pluginv1.GetManifestReques
 func (s *runtimeServer) Configure(_ context.Context, req *pluginv1.ConfigureRequest) (*pluginv1.ConfigureResponse, error) {
 	var cfg settings
 	for _, entry := range req.GetConfig() {
-		if entry.GetKey() != "silo" || entry.GetValue() == nil {
+		if entry.GetValue() == nil {
 			continue
 		}
 		fields := entry.GetValue().GetFields()
-		cfg.APIKey = strings.TrimSpace(fields["api_key"].GetStringValue())
-		cfg.ServerURL = strings.TrimRight(strings.TrimSpace(fields["server_url"].GetStringValue()), "/")
+		switch entry.GetKey() {
+		case "silo":
+			cfg.APIKey = strings.TrimSpace(fields["api_key"].GetStringValue())
+			cfg.ServerURL = strings.TrimRight(strings.TrimSpace(fields["server_url"].GetStringValue()), "/")
+		case "badgarr":
+			cfg.BadgarrLink = strings.TrimSpace(fields["link"].GetStringValue())
+		}
 	}
 	s.mu.Lock()
+	changed := s.cfg != cfg
 	s.cfg = cfg
+	syncer := s.syncer
 	s.mu.Unlock()
+	if changed && syncer != nil {
+		syncer.Kick(false)
+	}
 	return &pluginv1.ConfigureResponse{}, nil
 }
 
@@ -107,8 +126,12 @@ type routesServer struct {
 	rt     *runtimeServer
 	jobs   *jobStore
 	shelf  *Shelf
+	sync   *Syncer
 	logger hclog.Logger
 }
+
+// lockedPaths change which badges Silo shows; Badgarr's lock blocks them.
+var lockedPaths = map[string]bool{"/api/apply": true, "/api/use": true, "/api/delete": true, "/api/cleanup": true}
 
 func jsonResponse(status int, v any) *pluginv1.HandleHTTPResponse {
 	body, _ := json.Marshal(v)
@@ -131,6 +154,9 @@ func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPReque
 		return errorResponse(http.StatusForbidden, fmt.Errorf("administrators only")), nil
 	}
 	path := req.GetPath()
+	if req.GetMethod() == http.MethodPost && lockedPaths[path] && r.sync != nil && r.sync.Locked(ctx) {
+		return errorResponse(http.StatusLocked, fmt.Errorf("Badgarr manages this server's badges, so they are changed there. To change them here, turn off \"Lock badges in Silo\" for this server in Badgarr")), nil
+	}
 	switch {
 	case req.GetMethod() == http.MethodGet && (path == "/" || path == ""):
 		return &pluginv1.HandleHTTPResponse{
@@ -143,6 +169,17 @@ func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPReque
 		}, nil
 	case req.GetMethod() == http.MethodGet && path == "/api/status":
 		return r.status(ctx), nil
+	case req.GetMethod() == http.MethodGet && path == "/api/badgarr":
+		if r.sync == nil {
+			return jsonResponse(http.StatusOK, SyncStatus{}), nil
+		}
+		return jsonResponse(http.StatusOK, r.sync.Status(ctx)), nil
+	case req.GetMethod() == http.MethodPost && path == "/api/badgarr/sync":
+		if r.sync == nil || r.rt.badgarrLink() == "" {
+			return errorResponse(http.StatusPreconditionFailed, fmt.Errorf("paste a Badgarr sync link in this plug-in's settings first")), nil
+		}
+		r.sync.Kick(true)
+		return jsonResponse(http.StatusAccepted, map[string]string{"message": "Syncing with Badgarr…"}), nil
 	case req.GetMethod() == http.MethodGet && path == "/api/packs":
 		refresh := false
 		if q := req.GetQuery(); q != nil {
@@ -502,11 +539,15 @@ func main() {
 		return
 	}
 	rt := &runtimeServer{manifest: manifest}
+	jobs := &jobStore{jobs: map[string]*Job{}}
+	syncer := newSyncer(rt, jobs, hostStore{}, logger)
+	rt.syncer = syncer
+	go syncer.Run(context.Background())
 	sdkruntime.Serve(sdkruntime.ServeConfig{
 		Logger: logger,
 		Servers: sdkruntime.CapabilityServers{
 			Runtime:    rt,
-			HttpRoutes: &routesServer{rt: rt, jobs: &jobStore{jobs: map[string]*Job{}}, shelf: &Shelf{store: hostStore{}}, logger: logger},
+			HttpRoutes: &routesServer{rt: rt, jobs: jobs, shelf: &Shelf{store: hostStore{}}, sync: syncer, logger: logger},
 		},
 	})
 }

@@ -41,6 +41,8 @@
       "navigation_kind": "admin"
     },
     { "id": "status", "method": "GET", "path": "/api/status", "access": "admin" },
+    { "id": "badgarr", "method": "GET", "path": "/api/badgarr", "access": "admin" },
+    { "id": "badgarr-sync", "method": "POST", "path": "/api/badgarr/sync", "access": "admin" },
     { "id": "packs", "method": "GET", "path": "/api/packs", "access": "admin" },
     { "id": "targets", "method": "GET", "path": "/api/targets", "access": "admin" },
     { "id": "preview", "method": "POST", "path": "/api/preview", "access": "admin" },
@@ -83,6 +85,25 @@
             "label": "Silo server URL (optional)",
             "description": "Leave empty to use Silo's internal address. Example: http://127.0.0.1:8090",
             "control": "ADMIN_FORM_CONTROL_TEXT"
+          }
+        ]
+      }
+    },
+    {
+      "key": "badgarr",
+      "title": "Badgarr sync link",
+      "description": "Paste the sync link from your Badgarr website (Silo servers page). The plug-in then shows the profile Badgarr picks for this server and checks for changes every 10 minutes. Leave empty to choose badges here instead.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"link\":{\"type\":\"string\"}},\"additionalProperties\":false}",
+      "required": false,
+      "admin_form": {
+        "submit_label": "Save Badgarr link",
+        "fields": [
+          {
+            "key": "link",
+            "label": "Sync link",
+            "description": "Looks like https://badgarr.example.com/sync/bgr_… Keep it secret: anyone with it can see this server's badge setup.",
+            "control": "ADMIN_FORM_CONTROL_PASSWORD",
+            "secret": true
           }
         ]
       }

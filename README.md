@@ -70,6 +70,20 @@ Download `plugin-<os>-<arch>` for your server from the
    Leave the server URL empty unless the plugin cannot reach Silo on its internal address.
 3. Open **Badgarr** in the admin sidebar.
 
+### Manage badges from a Badgarr website (optional)
+
+[Badgarr](https://github.com/LukeSkywalker68/BadgARR) is a website (Docker) where you build badge
+profiles and send them to one or more Silo servers.
+
+1. In Badgarr, make a profile, add this server under **Silo servers** and copy its sync link.
+2. Admin > Plugins > Badgarr > settings: paste it under **Badgarr sync link**.
+3. The plugin checks the link every 10 minutes (or press **Sync now** on its page) and applies
+   the profile when it changed, with the same steps as the Apply button.
+
+When Badgarr locks the server, this page shows the sync status instead of the pack tools, the
+apply / delete actions are refused, and images no badge shows any more are removed after each
+sync so the 256-image library does not fill up. Badge size and rating badges still work here.
+
 ## Notes
 
 - Silo's image library holds 256 images and each badge up to 32 value images; both limits are in

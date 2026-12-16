@@ -34,6 +34,17 @@
   button:disabled { opacity: .5; cursor: default; }
   .status { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--chip); }
   .status.ok { border-color: var(--ok); } .status.bad { border-color: var(--bad); }
+  .bg-card { border-color: #7c5cff; background: linear-gradient(135deg, rgba(124,92,255,.14), transparent 60%), var(--panel); }
+  .bg-card .bg-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .bg-card h2 { margin: 0; }
+  .bg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .bg-grid div { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+  .bg-grid span { display: block; font-size: 12px; color: var(--muted); }
+  .bg-grid b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bg-msg { white-space: pre-line; font-size: 13px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); max-height: 220px; overflow: auto; margin-bottom: 12px; }
+  .bg-msg.ok { border-color: var(--ok); } .bg-msg.bad { border-color: var(--bad); }
+  .bg-pill { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 99px; border: 1px solid #7c5cff; color: #b7a6ff; }
+  body.bg-locked .bg-hide { display: none !important; }
   .tabs { display: flex; gap: 4px; margin-bottom: 12px; }
   .tabs button { background: transparent; color: var(--muted); border: 1px solid transparent; }
   .tabs button.active { background: var(--chip); color: var(--text); border-color: var(--line); }
@@ -163,17 +174,19 @@
   <p class="sub">Poster badges for Silo. Import a badge pack from <a href="https://nuviobadges.com/#packs" target="_blank" rel="noopener">nuviobadges.com</a> into Silo's Poster badges (Admin &gt; Configure &gt; Server &gt; Appearance &gt; Poster badges).</p>
 
   <nav class="top">
-    <a href="#import">Import a pack</a>
+    <a class="bg-hide" href="#import">Import a pack</a>
     <a href="#size">Badge size</a>
     <a href="#ratings">Rating badges</a>
-    <a href="#shelf">Saved packs</a>
-    <a href="#library">Imported badges</a>
+    <a class="bg-hide" href="#shelf">Saved packs</a>
+    <a class="bg-hide" href="#library">Imported badges</a>
     <a class="primary" href="/admin/settings/appearance" target="_top" title="Admin &gt; Configure &gt; Server &gt; Appearance">Poster badges settings ↗</a>
   </nav>
 
   <div id="status" class="status panel">Checking the connection to Silo…</div>
 
-  <section class="panel" id="import">
+  <section class="panel bg-card hidden" id="badgarr"></section>
+
+  <section class="bg-hide panel" id="import">
     <h2>1. Choose a pack</h2>
     <div class="tabs">
       <button class="active" data-tab="browse">Browse nuviobadges.com</button>
@@ -204,7 +217,7 @@
     </div>
   </section>
 
-  <section class="panel hidden" id="mapPanel">
+  <section class="bg-hide panel hidden" id="mapPanel">
     <h2>2. Review the mapping — <span id="packName"></span></h2>
     <p class="muted" id="counts"></p>
     <div class="row" style="margin-bottom:8px">
@@ -220,7 +233,7 @@
     </div>
   </section>
 
-  <section class="panel hidden" id="applyPanel">
+  <section class="bg-hide panel hidden" id="applyPanel">
     <h2>3. Apply to Silo</h2>
     <div class="opts">
       <label><input type="checkbox" id="replace" checked> Replace existing images on the badges this pack covers</label>
@@ -286,7 +299,7 @@
     </div>
   </section>
 
-  <section class="panel" id="shelf">
+  <section class="bg-hide panel" id="shelf">
     <div class="row" style="justify-content:space-between;margin-bottom:8px">
       <h2 style="margin:0">Saved packs</h2>
       <button class="secondary" id="shelfRefresh">Refresh</button>
@@ -295,7 +308,7 @@
     <div class="shelf" id="shelfList"><span class="muted">Loading…</span></div>
   </section>
 
-  <section class="panel" id="library">
+  <section class="bg-hide panel" id="library">
     <div class="row" style="justify-content:space-between;margin-bottom:8px">
       <h2 style="margin:0">Imported badges</h2>
       <button class="secondary" id="libRefresh">Refresh</button>
@@ -340,6 +353,45 @@
       el.className = "status panel bad";
       el.textContent = "Cannot check the connection: " + e.message;
     }
+  }
+
+  // ---- Badgarr sync
+  const agoText = (iso) => {
+    if (!iso || iso.startsWith("0001")) return "never";
+    const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+    return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`;
+  };
+  let badgarrTimer = null;
+  async function loadBadgarr() {
+    const el = $("#badgarr");
+    let s;
+    try { s = await api("api/badgarr"); } catch { return; }
+    document.body.classList.toggle("bg-locked", !!(s.linked && s.locked));
+    clearTimeout(badgarrTimer);
+    if (!s.linked) { el.classList.add("hidden"); return; }
+    el.classList.remove("hidden");
+    const checked = s.lastCheck && !s.lastCheck.startsWith("0001");
+    const state = s.running ? "Syncing…" : checked ? (s.ok ? "In sync" : "Problem") : "Waiting for the first check";
+    el.innerHTML = `
+      <div class="bg-head"><h2>${s.locked ? "Badges are managed by Badgarr" : "Connected to Badgarr"}</h2><span class="bg-pill">${esc(state)}</span></div>
+      <div class="bg-grid">
+        <div><span>This server in Badgarr</span><b>${esc(s.server || "…")}</b></div>
+        <div><span>Profile</span><b>${esc(s.profile || "none chosen")}</b></div>
+        <div><span>Last check</span><b>${esc(agoText(s.lastCheck))}</b></div>
+        <div><span>Last applied</span><b>${esc(agoText(s.lastApplied))}</b></div>
+      </div>
+      ${s.message ? `<div class="bg-msg ${s.ok ? "ok" : "bad"}">${esc(s.message)}</div>` : ""}
+      <div class="row">
+        <button id="bgSync" ${s.running ? "disabled" : ""}>Sync now</button>
+        ${s.badgarrUrl ? `<button class="secondary" type="button" id="bgOpen">Open Badgarr ↗</button>` : ""}
+        <span class="muted">${s.locked ? "Pick packs and badges in Badgarr; this page only shows the sync. Badge size and rating badges still work here." : "Badgarr sends its profile here. You can still import packs below, but Badgarr's next change replaces them."}</span>
+      </div>`;
+    $("#bgSync").onclick = async () => {
+      try { await api("api/badgarr/sync", { method: "POST" }); } catch (e) { alert(e.message); }
+      setTimeout(loadBadgarr, 1500);
+    };
+    if ($("#bgOpen")) $("#bgOpen").onclick = () => window.open(s.badgarrUrl, "_blank", "noopener");
+    badgarrTimer = setTimeout(loadBadgarr, s.running || !checked ? 3000 : 30000);
   }
 
   // ---- tabs
@@ -998,6 +1050,7 @@
   // ---- boot
   (async () => {
     loadStatus();
+    loadBadgarr();
     try { const t = await api("api/targets"); targets = t.targets; badgeLabels = t.badges; } catch { /* shown on preview */ }
     loadCatalog(false).then(loadFavorites);
     loadSize();
