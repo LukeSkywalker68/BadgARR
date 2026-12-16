@@ -6,3 +6,4 @@
 /plugin/ui/
 /plugin/dist/
 /web/*.tsbuildinfo
+/plugin/plugin
