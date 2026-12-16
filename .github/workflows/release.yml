@@ -4,10 +4,10 @@
 #   checksums.txt        SHA-256 of every binary
 #   plugin.sigstore.json build-provenance attestation (Silo records it as "verified")
 #   repository.json      a Silo plugin repository index pointing at this release
-# and copies repository.json to the "silo" branch (.github/scripts/publish-index.sh).
+# and copies repository.json to the main branch (.github/scripts/publish-index.sh).
 #
 # In Silo: Admin > Plugins > Repositories > Add repository, URL:
-#   https://raw.githubusercontent.com/<owner>/<repo>/silo/repository.json
+#   https://raw.githubusercontent.com/<owner>/<repo>/main/repository.json
 # (https://github.com/<owner>/<repo>/releases/latest/download/repository.json works too.)
 name: Release
 
@@ -96,7 +96,7 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" plugin/dist/* \
             --title "$GITHUB_REF_NAME" \
-            --notes "Website: \`docker pull ghcr.io/lukeskywalker68/badgarr:${GITHUB_REF_NAME#v}\`. Silo plug-in: in Silo, Admin › Plugins › Repositories › Add repository, URL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/silo/repository.json"
+            --notes "Website: \`docker pull ghcr.io/lukeskywalker68/badgarr:${GITHUB_REF_NAME#v}\`. Silo plug-in: in Silo, Admin › Plugins › Repositories › Add repository, URL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/repository.json"
 
-      - name: Publish the index on the silo branch
+      - name: Publish the index on the main branch
         run: .github/scripts/publish-index.sh plugin/dist/repository.json "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY"

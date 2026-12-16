@@ -132,7 +132,7 @@ In the stack's environment variables, set at least `BADGARR_BASE_URL`. Mark
    add this address, then install **BadgARR** from the catalog:
 
    ```
-   https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/silo/repository.json
+   https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/main/repository.json
    ```
 
    Each release updates it. The release's own copy,

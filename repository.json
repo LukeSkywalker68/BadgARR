@@ -1,0 +1,208 @@
+{
+  "plugins": [
+    {
+      "manifest": {
+        "plugin_id": "community.badgarr",
+        "version": "0.9.2",
+        "silo_api_version": "v1",
+        "supported_platforms": [
+          {
+            "os": "darwin",
+            "arch": "arm64"
+          },
+          {
+            "os": "freebsd",
+            "arch": "amd64"
+          },
+          {
+            "os": "freebsd",
+            "arch": "arm64"
+          },
+          {
+            "os": "linux",
+            "arch": "amd64"
+          },
+          {
+            "os": "linux",
+            "arch": "arm64"
+          }
+        ],
+        "capabilities": [
+          {
+            "type": "http_routes.v1",
+            "id": "ui",
+            "display_name": "BadgARR",
+            "description": "Admin page that connects Silo to a BadgARR website and shows the badges Silo shows now.",
+            "icon_url": "https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/main/plugin/assets/logo.png"
+          }
+        ],
+        "global_config_schema": [
+          {
+            "key": "setup",
+            "title": "Set up once",
+            "description": "Paste both keys and the plug-in connects by itself: no sign-in and no pairing on its page. Leave them empty to use Connect to Silo and Pair with BadgARR on the BadgARR page instead.",
+            "json_schema": "{\"type\":\"object\",\"properties\":{\"badgarr_key\":{\"type\":\"string\"},\"silo_api_key\":{\"type\":\"string\"},\"server_url\":{\"type\":\"string\"}},\"additionalProperties\":false}",
+            "admin_form": {
+              "fields": [
+                {
+                  "key": "badgarr_key",
+                  "label": "BadgARR key",
+                  "description": "From your BadgARR website: Silo servers › Add a server with a key. Looks like http://…/sync/bgr_… Keep it secret.",
+                  "control": 3,
+                  "secret": true
+                },
+                {
+                  "key": "silo_api_key",
+                  "label": "Silo API key",
+                  "description": "An API key of an administrator account, made in Silo. BadgARR uses it to upload badge images and save the Poster badges.",
+                  "control": 3,
+                  "secret": true
+                },
+                {
+                  "key": "server_url",
+                  "label": "Silo address (optional)",
+                  "description": "Leave empty: the plug-in finds Silo by itself. Example: http://127.0.0.1:8090",
+                  "control": 1
+                }
+              ],
+              "submit_label": "Save"
+            }
+          }
+        ],
+        "http_routes": [
+          {
+            "id": "page",
+            "method": "GET",
+            "path": "/",
+            "access": "admin",
+            "navigable": true,
+            "navigation_label": "BadgARR",
+            "navigation_kind": "admin"
+          },
+          {
+            "id": "assets",
+            "method": "GET",
+            "path": "/assets/*",
+            "access": "admin"
+          },
+          {
+            "id": "status",
+            "method": "GET",
+            "path": "/api/status",
+            "access": "admin"
+          },
+          {
+            "id": "current",
+            "method": "GET",
+            "path": "/api/current",
+            "access": "admin"
+          },
+          {
+            "id": "poster",
+            "method": "GET",
+            "path": "/api/poster",
+            "access": "admin"
+          },
+          {
+            "id": "poster-image",
+            "method": "GET",
+            "path": "/api/poster-image/*",
+            "access": "admin"
+          },
+          {
+            "id": "badge-image",
+            "method": "GET",
+            "path": "/api/badge-image/*",
+            "access": "admin"
+          },
+          {
+            "id": "silo-connect",
+            "method": "POST",
+            "path": "/api/silo/connect",
+            "access": "admin"
+          },
+          {
+            "id": "silo-cancel",
+            "method": "POST",
+            "path": "/api/silo/cancel",
+            "access": "admin"
+          },
+          {
+            "id": "silo-disconnect",
+            "method": "POST",
+            "path": "/api/silo/disconnect",
+            "access": "admin"
+          },
+          {
+            "id": "badgarr-pair",
+            "method": "POST",
+            "path": "/api/badgarr/pair",
+            "access": "admin"
+          },
+          {
+            "id": "badgarr-pair-cancel",
+            "method": "POST",
+            "path": "/api/badgarr/pair/cancel",
+            "access": "admin"
+          },
+          {
+            "id": "badgarr-unlink",
+            "method": "POST",
+            "path": "/api/badgarr/unlink",
+            "access": "admin"
+          },
+          {
+            "id": "badgarr-sync",
+            "method": "POST",
+            "path": "/api/badgarr/sync",
+            "access": "admin"
+          },
+          {
+            "id": "jobs",
+            "method": "GET",
+            "path": "/api/jobs/*",
+            "access": "admin"
+          }
+        ],
+        "category": "Appearance",
+        "presentation": {
+          "display_name": "BadgARR",
+          "summary": "Connects Silo to your BadgARR website: poster badge packs, badge size and Kometa-style rating badges chosen on the website, applied to Silo automatically.",
+          "description_markdown": "BadgARR is a self-hosted website where you build profiles for Silo's Poster badges: badge images from badge packs, the badge size and Kometa-style rating badges. This plug-in connects a Silo server to it.\n\n- **Connect to Silo:** the plug-in signs in to its own Silo the way Silo's TV apps do. An administrator approves an eight-digit code once.\n- **Pair with BadgARR:** enter your website's address and approve the code there. The plug-in collects its secret sync link by itself.\n- **Sync:** every minute (and at once on **Sync now**), the plug-in checks the profile the website chose for this server and applies it: it uploads the badge images to Silo's badge image library and writes the server-wide Poster badges default (Admin > Configure > Server > Appearance > Poster badges).\n\nThe plug-in page shows the badges Silo shows now. Everything else is chosen on the website. The plug-in always calls out; the website needs no access to Silo.",
+          "setup_markdown": "1. In BadgARR, open **Silo servers** › **Add a server with a key**, pick the profile and copy the **BadgARR key**.\n2. In Silo, make an API key for an administrator account.\n3. Paste both in this plug-in's settings (**Set up once**) and save. That's all: the plug-in syncs within a minute.\n\nWithout keys: open **BadgARR** from the admin sidebar, press **Connect to Silo** (approve the code) and **Pair with BadgARR** (approve on the website).",
+          "source_url": "https://github.com/LukeSkywalker68/BadgARR",
+          "support_url": "https://github.com/LukeSkywalker68/BadgARR/issues",
+          "changelog_url": "https://github.com/LukeSkywalker68/BadgARR/releases",
+          "publisher_name": "Community",
+          "license_spdx": "MIT"
+        }
+      },
+      "repo_url": "https://github.com/LukeSkywalker68/BadgARR",
+      "checksums_url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.2/checksums.txt",
+      "bundle_url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.2/plugin.sigstore.json",
+      "binaries": {
+        "darwin/arm64": {
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.2/plugin-darwin-arm64",
+          "checksum": "0ac4025cc3b1c831e6766f7af8e28192f57bf1154359f61ba6629c6319607ee1"
+        },
+        "freebsd/amd64": {
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.2/plugin-freebsd-amd64",
+          "checksum": "659caee237393f31aa012f232c4d08a9df228bb3879541bc48263ce1d712370a"
+        },
+        "freebsd/arm64": {
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.2/plugin-freebsd-arm64",
+          "checksum": "ea320b3c07b6db0081b23c80ac852660acb035e8a2615635f1be1881d4b4fbb8"
+        },
+        "linux/amd64": {
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.2/plugin-linux-amd64",
+          "checksum": "a64789e502abda73ad3f643fe0896b55666ac6c33db82d79ff9f8c3265a18c16"
+        },
+        "linux/arm64": {
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.2/plugin-linux-arm64",
+          "checksum": "2307bf0e3af5380a1b6a9f4646b86abeec76b2f2f068b30d30fb706505e50595"
+        }
+      },
+      "tag": "v0.9.2"
+    }
+  ]
+}

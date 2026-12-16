@@ -6,7 +6,7 @@ import { api, useApp, useLoad } from "../state";
 import type { ProfileSummary, Server } from "../types";
 import { NeedUser } from "../App";
 
-export const REPOSITORY_URL = "https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/silo/repository.json";
+export const REPOSITORY_URL = "https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/main/repository.json";
 
 type Loaded = { servers: Server[]; checkSeconds: number; secure: boolean; profiles: ProfileSummary[] };
 

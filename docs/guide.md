@@ -176,7 +176,7 @@ them to Silo.
 1. In Silo, go to **Admin › Plugins › Repositories › Add repository** and add:
 
    ```
-   https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/silo/repository.json
+   https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/main/repository.json
    ```
 
 2. Install **BadgARR** from the plug-in catalog.
