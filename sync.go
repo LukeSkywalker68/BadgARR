@@ -1,0 +1,444 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Profiles, Silo servers and the sync link the Badgarr plug-in pulls.
+
+const (
+	maxProfiles      = 50
+	maxServers       = 20
+	maxProfileBody   = 12 << 20
+	maxImageData     = 2 << 20 // one rendered PNG, as a data: URI
+	maxReportBody    = 16 << 10
+	syncCheckSeconds = 600
+	syncTokenPrefix  = "bgr_"
+)
+
+// ---------- targets and mapping
+
+// GET /api/targets: the Silo badge values a profile can give an image.
+func (a *App) getTargets(w http.ResponseWriter, r *http.Request) {
+	order := []string{"resolution", "hdr", "audio", "audio_channels", "video_codec", "container", "release_type", "edition", "aspect_ratio"}
+	writeJSON(w, http.StatusOK, map[string]any{"targets": Targets, "badges": BadgeLabels, "order": order})
+}
+
+// POST /api/mapping {url}: the plug-in's automatic mapping of a pack.
+func (a *App) mapping(w http.ResponseWriter, r *http.Request, u *User) {
+	var body struct {
+		URL string `json:"url"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	defer cancel()
+	cp, err := a.packs.Get(ctx, body.URL)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"rows": BuildMapping(cp.Pack)})
+}
+
+// GET /api/image?url=: a badge image, so the page can draw SVG badges to
+// PNG (its connect-src is 'self'). Served as plain bytes, never as a page.
+func (a *App) image(w http.ResponseWriter, r *http.Request, u *User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	data, err := a.fetch.Get(ctx, r.URL.Query().Get("url"), 4<<20)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "application/octet-stream")
+	h.Set("Content-Security-Policy", "sandbox; default-src 'none'")
+	h.Set("Content-Disposition", "attachment")
+	h.Set("Cache-Control", "private, max-age=3600")
+	w.Write(data)
+}
+
+// ---------- profiles
+
+func pathID(r *http.Request) (int64, error) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		return 0, errors.New("bad id")
+	}
+	return id, nil
+}
+
+func (a *App) listProfiles(w http.ResponseWriter, r *http.Request, u *User) {
+	list, err := a.store.Profiles(r.Context(), u.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"profiles": list})
+}
+
+func (a *App) getProfile(w http.ResponseWriter, r *http.Request, u *User) {
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	p, err := a.store.Profile(r.Context(), u.ID, id)
+	if errors.Is(err, ErrNotFound) {
+		writeError(w, http.StatusNotFound, errors.New("no such profile"))
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+// validateProfile checks a profile a browser sent and tidies it.
+func validateProfile(p *Profile) error {
+	p.Name = strings.TrimSpace(p.Name)
+	if p.Name == "" {
+		return errors.New("give the profile a name")
+	}
+	if len([]rune(p.Name)) > 80 {
+		return errors.New("the profile name is longer than 80 characters")
+	}
+	p.PackURL = strings.TrimSpace(p.PackURL)
+	if len(p.PackURL) > 2048 || len(p.PackName) > 200 {
+		return errors.New("the pack address is too long")
+	}
+	if len(p.Data.Assignments) > len(Targets) {
+		return fmt.Errorf("a profile can give at most %d badge values an image", len(Targets))
+	}
+	seen := map[string]bool{}
+	perBadge := map[string]int{}
+	for i := range p.Data.Assignments {
+		as := &p.Data.Assignments[i]
+		tg, ok := targetByID[as.Target]
+		if !ok {
+			return fmt.Errorf("unknown Silo badge value %q", as.Target)
+		}
+		if seen[as.Target] {
+			return fmt.Errorf("%s has two images", as.Target)
+		}
+		seen[as.Target] = true
+		perBadge[tg.Badge]++
+		as.Name = strings.TrimSpace(as.Name)
+		if len([]rune(as.Name)) > 120 {
+			as.Name = string([]rune(as.Name)[:120])
+		}
+		if _, err := cleanURL(as.ImageURL); err != nil || len(as.ImageURL) > 2048 {
+			return fmt.Errorf("badge %q has no usable image address", as.Name)
+		}
+		if as.ImageData != "" {
+			if !strings.HasPrefix(as.ImageData, "data:image/png;base64,") || len(as.ImageData) > maxImageData {
+				return fmt.Errorf("badge %q: the converted image must be a PNG under 1.5 MiB", as.Name)
+			}
+		}
+	}
+	for badge, n := range perBadge {
+		if n > 32 {
+			return fmt.Errorf("Silo allows at most 32 images per badge; %s has %d", badge, n)
+		}
+	}
+	return nil
+}
+
+func (a *App) saveProfile(w http.ResponseWriter, r *http.Request, u *User) {
+	var p Profile
+	dec := json.NewDecoder(io.LimitReader(r.Body, maxProfileBody))
+	if err := dec.Decode(&p); err != nil {
+		writeError(w, http.StatusBadRequest, errors.New("bad request (a profile may be up to 12 MiB)"))
+		return
+	}
+	p.ID = 0
+	if r.PathValue("id") != "" {
+		id, err := pathID(r)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+		p.ID = id
+	} else if n, err := a.store.CountProfiles(r.Context(), u.ID); err != nil || n >= maxProfiles {
+		writeError(w, http.StatusConflict, fmt.Errorf("you have %d profiles, the most Badgarr keeps; delete one first", maxProfiles))
+		return
+	}
+	if err := validateProfile(&p); err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err)
+		return
+	}
+	err := a.store.SaveProfile(r.Context(), u.ID, &p)
+	if errors.Is(err, ErrNotFound) {
+		writeError(w, http.StatusNotFound, errors.New("no such profile"))
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+func (a *App) deleteProfile(w http.ResponseWriter, r *http.Request, u *User) {
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if err := a.store.DeleteProfile(r.Context(), u.ID, id); err != nil {
+		writeError(w, http.StatusNotFound, errors.New("no such profile"))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"message": "Deleted."})
+}
+
+// ---------- servers
+
+type serverBody struct {
+	Name      string `json:"name"`
+	ProfileID *int64 `json:"profileId"`
+	Locked    bool   `json:"locked"`
+}
+
+func (a *App) checkServerBody(r *http.Request, u *User, b *serverBody) error {
+	b.Name = strings.TrimSpace(b.Name)
+	if b.Name == "" {
+		return errors.New("give the server a name, such as Living room")
+	}
+	if len([]rune(b.Name)) > 60 {
+		return errors.New("the server name is longer than 60 characters")
+	}
+	if !a.store.ownsProfile(r.Context(), u.ID, b.ProfileID) {
+		return errors.New("no such profile")
+	}
+	return nil
+}
+
+func (a *App) syncLink(token string) string { return a.cfg.URL("/sync/" + token) }
+
+func (a *App) listServers(w http.ResponseWriter, r *http.Request, u *User) {
+	list, err := a.store.Servers(r.Context(), u.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"servers": list, "checkSeconds": syncCheckSeconds, "secure": a.cfg.Secure()})
+}
+
+// POST /api/servers: the answer carries the sync link, the only time it is
+// shown; Badgarr keeps only its hash.
+func (a *App) createServer(w http.ResponseWriter, r *http.Request, u *User) {
+	var b serverBody
+	if err := readJSON(r, &b); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if err := a.checkServerBody(r, u, &b); err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err)
+		return
+	}
+	if n, err := a.store.CountServers(r.Context(), u.ID); err != nil || n >= maxServers {
+		writeError(w, http.StatusConflict, fmt.Errorf("you have %d Silo servers, the most Badgarr keeps", maxServers))
+		return
+	}
+	token := syncTokenPrefix + randomToken()
+	v, err := a.store.CreateServer(r.Context(), u.ID, b.Name, hashToken(token), b.ProfileID, b.Locked)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"server": v, "link": a.syncLink(token)})
+}
+
+func (a *App) updateServer(w http.ResponseWriter, r *http.Request, u *User) {
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	var b serverBody
+	if err := readJSON(r, &b); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if err := a.checkServerBody(r, u, &b); err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err)
+		return
+	}
+	if err := a.store.UpdateServer(r.Context(), u.ID, id, b.Name, b.ProfileID, b.Locked); err != nil {
+		writeError(w, http.StatusNotFound, errors.New("no such server"))
+		return
+	}
+	v, err := a.store.Server(r.Context(), u.ID, id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"server": v})
+}
+
+// POST /api/servers/{id}/link: a new sync link; the old one stops working.
+func (a *App) newServerLink(w http.ResponseWriter, r *http.Request, u *User) {
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	token := syncTokenPrefix + randomToken()
+	if err := a.store.SetServerToken(r.Context(), u.ID, id, hashToken(token)); err != nil {
+		writeError(w, http.StatusNotFound, errors.New("no such server"))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"link": a.syncLink(token)})
+}
+
+func (a *App) deleteServer(w http.ResponseWriter, r *http.Request, u *User) {
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if err := a.store.DeleteServer(r.Context(), u.ID, id); err != nil {
+		writeError(w, http.StatusNotFound, errors.New("no such server"))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"message": "Removed. Its sync link no longer works."})
+}
+
+// ---------- the sync link (used by the plug-in, not by browsers)
+
+// SyncApply is the plug-in's apply request.
+type SyncApply struct {
+	PackName        string       `json:"packName"`
+	Source          string       `json:"source,omitempty"`
+	Assignments     []Assignment `json:"assignments"`
+	ReplaceExisting bool         `json:"replaceExisting"`
+	EnableBadges    bool         `json:"enableBadges"`
+	FillCombined    bool         `json:"fillCombined"`
+}
+
+type SyncPayload struct {
+	Format       int        `json:"format"`
+	Badgarr      string     `json:"badgarr"`
+	URL          string     `json:"url"`
+	Server       string     `json:"server"`
+	Locked       bool       `json:"locked"`
+	CheckSeconds int        `json:"checkSeconds"`
+	Profile      *syncProf  `json:"profile"`
+	Apply        *SyncApply `json:"apply"`
+	Revision     string     `json:"revision"`
+}
+
+type syncProf struct {
+	ID      int64     `json:"id"`
+	Name    string    `json:"name"`
+	Updated time.Time `json:"updated"`
+}
+
+// serverFor finds the server a sync link names. Every failure looks the
+// same, and each try counts against the caller's address.
+func (a *App) serverFor(w http.ResponseWriter, r *http.Request) *Server {
+	if !a.syncLimit.Allow(clientIP(r)) {
+		writeError(w, http.StatusTooManyRequests, errors.New("too many requests; try again in a few minutes"))
+		return nil
+	}
+	token := r.PathValue("token")
+	if !strings.HasPrefix(token, syncTokenPrefix) || len(token) > 100 {
+		writeError(w, http.StatusNotFound, errors.New("this sync link is not valid: make a new one in Badgarr"))
+		return nil
+	}
+	v, err := a.store.ServerByToken(r.Context(), hashToken(token))
+	if err != nil {
+		writeError(w, http.StatusNotFound, errors.New("this sync link is not valid: make a new one in Badgarr"))
+		return nil
+	}
+	return v
+}
+
+func (a *App) buildPayload(ctx context.Context, v *Server) (*SyncPayload, error) {
+	out := &SyncPayload{Format: 1, Badgarr: version, URL: a.cfg.BaseURL.String(), Server: v.Name, Locked: v.Locked, CheckSeconds: syncCheckSeconds}
+	if v.ProfileID != nil {
+		p, err := a.store.Profile(ctx, v.userID, *v.ProfileID)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return nil, err
+		}
+		if p != nil {
+			out.Profile = &syncProf{ID: p.ID, Name: p.Name, Updated: p.Updated}
+			out.Apply = &SyncApply{
+				PackName: p.Name, Source: p.PackURL, Assignments: p.Data.Assignments,
+				ReplaceExisting: p.Data.ReplaceExisting, EnableBadges: p.Data.EnableBadges, FillCombined: p.Data.FillCombined,
+			}
+			if out.Apply.Assignments == nil {
+				out.Apply.Assignments = []Assignment{}
+			}
+		}
+	}
+	// The revision covers what Silo should show, so the plug-in applies
+	// only when something changed.
+	sum := sha256.New()
+	json.NewEncoder(sum).Encode([]any{out.Locked, out.Profile, out.Apply})
+	out.Revision = hex.EncodeToString(sum.Sum(nil))[:32]
+	return out, nil
+}
+
+// GET /sync/{token}
+func (a *App) syncGet(w http.ResponseWriter, r *http.Request) {
+	v := a.serverFor(w, r)
+	if v == nil {
+		return
+	}
+	_ = a.store.TouchServer(r.Context(), v.ID, clientIP(r))
+	p, err := a.buildPayload(r.Context(), v)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	etag := `"` + p.Revision + `"`
+	w.Header().Set("ETag", etag)
+	if r.Header.Get("If-None-Match") == etag {
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+// POST /sync/{token}/report: how the last sync went.
+func (a *App) syncReport(w http.ResponseWriter, r *http.Request) {
+	v := a.serverFor(w, r)
+	if v == nil {
+		return
+	}
+	var rep SyncReport
+	if err := json.NewDecoder(io.LimitReader(r.Body, maxReportBody)).Decode(&rep); err != nil {
+		writeError(w, http.StatusBadRequest, errors.New("bad request"))
+		return
+	}
+	if r := []rune(rep.Message); len(r) > 2000 {
+		rep.Message = string(r[:2000])
+	}
+	if len(rep.Revision) > 64 || len(rep.Plugin) > 40 {
+		writeError(w, http.StatusBadRequest, errors.New("bad request"))
+		return
+	}
+	rep.At = time.Now().UTC()
+	if err := a.store.SetServerReport(r.Context(), v.ID, rep); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"message": "Thanks."})
+}

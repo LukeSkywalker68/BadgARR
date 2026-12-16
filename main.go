@@ -37,6 +37,8 @@ type App struct {
 	catalog *CatalogCache
 	packs   *PackCache
 	ipLimit *rateLimiter
+	// syncLimit counts sync-link calls per address, wrong links included.
+	syncLimit *rateLimiter
 }
 
 func main() {
@@ -116,9 +118,10 @@ func NewApp(cfg *Config, store *Store) *App {
 	}
 	return &App{
 		cfg: cfg, store: store, mailer: m, fetch: f,
-		catalog: &CatalogCache{fetch: f},
-		packs:   &PackCache{fetch: f},
-		ipLimit: newRateLimiter(20, 10*time.Minute),
+		catalog:   &CatalogCache{fetch: f},
+		packs:     &PackCache{fetch: f},
+		ipLimit:   newRateLimiter(20, 10*time.Minute),
+		syncLimit: newRateLimiter(60, 10*time.Minute),
 	}
 }
 
@@ -154,6 +157,24 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST /api/test", a.testPack)
 	mux.HandleFunc("GET /api/favorites", requireUser(a.getFavorites))
 	mux.HandleFunc("POST /api/favorites", requireUser(a.setFavorite))
+
+	mux.HandleFunc("GET /api/targets", a.getTargets)
+	mux.HandleFunc("POST /api/mapping", requireUser(a.mapping))
+	mux.HandleFunc("GET /api/image", requireUser(a.image))
+	mux.HandleFunc("GET /api/profiles", requireUser(a.listProfiles))
+	mux.HandleFunc("POST /api/profiles", requireUser(a.saveProfile))
+	mux.HandleFunc("GET /api/profiles/{id}", requireUser(a.getProfile))
+	mux.HandleFunc("PUT /api/profiles/{id}", requireUser(a.saveProfile))
+	mux.HandleFunc("DELETE /api/profiles/{id}", requireUser(a.deleteProfile))
+	mux.HandleFunc("GET /api/servers", requireUser(a.listServers))
+	mux.HandleFunc("POST /api/servers", requireUser(a.createServer))
+	mux.HandleFunc("PUT /api/servers/{id}", requireUser(a.updateServer))
+	mux.HandleFunc("POST /api/servers/{id}/link", requireUser(a.newServerLink))
+	mux.HandleFunc("DELETE /api/servers/{id}", requireUser(a.deleteServer))
+
+	// The Badgarr plug-in in Silo: the secret link is the only credential.
+	mux.HandleFunc("GET /sync/{token}", a.syncGet)
+	mux.HandleFunc("POST /sync/{token}/report", a.syncReport)
 	return securityHeaders(csrf(a.withUser(mux)))
 }
 

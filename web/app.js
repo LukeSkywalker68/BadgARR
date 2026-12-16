@@ -16,6 +16,8 @@
     return data;
   }
   const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body || {}) });
+  const put = (path, body) => api(path, { method: "PUT", body: JSON.stringify(body || {}) });
+  const del = (path) => api(path, { method: "DELETE" });
 
   function toast(text) {
     const t = document.createElement("div");
@@ -93,10 +95,14 @@
     [/^#\/pack\/(.+)$/, (m) => showPack(decodeURIComponent(m[1]))],
     [/^#\/signin(?:\?(.*))?$/, (m) => showSignIn(new URLSearchParams(m[1] || ""))],
     [/^#\/account$/, () => showAccount()],
+    [/^#\/profiles$/, () => showProfiles()],
+    [/^#\/profile\/(\d+)$/, (m) => showProfile(+m[1])],
+    [/^#\/servers$/, () => showServers()],
   ];
   function route() {
     const h = location.hash || "#/";
-    const tab = h === "#/favorites" ? "favorites" : h.startsWith("#/account") || h.startsWith("#/signin") ? "account" : "packs";
+    const tab = h === "#/favorites" ? "favorites" : h.startsWith("#/account") || h.startsWith("#/signin") ? "account"
+      : h.startsWith("#/profile") ? "profiles" : h.startsWith("#/servers") ? "servers" : "packs";
     document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === tab));
     for (const [re, fn] of routes) {
       const m = h.match(re);
@@ -308,8 +314,9 @@
             </div>
           </section>
           <section class="panel">
-            <div class="phd"><h2>Use in Silo</h2><span class="tag hl">Soon</span></div>
-            <p class="muted small" style="margin:0">Next, you'll add this pack to a profile here, connect your Silo server with a sync link, and the Badgarr plug-in will apply it to your posters.</p>
+            <div class="phd"><h2>Use in Silo</h2></div>
+            <p class="muted small" style="margin:0 0 12px">Make a profile from this pack. Badgarr picks the badge for each Silo value; you can change any of them, then send the profile to your Silo servers.</p>
+            <button class="btn primary" id="mkProfile" style="width:100%">Make a profile</button>
           </section>
         </aside>
       </div>`;
@@ -366,6 +373,14 @@
     });
     $("#copy").addEventListener("click", async () => {
       try { await navigator.clipboard.writeText(url); toast("Badge URL copied."); } catch { prompt("Copy the badge URL:", url); }
+    });
+    $("#mkProfile").addEventListener("click", async (e) => {
+      if (!me.user) { location.hash = "#/signin"; toast("Sign in to make profiles."); return; }
+      e.target.disabled = true;
+      try {
+        const id = await profileFromPack(url, name);
+        location.hash = "#/profile/" + id;
+      } catch (err) { toast(err.message); e.target.disabled = false; e.target.textContent = "Make a profile"; }
     });
     runTest();
   }
@@ -427,6 +442,330 @@
       $("#codeForm").classList.add("hidden");
       $("#emailForm").classList.remove("hidden");
       msg("");
+    });
+  }
+
+  // ---- SVG badges: Silo takes PNG, JPEG and WebP only, and SVG badges often
+  // carry text only a browser draws well, so they are drawn to PNG here.
+  const isSvgUrl = (u) => /^data:image\/svg/i.test(u) || /\.svg$/i.test(String(u).split(/[?#]/)[0]);
+  const MAX_W = 600, MAX_H = 160;
+  async function svgToPng(url) {
+    const res = await fetch("/api/image?url=" + encodeURIComponent(url), { credentials: "same-origin" });
+    if (!res.ok) {
+      let msg = `download failed (${res.status})`;
+      try { msg = (await res.json()).error || msg; } catch { /* keep */ }
+      throw new Error(msg);
+    }
+    const doc = new DOMParser().parseFromString(await res.text(), "image/svg+xml");
+    const svg = doc.documentElement;
+    if (!svg || svg.nodeName.toLowerCase() !== "svg") throw new Error("not a readable SVG image");
+    const vb = (svg.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+    const w = parseFloat(svg.getAttribute("width")) || vb[2] || 300;
+    const h = parseFloat(svg.getAttribute("height")) || vb[3] || 100;
+    if (!svg.getAttribute("viewBox")) svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    const scale = Math.min(MAX_W / w, MAX_H / h);
+    const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+    svg.setAttribute("width", cw);
+    svg.setAttribute("height", ch);
+    const blobUrl = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" }));
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error("the browser could not draw this SVG"));
+        el.src = blobUrl;
+      });
+      const canvas = document.createElement("canvas");
+      canvas.width = cw; canvas.height = ch;
+      canvas.getContext("2d").drawImage(img, 0, 0, cw, ch);
+      return canvas.toDataURL("image/png");
+    } finally { URL.revokeObjectURL(blobUrl); }
+  }
+  // withPngs gives every SVG badge a PNG copy; failures are reported, and
+  // Silo then shows its own text badge for that value.
+  async function withPngs(assignments, progress) {
+    const failed = [];
+    const cache = {};
+    const svgs = assignments.filter((a) => isSvgUrl(a.imageURL) && !a.imageData);
+    let n = 0;
+    for (const a of svgs) {
+      if (progress) progress(`Drawing SVG badges as PNG: ${++n} of ${svgs.length}…`);
+      try { a.imageData = cache[a.imageURL] ||= await svgToPng(a.imageURL); }
+      catch (e) { failed.push(`${a.name}: ${e.message}`); }
+    }
+    return failed;
+  }
+
+  // ---- profiles
+  let targetsInfo = null;
+  async function loadTargets() {
+    if (!targetsInfo) {
+      targetsInfo = await api("/api/targets");
+      targetsInfo.byId = Object.fromEntries(targetsInfo.targets.map((t) => [t.badge + "|" + t.key, t]));
+    }
+    return targetsInfo;
+  }
+  async function profileFromPack(url, name) {
+    const m = await post("/api/mapping", { url });
+    const assignments = [];
+    for (const row of m.rows) for (const target of row.targets || []) assignments.push({ target, name: row.name, imageURL: row.imageURL });
+    if (!assignments.length) throw new Error("No badge in this pack fits a Silo badge value, so there is nothing to send to Silo.");
+    const failed = await withPngs(assignments, (t) => toast(t));
+    const saved = await post("/api/profiles", {
+      name, packUrl: url, packName: name,
+      data: { assignments, enableBadges: true, replaceExisting: true, fillCombined: true },
+    });
+    toast(failed.length ? `Profile made. ${failed.length} SVG badge(s) could not be drawn.` : "Profile made.");
+    return saved.id;
+  }
+  const ago = (iso) => {
+    if (!iso) return "never";
+    const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+    if (s < 60) return "just now";
+    if (s < 3600) return `${Math.round(s / 60)} min ago`;
+    if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+    return `${Math.round(s / 86400)} days ago`;
+  };
+  const needUser = () => {
+    if (me.user) return false;
+    view.innerHTML = `<div class="empty">Sign in to keep profiles and connect Silo servers. <a href="#/signin">Sign in</a></div>`;
+    return true;
+  };
+
+  async function showProfiles() {
+    if (needUser()) return;
+    view.innerHTML = `<p class="muted">Loading…</p>`;
+    let list;
+    try { list = (await api("/api/profiles")).profiles; } catch (e) { view.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+    view.innerHTML = `
+      <div class="phead"><div class="grow"><h1>Profiles</h1>
+        <p>A profile is the badge set one or more Silo servers show: which badge image goes on each Silo badge value.</p></div>
+        <a class="btn primary" href="#/">New profile from a pack</a></div>
+      <div class="grid" id="plist">${list.length ? list.map((p) => `
+        <article class="card">
+          <div class="cbody">
+            <div class="chead"><h3 title="${esc(p.name)}"><a href="#/profile/${p.id}">${esc(p.name)}</a></h3></div>
+            <div class="meta"><span>${p.badges} badge values</span><span class="dot">${p.servers ? `${p.servers} Silo server${p.servers === 1 ? "" : "s"}` : "not on a server yet"}</span></div>
+            <div class="note">From ${esc(p.packName || p.packUrl || "several packs")}</div>
+            <div class="note">Changed ${esc(ago(p.updated))}</div>
+            <div class="actions"><a class="btn primary" href="#/profile/${p.id}">Edit</a><button class="btn" data-del="${p.id}" data-name="${esc(p.name)}">Delete</button></div>
+          </div>
+        </article>`).join("") : `<div class="empty">No profiles yet. Open a pack and press <b>Make a profile</b>.</div>`}</div>`;
+    $("#plist").addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-del]");
+      if (!b || !confirm(`Delete the profile "${b.dataset.name}"? Silo servers using it keep their badges but stop getting changes.`)) return;
+      try { await del("/api/profiles/" + b.dataset.del); toast("Profile deleted."); showProfiles(); } catch (err) { toast(err.message); }
+    });
+  }
+
+  async function showProfile(id) {
+    if (needUser()) return;
+    view.innerHTML = `<a class="back" href="#/profiles">← Profiles</a><p class="muted">Loading the profile…</p>`;
+    let prof, tinfo, pack = null, rows = [];
+    try {
+      [prof, tinfo] = await Promise.all([api("/api/profiles/" + id), loadTargets()]);
+      if (prof.packUrl) {
+        [pack, rows] = await Promise.all([
+          api("/api/pack?url=" + encodeURIComponent(prof.packUrl)).catch(() => null),
+          post("/api/mapping", { url: prof.packUrl }).then((m) => m.rows).catch(() => []),
+        ]);
+      }
+    } catch (e) { view.innerHTML = `<a class="back" href="#/profiles">← Profiles</a><div class="empty" style="margin-top:14px">${esc(e.message)}</div>`; return; }
+
+    const data = prof.data;
+    const assigned = Object.fromEntries(data.assignments.map((a) => [a.target, a]));
+    // Badges that can go on a value: images in the pack, the ones whose
+    // pattern matched that value first.
+    const choices = (pack ? pack.filters : []).filter((f) => f.imageURL).map((f) => ({ name: f.name, imageURL: f.imageURL }));
+    const suggested = {};
+    for (const r of rows) for (const c of r.candidates || []) (suggested[c] ||= []).push(r.imageURL);
+    let showAll = false, dirty = false;
+
+    const optionList = (target) => {
+      const cur = assigned[target];
+      const sug = new Set(suggested[target] || []);
+      const opt = (c) => `<option value="${esc(c.imageURL)}" ${cur && cur.imageURL === c.imageURL ? "selected" : ""}>${esc(c.name)}</option>`;
+      const good = choices.filter((c) => sug.has(c.imageURL)), rest = choices.filter((c) => !sug.has(c.imageURL));
+      const known = cur && !choices.some((c) => c.imageURL === cur.imageURL) ? `<option value="${esc(cur.imageURL)}" selected>${esc(cur.name)}</option>` : "";
+      return `<option value="">Silo's own text badge</option>${known}${good.length ? `<optgroup label="Matches this value">${good.map(opt).join("")}</optgroup>` : ""}${rest.length ? `<optgroup label="Other badges in the pack">${rest.map(opt).join("")}</optgroup>` : ""}`;
+    };
+    const drawValues = () => {
+      $("#values").innerHTML = tinfo.order.map((badge) => {
+        const list = tinfo.targets.filter((t) => t.badge === badge && (showAll || assigned[badge + "|" + t.key] || (suggested[badge + "|" + t.key] || []).length));
+        if (!list.length) return "";
+        return `<section class="panel"><div class="phd"><h2>${esc(tinfo.badges[badge] || badge)}</h2><span class="sub">${list.filter((t) => assigned[badge + "|" + t.key]).length} of ${list.length} with an image</span></div>
+          <div class="vrows">${list.map((t) => {
+            const id = badge + "|" + t.key, cur = assigned[id];
+            return `<div class="vrow">
+              <span class="vkey">${esc(t.label || t.key)}</span>
+              <span class="vimg">${cur ? `<img class="bimg" src="${esc(cur.imageData || cur.imageURL)}" alt="${esc(cur.name)}">` : `<span class="ttag" style="background:#2a2735;color:#cfcbe0">${esc(t.label || t.key)}</span>`}</span>
+              <select class="field" data-target="${esc(id)}" aria-label="Badge for ${esc(t.label || t.key)}">${optionList(id)}</select>
+            </div>`;
+          }).join("")}</div></section>`;
+      }).join("") || `<div class="empty">No Silo value has a badge yet. Turn on <b>Show every Silo value</b> to pick some.</div>`;
+    };
+    const count = () => Object.keys(assigned).length;
+    view.innerHTML = `
+      <a class="back" href="#/profiles">← Profiles</a>
+      <div class="phead"><div class="grow">
+        <input class="field title-input" id="pname" value="${esc(prof.name)}" maxlength="80" aria-label="Profile name">
+        <div class="meta" style="margin-top:8px"><span>From <b>${esc(prof.packName || "a pack")}</b></span><span class="dot" id="pcount">${count()} badge values</span>${prof.packUrl ? `<span class="dot"><a href="#/pack/${encodeURIComponent(prof.packUrl)}">Open the pack</a></span>` : ""}</div>
+      </div></div>
+      <div class="layout">
+        <div><div class="phd" style="margin-bottom:12px"><span class="muted small">Pick the badge each Silo value shows. Values left on Silo's own text badge keep Silo's look.</span>
+          <label class="toggle"><input type="checkbox" id="showAll"> Show every Silo value</label></div>
+          <div id="values" class="stackp"></div></div>
+        <aside class="sidecol">
+          <section class="panel">
+            <div class="phd"><h2>When Silo applies it</h2></div>
+            <div class="stack">
+              <label class="toggle"><input type="checkbox" id="oEnable" ${data.enableBadges ? "checked" : ""}> Turn on badges that get an image</label>
+              <label class="toggle"><input type="checkbox" id="oReplace" ${data.replaceExisting ? "checked" : ""}> Remove images from earlier packs</label>
+              <label class="toggle"><input type="checkbox" id="oCombined" ${data.fillCombined ? "checked" : ""}> Use the Dolby Vision badge for DV + HDR10</label>
+            </div>
+          </section>
+          <section class="panel">
+            <div class="stack">
+              <button class="btn primary" id="save">Save profile</button>
+              <a class="btn" href="#/servers">Send to a Silo server</a>
+              <button class="btn ghost" id="pdel">Delete profile</button>
+            </div>
+            <p class="muted small" id="saveMsg" style="margin:10px 0 0">Silo servers using this profile pick up changes within ${Math.round(600 / 60)} minutes.</p>
+          </section>
+        </aside>
+      </div>`;
+    drawValues();
+    const markDirty = () => { dirty = true; $("#save").textContent = "Save changes"; };
+    $("#showAll").addEventListener("change", (e) => { showAll = e.target.checked; drawValues(); });
+    $("#values").addEventListener("change", (e) => {
+      const sel = e.target.closest("[data-target]");
+      if (!sel) return;
+      const target = sel.dataset.target;
+      if (!sel.value) delete assigned[target];
+      else if (!assigned[target] || assigned[target].imageURL !== sel.value) {
+        const c = choices.find((x) => x.imageURL === sel.value) || assigned[target];
+        assigned[target] = { target, name: c.name, imageURL: sel.value };
+      }
+      $("#pcount").textContent = `${count()} badge values`;
+      markDirty();
+      drawValues();
+    });
+    ["#pname", "#oEnable", "#oReplace", "#oCombined"].forEach((s) => $(s).addEventListener("input", markDirty));
+    window.onbeforeunload = () => (dirty ? true : undefined);
+    window.addEventListener("hashchange", () => { window.onbeforeunload = null; }, { once: true });
+    $("#save").addEventListener("click", async (e) => {
+      const btn = e.target;
+      btn.disabled = true;
+      const list = Object.values(assigned).map((a) => ({ ...a }));
+      const failed = await withPngs(list, (t) => { $("#saveMsg").textContent = t; });
+      try {
+        const saved = await put("/api/profiles/" + id, {
+          name: $("#pname").value, packUrl: prof.packUrl, packName: prof.packName,
+          data: { assignments: list, enableBadges: $("#oEnable").checked, replaceExisting: $("#oReplace").checked, fillCombined: $("#oCombined").checked },
+        });
+        saved.data.assignments.forEach((a) => (assigned[a.target] = a));
+        dirty = false;
+        btn.textContent = "Saved";
+        $("#saveMsg").textContent = failed.length ? `Saved, but ${failed.length} SVG badge(s) could not be drawn: ${failed.join("; ")}` : "Saved. Silo servers using this profile pick it up within 10 minutes.";
+        toast("Profile saved.");
+      } catch (err) { $("#saveMsg").textContent = err.message; toast(err.message); }
+      btn.disabled = false;
+    });
+    $("#pdel").addEventListener("click", async () => {
+      if (!confirm(`Delete the profile "${prof.name}"?`)) return;
+      try { await del("/api/profiles/" + id); dirty = false; toast("Profile deleted."); location.hash = "#/profiles"; } catch (err) { toast(err.message); }
+    });
+  }
+
+  // ---- Silo servers
+  async function showServers() {
+    if (needUser()) return;
+    view.innerHTML = `<p class="muted">Loading…</p>`;
+    let srv, profiles;
+    try { [srv, profiles] = await Promise.all([api("/api/servers"), api("/api/profiles").then((r) => r.profiles)]); }
+    catch (e) { view.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+    const profOpts = (sel) => `<option value="">No profile (change nothing)</option>` + profiles.map((p) => `<option value="${p.id}" ${sel === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+    const status = (v) => {
+      if (!v.lastSeen) return `<span class="pill-s wait">Waiting for Silo</span><span class="muted small">Paste the link into the plug-in to connect.</span>`;
+      const r = v.report;
+      const head = r ? (r.ok ? `<span class="pill-s ok">Synced</span>` : `<span class="pill-s bad">Problem</span>`) : `<span class="pill-s ok">Connected</span>`;
+      return `${head}<span class="muted small">Last check ${esc(ago(v.lastSeen))}${r && r.plugin ? ` · plug-in ${esc(r.plugin)}` : ""}</span>${r && r.message ? `<div class="rmsg ${r.ok ? "" : "bad"}">${esc(r.message)}</div>` : ""}`;
+    };
+    view.innerHTML = `
+      <div class="phead"><div class="grow"><h1>Silo servers</h1>
+        <p>Each Silo server gets a secret sync link. Paste it into the Badgarr plug-in in Silo and the server shows the profile you pick here, checking for changes every ${Math.round(srv.checkSeconds / 60)} minutes.</p></div></div>
+      ${srv.secure ? "" : `<div class="msg warn" style="margin-bottom:16px">Badgarr runs on plain <b>http</b>, so sync links travel unencrypted. That is fine on your home network; on the internet put Badgarr behind HTTPS (for example a Cloudflare Tunnel) first.</div>`}
+      <div class="layout">
+        <div id="slist" class="stackp">${srv.servers.length ? srv.servers.map((v) => `
+          <section class="panel" data-id="${v.id}">
+            <div class="srow">
+              <input class="field" data-f="name" value="${esc(v.name)}" maxlength="60" aria-label="Server name">
+              <select class="field" data-f="profile" aria-label="Profile">${profOpts(v.profileId)}</select>
+              <label class="toggle"><input type="checkbox" data-f="locked" ${v.locked ? "checked" : ""}> Lock badges in Silo</label>
+            </div>
+            <div class="sstat">${status(v)}</div>
+            <div class="sbtns">
+              <button class="btn primary sm" data-act="save">Save</button>
+              <button class="btn sm" data-act="link">Make a new link</button>
+              <button class="btn ghost sm" data-act="remove">Remove</button>
+            </div>
+            <div class="linkbox hidden"></div>
+          </section>`).join("") : `<div class="empty">No Silo server yet. Add one on the right.</div>`}</div>
+        <aside class="sidecol">
+          <section class="panel">
+            <div class="phd"><h2>Add a Silo server</h2></div>
+            <form id="addForm" class="stack">
+              <input class="field" id="nName" placeholder="Name, such as Living room" maxlength="60" required>
+              <select class="field" id="nProfile">${profOpts(profiles[0] && profiles[0].id)}</select>
+              <label class="toggle"><input type="checkbox" id="nLocked" checked> Lock badges in Silo</label>
+              <button class="btn primary" type="submit">Add server</button>
+            </form>
+            <div class="linkbox hidden" id="newLink"></div>
+            <p class="muted small" style="margin:12px 0 0"><b>Lock</b> means badges can only be changed here: the plug-in's page in Silo shows the sync status instead of the pack tools.</p>
+          </section>
+        </aside>
+      </div>`;
+    const showLink = (box, link) => {
+      box.classList.remove("hidden");
+      box.innerHTML = `<b>Sync link</b><span class="muted small">Copy it now: Badgarr shows it only this once.</span>
+        <div class="custom" style="margin-top:6px"><input class="field mono" readonly value="${esc(link)}"><button class="btn primary" type="button" data-copylink>Copy</button></div>
+        <ol class="steps"><li>In Silo, open <b>Admin › Plugins › Badgarr</b> settings.</li><li>Paste the link under <b>Badgarr sync link</b> and save.</li><li>The plug-in syncs within a minute; this page then shows <b>Synced</b>.</li></ol>`;
+      box.querySelector("input").select();
+      box.querySelector("[data-copylink]").onclick = async () => {
+        try { await navigator.clipboard.writeText(link); toast("Link copied."); } catch { prompt("Copy the sync link:", link); }
+      };
+    };
+    const profileValue = (s) => (s.value ? +s.value : null);
+    $("#addForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const r = await post("/api/servers", { name: $("#nName").value, profileId: profileValue($("#nProfile")), locked: $("#nLocked").checked });
+        $("#addForm").classList.add("hidden");
+        showLink($("#newLink"), r.link);
+        $("#newLink").insertAdjacentHTML("beforeend", `<button class="btn sm" id="done" style="margin-top:10px">Done</button>`);
+        $("#done").onclick = showServers;
+      } catch (err) { toast(err.message); }
+    });
+    $("#slist").addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-act]");
+      if (!b) return;
+      const card = b.closest("[data-id]"), id = card.dataset.id;
+      const f = (n) => card.querySelector(`[data-f="${n}"]`);
+      try {
+        if (b.dataset.act === "save") {
+          await put("/api/servers/" + id, { name: f("name").value, profileId: profileValue(f("profile")), locked: f("locked").checked });
+          toast("Saved. Silo picks it up at its next check.");
+        } else if (b.dataset.act === "link") {
+          if (!confirm("Make a new sync link? The current link stops working, so you must paste the new one into Silo.")) return;
+          const r = await post(`/api/servers/${id}/link`);
+          showLink(card.querySelector(".linkbox"), r.link);
+        } else if (b.dataset.act === "remove") {
+          if (!confirm(`Remove "${f("name").value}"? Its sync link stops working; Silo keeps the badges it has.`)) return;
+          await del("/api/servers/" + id);
+          toast("Removed.");
+          showServers();
+        }
+      } catch (err) { toast(err.message); }
     });
   }
 

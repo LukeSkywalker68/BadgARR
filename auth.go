@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"math/big"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -109,8 +110,11 @@ func requireUser(h func(http.ResponseWriter, *http.Request, *User)) http.Handler
 // without a CORS preflight Badgarr never approves.
 func csrf(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.Method {
-		case http.MethodGet, http.MethodHead, http.MethodOptions:
+		switch {
+		case r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions:
+		case strings.HasPrefix(r.URL.Path, "/sync/"):
+			// Sync calls come from the plug-in with the secret link, never
+			// with a browser's cookies, so there is nothing to forge.
 		default:
 			if r.Header.Get("X-Badgarr") != "1" {
 				writeError(w, http.StatusForbidden, errors.New("request blocked: missing X-Badgarr header"))

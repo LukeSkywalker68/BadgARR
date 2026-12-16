@@ -15,10 +15,28 @@ release names, and (coming next) build your own badge setups that the
   or your own file name, and see exactly which badges light up.
 - **Favorites** — star packs; kept per account on the server.
 - **Sign-in** — GitHub, Google, or a 6-digit email code. The first account is the admin.
+- **Profiles** — open a pack and press **Make a profile**. Badgarr maps each badge to the Silo
+  poster-badge value it means (4K → resolution 2160p, Dolby Vision → hdr DV, …) with the same
+  rules as the plug-in; change any value's badge in the profile editor. SVG badges are drawn to
+  PNG in your browser when you save, because Silo takes PNG, JPEG and WebP only.
+- **Silo servers** — add a server, pick its profile and copy its secret **sync link** (shown once;
+  make a new one any time, which retires the old one). Turn on **Lock badges in Silo** to make
+  Badgarr the only place badges change.
 
-Coming next: **Badge Studio** (mix looks from any pack, recolour text badges), **Profiles**
-(several setups, one active), and a **secret sync link** for the plug-in, which keeps Silo's
-Poster badges in step with Badgarr.
+Coming next: **Badge Studio** (mix looks from any pack, recolour text badges).
+
+## Connect Silo
+
+1. In Badgarr: **Profiles** — make one from a pack. **Silo servers** — add your server, pick
+   the profile, copy the sync link.
+2. In Silo: install the Badgarr plug-in (0.9.0 or later), then Admin › Plugins › Badgarr ›
+   settings › **Badgarr sync link**: paste the link and save.
+3. The plug-in syncs within a minute, then checks every 10 minutes. When the profile changed it
+   uploads the badge images and saves Silo's Poster badges; Badgarr's Silo servers page shows the
+   result it reports back.
+
+Silo calls Badgarr, never the other way round, so Badgarr needs no access to Silo. The link is
+the only credential: keep it secret, and put Badgarr behind HTTPS before it is on the internet.
 
 Badge images belong to their creators. Badgarr links to them on the creators' own hosts and
 does not re-host them.

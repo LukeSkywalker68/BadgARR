@@ -74,7 +74,7 @@ func OpenStore(dir string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // SQLite writes one at a time; one connection avoids "database is locked"
-	if _, err := db.Exec(schema); err != nil {
+	if _, err := db.Exec(schema + syncSchema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("preparing the database: %w", err)
 	}
