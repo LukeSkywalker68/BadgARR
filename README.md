@@ -103,10 +103,11 @@ Data (accounts, favorites, profiles, servers) lives in the `badgarr-data` Docker
 1. **Install the plug-in.** In Silo: **Admin › Plugins › Repositories › Add repository**, URL
 
    ```
-   https://github.com/LukeSkywalker68/BadgARR/releases/latest/download/repository.json
+   https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/silo/repository.json
    ```
 
-   then install **BadgARR** from the catalog.
+   then install **BadgARR** from the catalog. Each release updates that file (it lives on the
+   `silo` branch). The release's own copy, `https://github.com/LukeSkywalker68/BadgARR/releases/latest/download/repository.json`, works too.
 2. **Set it up once (quickest).** On BadgARR's **Silo servers** page press **Add a server with a
    key**, pick the profile and copy the **BadgARR key**. In Silo, make an API key for an
    administrator account. Paste both in the plug-in's settings (Admin › Plugins › BadgARR ›
