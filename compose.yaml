@@ -1,4 +1,4 @@
-# Badgarr stack. Works with `docker compose up -d` (settings from a .env file
+# BadgARR stack. Works with `docker compose up -d` (settings from a .env file
 # next to it) or as a Git stack in Dockhand / Portainer (settings in the
 # stack's environment variables). Only BADGARR_BASE_URL is required.
 services:

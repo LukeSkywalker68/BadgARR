@@ -1,0 +1,290 @@
+import { useEffect, useMemo, useState } from "react";
+import { errText } from "../../shared/api";
+import { Poster, type PosterBadge } from "../../shared/Poster";
+import { api, useApp, useLoad } from "../state";
+import type { Assignment, Kit, MappingRow, Pack, Profile, RatingSetting } from "../types";
+import { NeedUser } from "../App";
+import { defaultRatings, withPngs } from "../svg";
+
+type Loaded = { prof: Profile; kit: Kit; pack: Pack | null; rows: MappingRow[] };
+
+export function ProfileEditor({ id }: { id: number }) {
+  const { me, kit } = useApp();
+  const { data, error } = useLoad<Loaded>(async () => {
+    const [prof, k] = await Promise.all([api.get<Profile>("/api/profiles/" + id), kit()]);
+    let pack: Pack | null = null, rows: MappingRow[] = [];
+    if (prof.packUrl) {
+      [pack, rows] = await Promise.all([
+        api.get<Pack>("/api/pack?url=" + encodeURIComponent(prof.packUrl)).catch(() => null),
+        api.post<{ rows: MappingRow[] }>("/api/mapping", { url: prof.packUrl }).then((m) => m.rows).catch(() => []),
+      ]);
+    }
+    return { prof, kit: k, pack, rows };
+  }, [id, me.user]);
+  if (!me.user) return <NeedUser what="edit profiles" />;
+  if (error)
+    return (
+      <>
+        <a className="back" href="#/profiles">← Profiles</a>
+        <div className="empty" style={{ marginTop: 14 }}>{error.message}</div>
+      </>
+    );
+  if (!data)
+    return (
+      <>
+        <a className="back" href="#/profiles">← Profiles</a>
+        <p className="muted">Loading the profile…</p>
+      </>
+    );
+  return <Editor {...data} />;
+}
+
+const SCORES: Record<string, string> = { rating_imdb: "8.4", rating_tmdb: "79%", rating_rt: "91%", rating_rt_audience: "88%" };
+
+function Editor({ prof, kit, pack, rows }: Loaded) {
+  const { toast } = useApp();
+  const d = prof.data;
+  const [name, setName] = useState(prof.name);
+  const [assigned, setAssigned] = useState<Record<string, Assignment>>(() => Object.fromEntries(d.assignments.map((a) => [a.target, a])));
+  const [opts, setOpts] = useState({ enableBadges: d.enableBadges, replaceExisting: d.replaceExisting, fillCombined: d.fillCombined });
+  const [level, setLevel] = useState(d.badgeSize || 1);
+  const [manageSize, setManageSize] = useState(d.badgeSize > 0);
+  const [manageRatings, setManageRatings] = useState(d.manageRatings);
+  const [ratings, setRatings] = useState<RatingSetting[]>(() => {
+    const saved = Object.fromEntries((d.ratings || []).map((r) => [r.id, r]));
+    return defaultRatings(kit.ratings).map((r) => ({ ...r, ...saved[r.id] }));
+  });
+  const [showAll, setShowAll] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveMsg, setSaveMsg] = useState("Silo servers using this profile pick up changes within 10 minutes.");
+  const change = <T,>(set: (v: T) => void) => (v: T) => (set(v), setDirty(true));
+
+  useEffect(() => {
+    window.onbeforeunload = dirty ? () => true : null;
+    return () => {
+      window.onbeforeunload = null;
+    };
+  }, [dirty]);
+
+  // Badges that can go on a value: the pack's images, the ones whose
+  // pattern matched that value first.
+  const choices = useMemo(() => (pack ? pack.filters : []).filter((f) => f.imageURL).map((f) => ({ name: f.name, imageURL: f.imageURL! })), [pack]);
+  const suggested = useMemo(() => {
+    const s: Record<string, string[]> = {};
+    for (const r of rows) for (const c of r.candidates || []) (s[c] ||= []).push(r.imageURL);
+    return s;
+  }, [rows]);
+
+  const setValue = (target: string, imageURL: string) => {
+    setAssigned((cur) => {
+      const next = { ...cur };
+      if (!imageURL) delete next[target];
+      else if (!cur[target] || cur[target].imageURL !== imageURL) {
+        const c = choices.find((x) => x.imageURL === imageURL) || cur[target];
+        next[target] = { target, name: c.name, imageURL };
+      }
+      return next;
+    });
+    setDirty(true);
+  };
+  const setRating = (rid: string, patch: Partial<RatingSetting>) => {
+    setRatings((list) => list.map((r) => (r.id === rid ? { ...r, ...patch } : r)));
+    setDirty(true);
+  };
+
+  // The poster shows one image per badge, as a title with those values would.
+  const posterBadges: PosterBadge[] = [];
+  for (const badge of kit.order) {
+    const t = kit.targets.find((t) => t.badge === badge && assigned[badge + "|" + t.key]);
+    if (!t || posterBadges.length >= 4) continue;
+    const a = assigned[badge + "|" + t.key];
+    posterBadges.push({ key: badge, image: a.imageData || a.imageURL, text: a.name, position: kit.defaultPositions[badge] || "top-left" });
+  }
+  if (manageRatings)
+    for (const r of ratings.filter((r) => r.enabled)) {
+      const b = kit.ratings.find((x) => x.id === r.id)!;
+      const logo = b.logos.find((l) => l.key === r.logo);
+      posterBadges.push({ key: r.id, image: logo?.url, text: b.label.replace(/ \(.*\)$/, ""), position: r.position || b.defaultPosition, score: SCORES[r.id] });
+    }
+
+  const save = async () => {
+    setSaving(true);
+    const list = Object.values(assigned).map((a) => ({ ...a }));
+    const failed = await withPngs(list, setSaveMsg);
+    try {
+      const saved = await api.put<Profile>("/api/profiles/" + prof.id, {
+        name, packUrl: prof.packUrl, packName: prof.packName,
+        data: { assignments: list, ...opts, badgeSize: manageSize ? level : 0, manageRatings, ratings },
+      });
+      setAssigned(Object.fromEntries(saved.data.assignments.map((a) => [a.target, a])));
+      setDirty(false);
+      setSaveMsg(failed.length ? `Saved, but ${failed.length} SVG badge(s) could not be drawn: ${failed.join("; ")}` : "Saved. Silo servers using this profile pick it up within 10 minutes.");
+      toast("Profile saved.");
+    } catch (e) {
+      setSaveMsg(errText(e));
+      toast(errText(e));
+    }
+    setSaving(false);
+  };
+  const remove = async () => {
+    if (!confirm(`Delete the profile "${prof.name}"?`)) return;
+    try {
+      await api.del("/api/profiles/" + prof.id);
+      setDirty(false);
+      toast("Profile deleted.");
+      location.hash = "#/profiles";
+    } catch (e) {
+      toast(errText(e));
+    }
+  };
+
+  const count = Object.keys(assigned).length;
+  const sizeLabel = kit.sizes.find((s) => Math.abs(s.level - level) < 0.001)?.label;
+  const pct = Math.round(level * 100);
+
+  return (
+    <>
+      <a className="back" href="#/profiles">← Profiles</a>
+      <div className="phead">
+        <div className="grow">
+          <input className="field title-input" value={name} maxLength={80} onChange={(e) => change(setName)(e.target.value)} aria-label="Profile name" />
+          <div className="meta" style={{ marginTop: 8 }}>
+            <span>From <b>{prof.packName || "a pack"}</b></span>
+            <span className="dot">{count} badge values</span>
+            {prof.packUrl && <span className="dot"><a href={"#/pack/" + encodeURIComponent(prof.packUrl)}>Open the pack</a></span>}
+          </div>
+        </div>
+      </div>
+      <div className="layout">
+        <div className="stackp">
+          <section className="panel">
+            <div className="phd"><h2>Look on posters</h2><span className="sub">A preview of a poster in Silo with this profile</span></div>
+            <div className="lookbox">
+              <Poster badges={posterBadges} level={manageSize ? level : 1} title={prof.packName || "Preview"} />
+              <div className="lookctl">
+                <label className="toggle"><input type="checkbox" checked={manageSize} onChange={(e) => change(setManageSize)(e.target.checked)} /> Set Silo's badge size</label>
+                <div className={"sizer" + (manageSize ? "" : " off")}>
+                  <div className="slider">
+                    <button className="btn sm" disabled={!manageSize || level <= kit.minLevel} onClick={() => change(setLevel)(Math.max(kit.minLevel, +(level - 0.05).toFixed(2)))} aria-label="Smaller">−</button>
+                    <input type="range" min={kit.minLevel * 100} max={kit.maxLevel * 100} step={5} value={pct} disabled={!manageSize} onChange={(e) => change(setLevel)(+e.target.value / 100)} aria-label="Badge size" />
+                    <button className="btn sm" disabled={!manageSize || level >= kit.maxLevel} onClick={() => change(setLevel)(Math.min(kit.maxLevel, +(level + 0.05).toFixed(2)))} aria-label="Larger">+</button>
+                    <span className="val">{pct}%</span>
+                  </div>
+                  <div className="pills">
+                    {kit.sizes.map((s) => (
+                      <button key={s.level} className={"pill" + (sizeLabel === s.label ? " on" : "")} disabled={!manageSize} onClick={() => change(setLevel)(s.level)}>{s.label}</button>
+                    ))}
+                  </div>
+                  <p className="muted small" style={{ margin: 0 }}>
+                    From 75% up this is Silo's own badge size. Smaller sizes redraw this profile's badge images with smaller artwork; Silo's own text badges stay at 75%.
+                  </p>
+                </div>
+                {!manageSize && <p className="muted small" style={{ margin: 0 }}>Off: Silo keeps whatever badge size it has.</p>}
+              </div>
+            </div>
+          </section>
+
+          <section className="panel">
+            <div className="phd">
+              <h2>Rating badges</h2>
+              <label className="toggle"><input type="checkbox" checked={manageRatings} onChange={(e) => change(setManageRatings)(e.target.checked)} /> Set Silo's rating badges</label>
+            </div>
+            <p className="muted small" style={{ margin: "0 0 12px" }}>
+              Ratings beside a logo, like <a href="https://kometa.wiki/en/latest/defaults/overlays/ratings/" target="_blank" rel="noopener">Kometa's rating overlays</a>. Silo fills in each title's score; the logos are Kometa's.
+              {!manageRatings && " Off: Silo keeps its rating badges as they are."}
+            </p>
+            <div className={"ratings" + (manageRatings ? "" : " off")}>
+              {kit.ratings.map((b) => {
+                const r = ratings.find((x) => x.id === b.id)!;
+                return (
+                  <div className={"rcard" + (r.enabled ? " on" : "")} key={b.id}>
+                    <label className="toggle rtitle"><input type="checkbox" disabled={!manageRatings} checked={r.enabled} onChange={(e) => setRating(b.id, { enabled: e.target.checked })} /> {b.label}</label>
+                    <div className="logos">
+                      {b.logos.map((l) => (
+                        <button key={l.key} className={"logo" + (r.logo === l.key ? " on" : "")} disabled={!manageRatings} onClick={() => setRating(b.id, { logo: l.key })} title={l.name}>
+                          <img src={l.url} alt={l.name} loading="lazy" />
+                        </button>
+                      ))}
+                      <button className={"logo txt" + (r.logo === "" ? " on" : "")} disabled={!manageRatings} onClick={() => setRating(b.id, { logo: "" })} title="Silo's own source mark">Silo's own</button>
+                    </div>
+                    <select className="field" disabled={!manageRatings} value={r.position || b.defaultPosition} onChange={(e) => setRating(b.id, { position: e.target.value })} aria-label={b.label + " position"}>
+                      {kit.positions.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                    </select>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <div className="phd" style={{ margin: "4px 0 0" }}>
+            <span className="muted small">Pick the badge each Silo value shows. Values left on Silo's own text badge keep Silo's look.</span>
+            <label className="toggle"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show every Silo value</label>
+          </div>
+          <Values kit={kit} assigned={assigned} suggested={suggested} choices={choices} showAll={showAll} onChange={setValue} />
+        </div>
+        <aside className="sidecol">
+          <section className="panel">
+            <div className="phd"><h2>When Silo applies it</h2></div>
+            <div className="stack">
+              <label className="toggle"><input type="checkbox" checked={opts.enableBadges} onChange={(e) => change(setOpts)({ ...opts, enableBadges: e.target.checked })} /> Turn on badges that get an image</label>
+              <label className="toggle"><input type="checkbox" checked={opts.replaceExisting} onChange={(e) => change(setOpts)({ ...opts, replaceExisting: e.target.checked })} /> Remove images from earlier packs</label>
+              <label className="toggle"><input type="checkbox" checked={opts.fillCombined} onChange={(e) => change(setOpts)({ ...opts, fillCombined: e.target.checked })} /> Use the Dolby Vision badge for DV + HDR10</label>
+            </div>
+          </section>
+          <section className="panel">
+            <div className="stack">
+              <button className="btn primary" onClick={save} disabled={saving}>{saving ? "Saving…" : dirty ? "Save changes" : "Save profile"}</button>
+              <a className="btn" href="#/servers">Send to a Silo server</a>
+              <button className="btn ghost" onClick={remove}>Delete profile</button>
+            </div>
+            <p className="muted small" style={{ margin: "10px 0 0" }}>{saveMsg}</p>
+          </section>
+        </aside>
+      </div>
+    </>
+  );
+}
+
+function Values({ kit, assigned, suggested, choices, showAll, onChange }: {
+  kit: Kit; assigned: Record<string, Assignment>; suggested: Record<string, string[]>;
+  choices: { name: string; imageURL: string }[]; showAll: boolean; onChange: (target: string, imageURL: string) => void;
+}) {
+  const panels = kit.order
+    .map((badge) => {
+      const list = kit.targets.filter((t) => t.badge === badge && (showAll || assigned[badge + "|" + t.key] || (suggested[badge + "|" + t.key] || []).length));
+      if (!list.length) return null;
+      return (
+        <section className="panel" key={badge}>
+          <div className="phd">
+            <h2>{kit.badges[badge] || badge}</h2>
+            <span className="sub">{list.filter((t) => assigned[badge + "|" + t.key]).length} of {list.length} with an image</span>
+          </div>
+          <div className="vrows">
+            {list.map((t) => {
+              const id = badge + "|" + t.key, cur = assigned[id];
+              const sug = new Set(suggested[id] || []);
+              const good = choices.filter((c) => sug.has(c.imageURL)), rest = choices.filter((c) => !sug.has(c.imageURL));
+              const known = cur && !choices.some((c) => c.imageURL === cur.imageURL);
+              return (
+                <div className="vrow" key={id}>
+                  <span className="vkey">{t.label || t.key}</span>
+                  <span className="vimg">
+                    {cur ? <img className="bimg" src={cur.imageData || cur.imageURL} alt={cur.name} /> : <span className="ttag" style={{ background: "#2a2735", color: "#cfcbe0" }}>{t.label || t.key}</span>}
+                  </span>
+                  <select className="field" value={cur ? cur.imageURL : ""} onChange={(e) => onChange(id, e.target.value)} aria-label={"Badge for " + (t.label || t.key)}>
+                    <option value="">Silo's own text badge</option>
+                    {known && <option value={cur.imageURL}>{cur.name}</option>}
+                    {good.length > 0 && <optgroup label="Matches this value">{good.map((c, i) => <option key={i} value={c.imageURL}>{c.name}</option>)}</optgroup>}
+                    {rest.length > 0 && <optgroup label="Other badges in the pack">{rest.map((c, i) => <option key={i} value={c.imageURL}>{c.name}</option>)}</optgroup>}
+                  </select>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      );
+    })
+    .filter(Boolean);
+  return panels.length ? <>{panels}</> : <div className="empty">No Silo value has a badge yet. Turn on <b>Show every Silo value</b> to pick some.</div>;
+}

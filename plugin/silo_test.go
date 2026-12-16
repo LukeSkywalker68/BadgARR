@@ -28,20 +28,20 @@ func TestUploadImageSendsMediaTypeAndRetries429(t *testing.T) {
 			return
 		}
 		files := r.MultipartForm.File["file"]
-		if len(files) != 1 || files[0].Header.Get("Content-Type") != "image/png" || r.FormValue("name") != "Nuvio 4K" {
+		if len(files) != 1 || files[0].Header.Get("Content-Type") != "image/png" || r.FormValue("name") != "BadgARR 4K" {
 			w.WriteHeader(http.StatusUnprocessableEntity)
 			_, _ = w.Write([]byte(`{"detail":"expected a part of media type image/png, image/jpeg, image/webp"}`))
 			return
 		}
 		w.WriteHeader(http.StatusCreated)
-		_, _ = w.Write([]byte(`{"ref":"` + "aa" + `.webp","name":"Nuvio 4K"}`))
+		_, _ = w.Write([]byte(`{"ref":"` + "aa" + `.webp","name":"BadgARR 4K"}`))
 	}))
 	defer srv.Close()
 
-	client := &SiloClient{BaseURL: srv.URL, APIKey: "key", HTTP: &http.Client{Timeout: 5 * time.Second}}
+	client := &SiloClient{BaseURL: srv.URL, Creds: APIKey("key"), HTTP: &http.Client{Timeout: 5 * time.Second}}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	ref, err := client.UploadImage(ctx, "Nuvio 4K", "4k.png", mediaTypes[".png"], []byte("\x89PNG\r\n\x1a\n"))
+	ref, err := client.UploadImage(ctx, "BadgARR 4K", "4k.png", mediaTypes[".png"], []byte("\x89PNG\r\n\x1a\n"))
 	if err != nil {
 		t.Fatal(err)
 	}

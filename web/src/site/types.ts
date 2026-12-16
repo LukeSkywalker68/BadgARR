@@ -1,0 +1,44 @@
+export type User = { id: number; email: string; name: string; avatar?: string; isAdmin: boolean };
+export type Me = {
+  user: User | null;
+  version: string;
+  signIn: { github: boolean; google: boolean; email: boolean };
+  emailByLog: boolean;
+  signups: string;
+};
+
+export type CatalogPack = {
+  url: string; name: string; creator: string; creatorUrl?: string; note?: string; collection: string;
+  badges: number; groups?: number; groupNames?: string[]; kind?: string; bg?: string; animated?: boolean;
+  popularity?: number; preview?: { i: string; n: string }[];
+};
+export type Catalog = { packs: CatalogPack[]; collections?: { id: string; name: string }[] };
+
+export type Filter = {
+  id: string; name: string; groupId?: string; imageURL?: string; pattern?: string; isEnabled?: boolean;
+  tagStyle?: string; tagColor?: string; textColor?: string; borderColor?: string;
+};
+export type Pack = { filters: Filter[]; groups: { id: string; name: string }[]; broken?: string[] };
+
+export type Target = { badge: string; key: string; label: string };
+export type RatingLogo = { key: string; name: string; url: string };
+export type RatingBadge = { id: string; label: string; defaultPosition: string; logos: RatingLogo[] };
+export type Kit = {
+  targets: Target[]; badges: Record<string, string>; order: string[];
+  ratings: RatingBadge[]; positions: { id: string; label: string }[]; defaultPositions: Record<string, string>;
+  sizes: { level: number; label: string }[]; minLevel: number; maxLevel: number;
+};
+
+export type Assignment = { target: string; name: string; imageURL: string; imageData?: string };
+export type RatingSetting = { id: string; enabled: boolean; position?: string; logo: string };
+export type ProfileData = {
+  assignments: Assignment[]; enableBadges: boolean; replaceExisting: boolean; fillCombined: boolean;
+  badgeSize: number; manageRatings: boolean; ratings: RatingSetting[] | null;
+};
+export type Profile = { id: number; name: string; packUrl: string; packName: string; data: ProfileData; updated: string };
+export type ProfileSummary = { id: number; name: string; packUrl: string; packName: string; badges: number; servers: number; updated: string };
+export type MappingRow = { name: string; imageURL: string; targets: string[]; candidates: string[] };
+
+export type Report = { ok: boolean; message: string; applied: number; plugin: string; at: string };
+export type Server = { id: number; name: string; profileId: number | null; locked: boolean; lastSeen?: string; report?: Report };
+export type Pairing = { code: string; name: string; plugin: string; silo: string; ip: string; status: string; requested: string; expires: string };

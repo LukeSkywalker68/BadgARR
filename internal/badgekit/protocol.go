@@ -1,0 +1,126 @@
+package badgekit
+
+import "time"
+
+// What the website and the plug-in say to each other. The plug-in always
+// calls the website, never the other way round, so the website needs no
+// access to Silo. docs/connect.md describes the flows.
+
+// Assignment puts one badge image on one Silo badge value (badge|key).
+type Assignment struct {
+	Target   string `json:"target"`
+	Name     string `json:"name"`
+	ImageURL string `json:"imageURL"`
+	// ImageData is a PNG data: URI the browser rendered from an SVG badge:
+	// Silo takes PNG, JPEG and WebP only.
+	ImageData string `json:"imageData,omitempty"`
+}
+
+// RatingSetting is one rating badge as a profile wants it.
+type RatingSetting struct {
+	ID       string `json:"id"` // rating_imdb, rating_tmdb, rating_rt, rating_rt_audience
+	Enabled  bool   `json:"enabled"`
+	Position string `json:"position,omitempty"` // "" means the badge's default
+	// Logo is a Kometa logo key from RatingBadges, "" for Silo's own source
+	// mark, or KeepLogo to leave the image Silo has.
+	Logo string `json:"logo"`
+}
+
+// Apply is what a profile asks Silo to show.
+type Apply struct {
+	PackName    string       `json:"packName"`
+	Source      string       `json:"source,omitempty"`
+	Assignments []Assignment `json:"assignments"`
+	// ReplaceExisting clears the existing value images of every badge the
+	// profile touches, so images from an earlier pack do not linger.
+	ReplaceExisting bool `json:"replaceExisting"`
+	// EnableBadges turns on badges that receive images.
+	EnableBadges bool `json:"enableBadges"`
+	// FillCombined gives "DV HDR10", "DV HDR10+" and "DV HLG" the DV image
+	// when the pack has no dedicated combined badge.
+	FillCombined bool `json:"fillCombined"`
+	// BadgeSize is the size level (MinLevel to MaxLevel); 0 leaves Silo's
+	// badge size as it is. Older plug-ins ignore it.
+	BadgeSize float64 `json:"badgeSize,omitempty"`
+	// Ratings sets Silo's rating badges; nil leaves them as they are. Older
+	// plug-ins ignore it.
+	Ratings []RatingSetting `json:"ratings,omitempty"`
+}
+
+// SyncFormat is the version of SyncPayload; new fields keep it.
+const SyncFormat = 1
+
+// SyncTokenPrefix starts every sync token.
+const SyncTokenPrefix = "bgr_"
+
+// SyncPayload is what GET /sync/{token} answers.
+type SyncPayload struct {
+	Format       int          `json:"format"`
+	Badgarr      string       `json:"badgarr"` // website version
+	URL          string       `json:"url"`     // website address
+	Server       string       `json:"server"`  // the server's name on the website
+	Locked       bool         `json:"locked"`  // remove imported images no badge uses
+	CheckSeconds int          `json:"checkSeconds"`
+	Profile      *SyncProfile `json:"profile"`
+	Apply        *Apply       `json:"apply"` // nil: no profile chosen
+	Revision     string       `json:"revision"`
+}
+
+// SyncProfile names the profile a server follows.
+type SyncProfile struct {
+	ID      int64     `json:"id"`
+	Name    string    `json:"name"`
+	Updated time.Time `json:"updated"`
+}
+
+// SyncReport is what the plug-in posts to /sync/{token}/report.
+type SyncReport struct {
+	OK       bool      `json:"ok"`
+	Message  string    `json:"message"`
+	Revision string    `json:"revision"`
+	Applied  int       `json:"applied"`
+	Plugin   string    `json:"plugin"`
+	At       time.Time `json:"at"`
+}
+
+// Pairing: the plug-in asks the website for a code, a person approves it on
+// the website, and the plug-in collects its sync link. Like Silo's own
+// device sign-in, the code is eight digits shown as 1234-5678.
+
+// PairStartRequest is the body of POST /pair/start.
+type PairStartRequest struct {
+	Name   string `json:"name"`   // suggested server name, such as Silo's own
+	Plugin string `json:"plugin"` // plug-in version
+	Silo   string `json:"silo,omitempty"`
+}
+
+// PairStart answers POST /pair/start.
+type PairStart struct {
+	DeviceCode string    `json:"deviceCode"` // secret the plug-in polls with
+	UserCode   string    `json:"userCode"`   // 1234-5678
+	VerifyURL  string    `json:"verifyUrl"`  // website page with the code filled in
+	ExpiresAt  time.Time `json:"expiresAt"`
+	Interval   int       `json:"interval"` // seconds between polls
+}
+
+// PairPollRequest is the body of POST /pair/poll.
+type PairPollRequest struct {
+	DeviceCode string `json:"deviceCode"`
+}
+
+// Pairing states.
+const (
+	PairPending  = "pending"
+	PairApproved = "approved" // the answer carries the link, once
+	PairDenied   = "denied"
+	PairExpired  = "expired"
+	PairConsumed = "consumed" // the link was collected already
+)
+
+// PairPoll answers POST /pair/poll.
+type PairPoll struct {
+	Status  string `json:"status"`
+	Link    string `json:"link,omitempty"` // the sync link, when approved
+	Server  string `json:"server,omitempty"`
+	Profile string `json:"profile,omitempty"`
+}

@@ -2,11 +2,16 @@ package main
 
 import (
 	"encoding/json"
-	"os"
+	"net/http"
+	"sort"
+	"strings"
 	"testing"
+	"testing/fstest"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 	publicmanifest "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/manifest"
+
+	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 )
 
 func TestManifestLoads(t *testing.T) {
@@ -14,8 +19,35 @@ func TestManifestLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(m.GetHttpRoutes()) == 0 {
-		t.Fatal("manifest declares no HTTP routes")
+	if m.GetPluginId() != "community.badgarr" || m.GetPresentation().GetDisplayName() != "BadgARR" {
+		t.Fatalf("id %q name %q", m.GetPluginId(), m.GetPresentation().GetDisplayName())
+	}
+	// Exactly the routes of docs/connect.md.
+	want := []string{
+		"GET /", "GET /assets/*", "GET /api/status", "GET /api/current", "GET /api/badge-image/*",
+		"POST /api/silo/connect", "POST /api/silo/cancel", "POST /api/silo/disconnect",
+		"POST /api/badgarr/pair", "POST /api/badgarr/pair/cancel", "POST /api/badgarr/unlink",
+		"POST /api/badgarr/sync", "GET /api/jobs/*",
+	}
+	var got []string
+	ids := map[string]bool{}
+	for _, r := range m.GetHttpRoutes() {
+		got = append(got, r.GetMethod()+" "+r.GetPath())
+		if ids[r.GetId()] {
+			t.Errorf("route id %q twice", r.GetId())
+		}
+		ids[r.GetId()] = true
+		if r.GetAccess() != "admin" {
+			t.Errorf("%s %s access %q", r.GetMethod(), r.GetPath(), r.GetAccess())
+		}
+		if r.GetPath() == "/" && (!r.GetNavigable() || r.GetNavigationLabel() != "BadgARR") {
+			t.Errorf("page route: %v", r)
+		}
+	}
+	sort.Strings(got)
+	sort.Strings(want)
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("routes:\n got %v\nwant %v", got, want)
 	}
 }
 
@@ -42,75 +74,33 @@ func TestCatalogManifestDecodesLikeSilo(t *testing.T) {
 		t.Fatalf("Silo could not decode the catalog manifest: %v\n%s", err, data)
 	}
 	got := index.Plugins[0].Manifest
-	if got.GetPluginId() != "community.nuvio-badges" || got.GetChecksum() != "" {
+	if got.GetPluginId() != "community.badgarr" || got.GetChecksum() != "" {
 		t.Fatalf("decoded manifest: id %q checksum %q", got.GetPluginId(), got.GetChecksum())
 	}
-	if len(got.GetHttpRoutes()) != len(m.GetHttpRoutes()) || len(got.GetGlobalConfigSchema()) != 2 || got.GetGlobalConfigSchema()[1].GetKey() != "badgarr" {
+	schema := got.GetGlobalConfigSchema()
+	if len(got.GetHttpRoutes()) != len(m.GetHttpRoutes()) || len(schema) != 2 || schema[0].GetKey() != "silo" || schema[1].GetKey() != "badgarr" {
 		t.Fatalf("routes or config schema lost in the catalog manifest")
 	}
-	if c := got.GetGlobalConfigSchema()[0].GetAdminForm().GetFields()[0].GetControl(); c != pluginv1.AdminFormControl_ADMIN_FORM_CONTROL_PASSWORD {
+	if schema[0].GetRequired() || schema[1].GetRequired() {
+		t.Fatal("config groups must be optional")
+	}
+	if c := schema[0].GetAdminForm().GetFields()[0].GetControl(); c != pluginv1.AdminFormControl_ADMIN_FORM_CONTROL_PASSWORD {
 		t.Fatalf("api_key control = %v", c)
 	}
-}
-
-func TestMappingOfRealPack(t *testing.T) {
-	data, err := os.ReadFile("testdata/sample-pack.json")
-	if err != nil {
-		t.Fatal(err)
+	if f := schema[1].GetAdminForm().GetFields()[0]; f.GetKey() != "link" || !f.GetSecret() {
+		t.Fatalf("link field: %v", f)
 	}
-	pack, err := ParsePack(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := map[string]string{} // target -> badge name
-	for _, row := range BuildMapping(pack) {
-		for _, target := range row.Targets {
-			if prev, ok := got[target]; ok {
-				t.Errorf("%s claimed by both %q and %q", target, prev, row.Name)
-			}
-			got[target] = row.Name
-		}
-	}
-	want := map[string]string{
-		"resolution|2160p":    "4K",
-		"resolution|1080p":    "1080p",
-		"release_type|REMUX":  "Remux",
-		"release_type|BluRay": "BluRay",
-		"hdr|DV":              "Dolby Vision",
-		"hdr|HDR10+":          "HDR10+",
-		"hdr|HDR10":           "HDR10",
-		"hdr|HDR":             "HDR",
-		"audio|Atmos":         "Atmos",
-		"audio|TrueHD":        "TrueHD",
-		"audio|DTS-HD":        "DTS-HD MA",
-		"audio|DTS":           "DTS",
-		"audio|EAC3":          "DD+",
-		"audio|AC3":           "DD",
-		"audio_channels|7.1":  "7.1",
-		"audio_channels|5.1":  "5.1",
-		"video_codec|H.265":   "x265",
-		"video_codec|H.264":   "x264",
-		"edition|IMAX":        "IMAX",
-		"edition|IMAX Enhanced": "IMAX Enhanced",
-	}
-	for target, name := range want {
-		if got[target] != name {
-			t.Errorf("%s: got %q, want %q", target, got[target], name)
-		}
-	}
-	for _, row := range BuildMapping(pack) {
-		if row.Name == "Netflix" && row.Status != StatusUnmapped {
-			t.Errorf("Netflix should be unmapped, got %s %v", row.Status, row.Targets)
-		}
+	if u := got.GetCapabilities()[0].GetIconUrl(); !strings.HasSuffix(u, "/BadgARR/main/plugin/assets/logo.png") {
+		t.Fatalf("icon_url %q", u)
 	}
 }
 
 func TestMergeKeepsUnknownFields(t *testing.T) {
 	stored := `{"version":2,"preset":"pill","order":["hdr"],"items":{"hdr":{"enabled":false,"position":"bottom-right","valueImages":{"HLG":"old.webp"}},"year":{"enabled":true,"position":"bottom-left"}},"style":{"size":1.2}}`
-	req := ApplyRequest{
-		Assignments:  []Assignment{{Target: "hdr|DV", ImageURL: "https://x/dv.png"}, {Target: "resolution|2160p", ImageURL: "https://x/4k.png"}},
+	req := ApplyRequest{Apply: badgekit.Apply{
+		Assignments:  []badgekit.Assignment{{Target: "hdr|DV", ImageURL: "https://x/dv.png"}, {Target: "resolution|2160p", ImageURL: "https://x/4k.png"}},
 		EnableBadges: true, FillCombined: true, ReplaceExisting: false,
-	}
+	}}
 	out, err := mergeDocument(stored, req, map[string]string{"https://x/dv.png": "dv.webp", "https://x/4k.png": "4k.webp"})
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +109,7 @@ func TestMergeKeepsUnknownFields(t *testing.T) {
 	if err := json.Unmarshal([]byte(out.encoded), &doc); err != nil {
 		t.Fatal(err)
 	}
-	if doc["preset"] != "pill" || doc["style"] == nil {
+	if doc["preset"] != "pill" || doc["style"].(map[string]any)["size"] != 1.2 {
 		t.Fatalf("lost stored fields: %s", out.encoded)
 	}
 	items := doc["items"].(map[string]any)
@@ -144,10 +134,61 @@ func TestMergeKeepsUnknownFields(t *testing.T) {
 	}
 }
 
-func TestParsePacksScript(t *testing.T) {
-	cat, err := parsePacksScript([]byte(`// x
-window.NUVIO_PACKS = {"packs":[{"id":"a","name":"A","url":"https://x/a.json","badges":3}]};`))
-	if err != nil || len(cat.Packs) != 1 || cat.Packs[0].URL != "https://x/a.json" {
-		t.Fatalf("parsePacksScript: %v %+v", err, cat)
+// The style size goes in the same write; 1 removes it and keeps the rest.
+func TestMergeStyleSize(t *testing.T) {
+	stored := `{"version":2,"preset":"classic","order":[],"items":{},"style":{"size":1.2,"shape":"pill"}}`
+	for _, c := range []struct {
+		level float64
+		want  any
+	}{{1.5, 1.5}, {0.6, 0.75}, {1, nil}} {
+		style, scale := badgekit.SizeFor(c.level)
+		req := ApplyRequest{Apply: badgekit.Apply{BadgeSize: c.level}, StyleSize: style, ImageScale: scale}
+		out, err := mergeDocument(stored, req, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc map[string]any
+		_ = json.Unmarshal([]byte(out.encoded), &doc)
+		st := doc["style"].(map[string]any)
+		if st["size"] != c.want || st["shape"] != "pill" {
+			t.Errorf("level %v: style %v", c.level, st)
+		}
+		if !strings.Contains(out.summary, "Badge size") {
+			t.Errorf("level %v: summary %q", c.level, out.summary)
+		}
+	}
+	doc, _ := decodeDocument(`{"style":{"size":1.3}}`)
+	setStyleSize(doc, 1)
+	if _, ok := doc["style"]; ok {
+		t.Errorf("empty style kept: %v", doc)
+	}
+}
+
+func TestServeAsset(t *testing.T) {
+	fsys := fstest.MapFS{
+		"ui/assets/app-1.js":     {Data: []byte("x")},
+		"ui/assets/app-1.css":    {Data: []byte("x")},
+		"ui/assets/f/a.woff2":    {Data: []byte("x")},
+		"ui/assets/logo.svg":     {Data: []byte("<svg/>")},
+		"ui/assets/app-1.js.map": {Data: []byte("{}")},
+		"ui/plugin.html":         {Data: []byte("<html>")},
+	}
+	for name, want := range map[string]string{
+		"app-1.js": "text/javascript; charset=utf-8", "app-1.css": "text/css; charset=utf-8",
+		"f/a.woff2": "font/woff2", "logo.svg": "image/svg+xml", "app-1.js.map": "application/json; charset=utf-8",
+	} {
+		resp := serveAsset(fsys, "ui/assets", name)
+		if resp.GetStatusCode() != http.StatusOK || resp.GetHeaders()["Content-Type"] != want || resp.GetHeaders()["Cache-Control"] != "public, max-age=31536000, immutable" {
+			t.Errorf("%s: %d %v", name, resp.GetStatusCode(), resp.GetHeaders())
+		}
+	}
+	for _, name := range []string{"", "../plugin.html", "f/../../plugin.html", "missing.js", "f", "./app-1.js", `f\a.woff2`} {
+		if resp := serveAsset(fsys, "ui/assets", name); resp.GetStatusCode() != http.StatusNotFound {
+			t.Errorf("%q answered %d", name, resp.GetStatusCode())
+		}
+	}
+	page := pageResponse()
+	if page.GetStatusCode() != http.StatusOK || page.GetHeaders()["Content-Type"] != "text/html; charset=utf-8" || page.GetHeaders()["Cache-Control"] != "no-store" {
+		t.Fatalf("page: %d %v", page.GetStatusCode(), page.GetHeaders())
 	}
 }

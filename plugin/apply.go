@@ -5,54 +5,43 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 )
 
 const (
-	maxImageBytes   = 4 << 20 // Silo's upload limit
-	maxLibrarySize  = 256     // Silo's image library limit
-	maxValueImages  = 32      // valueImages maxProperties in card-overlays.json
-	uploadWorkers   = 2
-	jobRetention    = time.Hour
-	imageNamePrefix = "Nuvio "
+	maxImageBytes  = 4 << 20 // Silo's upload limit
+	maxLibrarySize = 256     // Silo's image library limit
+	maxValueImages = 32      // valueImages maxProperties in card-overlays.json
+	uploadWorkers  = 2
+	jobRetention   = time.Hour
+	// imageNamePrefix starts the name of every image the plug-in uploads;
+	// legacyImagePrefix is the old Nuvio Badges plug-in's, whose images are
+	// still recognized (and cleaned up).
+	imageNamePrefix   = "BadgARR "
+	legacyImagePrefix = "Nuvio "
 )
 
-// Assignment puts one Nuvio badge image on one Silo badge value.
-type Assignment struct {
-	Target   string `json:"target"` // badge|key
-	ImageURL string `json:"imageURL"`
-	Name     string `json:"name"`
-	// ImageData is a PNG data: URI the import page rendered from an SVG
-	// badge, which Silo cannot take as is.
-	ImageData string `json:"imageData,omitempty"`
-}
-
-// ApplyRequest is the body of POST /api/apply.
+// ApplyRequest is a profile from the website as the plug-in applies it.
 type ApplyRequest struct {
-	PackName    string       `json:"packName"`
-	// Source is the pack's URL, saved with the pack for later.
-	Source      string       `json:"source,omitempty"`
-	Assignments []Assignment `json:"assignments"`
-	// ReplaceExisting clears the existing value images of every badge this
-	// import touches, so images from an earlier pack do not linger.
-	ReplaceExisting bool `json:"replaceExisting"`
-	// EnableBadges turns on badges that receive images.
-	EnableBadges bool `json:"enableBadges"`
-	// FillCombined gives "DV HDR10", "DV HDR10+" and "DV HLG" the DV image
-	// when the pack has no dedicated combined badge.
-	FillCombined bool `json:"fillCombined"`
+	badgekit.Apply
 	// ImageScale is the size the artwork is drawn at inside each badge
-	// image (0.4 to 1; 0 means 1). Every badge is trimmed of its empty border
-	// first, so badges from any pack look the same size in Silo.
-	ImageScale float64 `json:"imageScale"`
+	// image (0.4 to 1; 0 means 1). Every badge is trimmed of its empty
+	// border first, so badges from any pack look the same size in Silo.
+	ImageScale float64
+	// StyleSize, when above 0, is written as style.size in the same
+	// document write as the images (1 removes it: the preset's own size).
+	StyleSize float64
 }
 
-// Job tracks one apply run; the page polls it.
+// Job tracks one sync run; the page polls it.
 type Job struct {
 	mu       sync.Mutex
 	ID       string    `json:"id"`
@@ -62,14 +51,27 @@ type Job struct {
 	Log      []string  `json:"log"`
 	Error    string    `json:"error,omitempty"`
 	Started  time.Time `json:"started"`
-	Finished time.Time `json:"finished,omitempty"`
+	Finished time.Time `json:"finished,omitzero"`
 	Summary  string    `json:"summary,omitempty"`
+}
+
+func newJob() *Job {
+	return &Job{ID: newJobID(), State: "running", Started: time.Now(), Log: []string{}}
 }
 
 func (j *Job) logf(format string, args ...any) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.Log = append(j.Log, fmt.Sprintf(format, args...))
+}
+
+func (j *Job) end(state, summary string, err error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.State, j.Summary, j.Finished = state, summary, time.Now()
+	if err != nil {
+		j.Error = err.Error()
+	}
 }
 
 func (j *Job) snapshot() []byte {
@@ -84,11 +86,16 @@ type jobStore struct {
 	jobs map[string]*Job
 }
 
+func newJobStore() *jobStore { return &jobStore{jobs: map[string]*Job{}} }
+
 func (s *jobStore) add(j *Job) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for id, old := range s.jobs {
-		if !old.Finished.IsZero() && time.Since(old.Finished) > jobRetention {
+		old.mu.Lock()
+		expired := !old.Finished.IsZero() && time.Since(old.Finished) > jobRetention
+		old.mu.Unlock()
+		if expired {
 			delete(s.jobs, id)
 		}
 	}
@@ -121,15 +128,11 @@ func newJobID() string {
 	return hex.EncodeToString(b)
 }
 
-// validate checks an apply request and returns its assignments grouped by
-// image address, in a stable order.
+// validate checks a profile before anything is changed.
 func (r *ApplyRequest) validate() error {
-	if len(r.Assignments) == 0 {
-		return fmt.Errorf("nothing to import: no badge is assigned to a Silo value")
-	}
 	perBadge := map[string]int{}
 	for _, a := range r.Assignments {
-		tg, ok := targetByID[a.Target]
+		tg, ok := badgekit.TargetByID[a.Target]
 		if !ok {
 			return fmt.Errorf("unknown Silo badge value %q", a.Target)
 		}
@@ -143,135 +146,112 @@ func (r *ApplyRequest) validate() error {
 			return fmt.Errorf("Silo allows at most %d images per badge; %s has %d", maxValueImages, badge, n)
 		}
 	}
-	return nil
+	if r.BadgeSize != 0 && !badgekit.ValidLevel(r.BadgeSize) {
+		return fmt.Errorf("the badge size must be between %.0f%% and %.0f%%", badgekit.MinLevel*100, badgekit.MaxLevel*100)
+	}
+	return validateRatings(r.Ratings)
 }
 
-// runApply uploads the images and writes the server-wide Poster badges
-// default. It runs in the background; job records progress.
-func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Job, shelf *Shelf) {
-	fail := func(err error) {
-		job.mu.Lock()
-		job.State = "failed"
-		job.Error = err.Error()
-		job.Finished = time.Now()
-		job.mu.Unlock()
-	}
-
-	cfg, err := client.OverlayConfig(ctx)
-	if err != nil {
-		fail(err)
-		return
-	}
-	if !cfg.ImageUploadsAvailable {
-		fail(fmt.Errorf("this Silo server has no storage for badge images (image_uploads_available is false)"))
-		return
-	}
-
-	scale := req.ImageScale
-	if scale == 0 {
-		scale = maxImageScale
-	}
-	if scale < minImageScale || scale > maxImageScale {
-		fail(fmt.Errorf("image scale %.2f is outside %.2f to %.2f", scale, minImageScale, maxImageScale))
-		return
-	}
-
-	// Unique image addresses, in assignment order.
-	var urls []string
-	names := map[string]string{}
-	converted := map[string]string{}
-	for _, a := range req.Assignments {
-		if _, seen := names[a.ImageURL]; !seen {
-			urls = append(urls, a.ImageURL)
-			names[a.ImageURL] = a.Name
-			converted[a.ImageURL] = a.ImageData
-		}
-	}
-	if len(cfg.Images)+len(urls) > maxLibrarySize {
-		job.logf("Warning: Silo's image library holds %d of %d images; uploading %d more may hit the limit (images already in the library are reused).", len(cfg.Images), maxLibrarySize, len(urls))
-	}
-	job.mu.Lock()
-	job.Total = len(urls)
-	job.mu.Unlock()
-
+// runApply uploads the profile's images and writes them, and the badge
+// size when the profile sets one, into the server-wide Poster badges
+// default in one write. job records progress; the summary says what
+// changed.
+func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Job) (string, error) {
 	refs := map[string]string{}
-	var refsMu sync.Mutex
-	work := make(chan string)
-	var wg sync.WaitGroup
-	for i := 0; i < uploadWorkers; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for imageURL := range work {
-				ref, err := uploadOne(ctx, client, req.PackName, names[imageURL], imageURL, converted[imageURL], scale)
-				job.mu.Lock()
-				job.Uploaded++
-				job.mu.Unlock()
-				if err != nil {
-					job.logf("Skipped %s: %v", names[imageURL], err)
-					continue
-				}
-				refsMu.Lock()
-				refs[imageURL] = ref
-				refsMu.Unlock()
+	if len(req.Assignments) > 0 {
+		cfg, err := client.OverlayConfig(ctx)
+		if err != nil {
+			return "", err
+		}
+		if !cfg.ImageUploadsAvailable {
+			return "", errors.New("this Silo server has no storage for badge images (image_uploads_available is false)")
+		}
+		scale := req.ImageScale
+		if scale == 0 {
+			scale = badgekit.MaxImageScale
+		}
+		if scale < badgekit.MinImageScale || scale > badgekit.MaxImageScale {
+			return "", fmt.Errorf("image scale %.2f is outside %.2f to %.2f", scale, badgekit.MinImageScale, badgekit.MaxImageScale)
+		}
+
+		// Unique image addresses, in assignment order.
+		var urls []string
+		names := map[string]string{}
+		converted := map[string]string{}
+		for _, a := range req.Assignments {
+			if _, seen := names[a.ImageURL]; !seen {
+				urls = append(urls, a.ImageURL)
+				names[a.ImageURL] = a.Name
+				converted[a.ImageURL] = a.ImageData
 			}
-		}()
-	}
-	for _, u := range urls {
-		select {
-		case work <- u:
-		case <-ctx.Done():
+		}
+		if len(cfg.Images)+len(urls) > maxLibrarySize {
+			job.logf("Warning: Silo's image library holds %d of %d images; uploading %d more may hit the limit (images already in the library are reused).", len(cfg.Images), maxLibrarySize, len(urls))
+		}
+		job.mu.Lock()
+		job.Total = len(urls)
+		job.mu.Unlock()
+
+		var refsMu sync.Mutex
+		work := make(chan string)
+		var wg sync.WaitGroup
+		for i := 0; i < uploadWorkers; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for imageURL := range work {
+					ref, err := uploadOne(ctx, client, req.PackName, names[imageURL], imageURL, converted[imageURL], scale)
+					job.mu.Lock()
+					job.Uploaded++
+					job.mu.Unlock()
+					if err != nil {
+						job.logf("Skipped %s: %v", names[imageURL], err)
+						continue
+					}
+					refsMu.Lock()
+					refs[imageURL] = ref
+					refsMu.Unlock()
+				}
+			}()
+		}
+		for _, u := range urls {
+			select {
+			case work <- u:
+			case <-ctx.Done():
+			}
+		}
+		close(work)
+		wg.Wait()
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		if len(refs) == 0 {
+			return "", errors.New("no badge image could be uploaded, so nothing was changed")
 		}
 	}
-	close(work)
-	wg.Wait()
-	if ctx.Err() != nil {
-		fail(ctx.Err())
-		return
-	}
-	if len(refs) == 0 {
-		fail(fmt.Errorf("no image could be uploaded, so nothing was changed"))
-		return
+	if len(refs) == 0 && req.StyleSize == 0 {
+		return "", nil
 	}
 
 	stored, etag, err := client.StoredCardOverlays(ctx)
 	if err != nil {
-		fail(err)
-		return
+		return "", err
 	}
 	doc, err := mergeDocument(stored, req, refs)
 	if err != nil {
-		fail(err)
-		return
+		return "", err
 	}
 	if err := client.SaveCardOverlays(ctx, doc.encoded, etag); err != nil {
-		fail(err)
-		return
+		return "", err
 	}
-	summary := doc.summary
-	if shelf != nil && strings.TrimSpace(req.PackName) != "" {
-		err := shelf.Save(ctx, Recipe{
-			Name: req.PackName, Source: req.Source, Assignments: req.Assignments,
-			FillCombined: req.FillCombined, EnableBadges: req.EnableBadges,
-		})
-		if err != nil {
-			job.logf("Not kept under Saved packs: %v", err)
-		} else {
-			summary += "\nKept under Saved packs, so you can remove it from Silo and load it again later."
-		}
-	}
-	job.mu.Lock()
-	job.State = "done"
-	job.Finished = time.Now()
-	job.Summary = summary
-	job.mu.Unlock()
+	return doc.summary, nil
 }
 
 func uploadOne(ctx context.Context, client *SiloClient, pack, name, imageURL, converted string, scale float64) (string, error) {
 	var data []byte
 	var err error
 	if converted != "" {
-		// The import page already rendered this (SVG) badge to PNG.
+		// The website already rendered this (SVG) badge to PNG.
 		data, err = decodeDataURI(converted)
 	} else {
 		data, err = loadImage(ctx, imageURL)
@@ -279,14 +259,14 @@ func uploadOne(ctx context.Context, client *SiloClient, pack, name, imageURL, co
 	if err != nil {
 		return "", err
 	}
-	data, ext, err := prepareImage(data)
+	data, _, err = prepareImage(data)
 	if err != nil {
 		return "", err
 	}
 	if data, err = normalizeBadgeScaled(data, scale); err != nil {
 		return "", err
 	}
-	ext = ".png"
+	const ext = ".png"
 	label := imageNamePrefix + strings.TrimSpace(name)
 	if pack != "" {
 		label = imageNamePrefix + strings.TrimSpace(pack) + ": " + strings.TrimSpace(name)
@@ -307,29 +287,15 @@ type mergedDocument struct {
 	summary string
 }
 
-// mergeDocument applies the uploaded refs to the stored Poster badges
-// document. Every field it does not touch, known or not, is kept as stored,
-// as card-overlays.md asks of every client.
+// mergeDocument applies the uploaded refs, and the style size when set, to
+// the stored Poster badges document. Every field it does not touch, known
+// or not, is kept as stored, as card-overlays.md asks of every client.
 func mergeDocument(stored string, req ApplyRequest, refs map[string]string) (*mergedDocument, error) {
-	doc := map[string]any{}
-	if strings.TrimSpace(stored) != "" && strings.TrimSpace(stored) != "null" {
-		if err := json.Unmarshal([]byte(stored), &doc); err != nil {
-			return nil, fmt.Errorf("the stored Poster badges setting is not valid JSON: %w", err)
-		}
+	doc, err := decodeDocument(stored)
+	if err != nil {
+		return nil, err
 	}
-	if _, ok := doc["version"]; !ok {
-		doc["version"] = 2
-	}
-	if _, ok := doc["preset"]; !ok {
-		doc["preset"] = "classic"
-	}
-	if _, ok := doc["order"]; !ok {
-		doc["order"] = []any{}
-	}
-	items, _ := doc["items"].(map[string]any)
-	if items == nil {
-		items = map[string]any{}
-	}
+	items := doc["items"].(map[string]any)
 
 	// target id -> ref
 	assigned := map[string]string{}
@@ -339,7 +305,7 @@ func mergeDocument(stored string, req ApplyRequest, refs map[string]string) (*me
 		}
 	}
 	if req.FillCombined {
-		for _, tg := range Targets {
+		for _, tg := range badgekit.Targets {
 			if len(tg.Parts) == 0 {
 				continue
 			}
@@ -354,7 +320,7 @@ func mergeDocument(stored string, req ApplyRequest, refs map[string]string) (*me
 
 	perBadge := map[string]map[string]string{}
 	for id, ref := range assigned {
-		tg := targetByID[id]
+		tg := badgekit.TargetByID[id]
 		if perBadge[tg.Badge] == nil {
 			perBadge[tg.Badge] = map[string]string{}
 		}
@@ -370,7 +336,7 @@ func mergeDocument(stored string, req ApplyRequest, refs map[string]string) (*me
 	for _, badge := range badges {
 		item, _ := items[badge].(map[string]any)
 		if item == nil {
-			pos := DefaultPositions[badge]
+			pos := badgekit.DefaultPositions[badge]
 			if pos == "" {
 				pos = "top-left"
 			}
@@ -380,7 +346,7 @@ func mergeDocument(stored string, req ApplyRequest, refs map[string]string) (*me
 			item["enabled"] = true
 		}
 		if _, ok := item["position"]; !ok {
-			item["position"] = DefaultPositions[badge]
+			item["position"] = badgekit.DefaultPositions[badge]
 		}
 		valueImages := map[string]any{}
 		if existing, ok := item["valueImages"].(map[string]any); ok && !req.ReplaceExisting {
@@ -392,24 +358,61 @@ func mergeDocument(stored string, req ApplyRequest, refs map[string]string) (*me
 			keys = append(keys, key)
 		}
 		if len(valueImages) > maxValueImages {
-			return nil, fmt.Errorf("%s would have %d value images; Silo allows %d. Turn on \"Replace existing images\" or assign fewer", badge, len(valueImages), maxValueImages)
+			return nil, fmt.Errorf("%s would have %d value images; Silo allows %d", badge, len(valueImages), maxValueImages)
 		}
 		item["valueImages"] = valueImages
 		items[badge] = item
 		sort.Strings(keys)
-		label := BadgeLabels[badge]
+		label := badgekit.BadgeLabels[badge]
 		if label == "" {
 			label = badge
 		}
-		lines = append(lines, fmt.Sprintf("%s: %s", label, strings.Join(keys, ", ")))
+		lines = append(lines, fmt.Sprintf("  %s: %s", label, strings.Join(keys, ", ")))
 	}
-	doc["items"] = items
-	encoded, err := json.Marshal(doc)
+
+	var summary []string
+	if len(assigned) > 0 {
+		summary = append(summary, fmt.Sprintf("Badge images: %s.", plural(len(assigned), "badge value")))
+		summary = append(summary, lines...)
+	}
+	if req.StyleSize > 0 {
+		setStyleSize(doc, req.StyleSize)
+		summary = append(summary, sizeLine(req))
+	}
+	encoded, err := encodeDocument(doc)
 	if err != nil {
 		return nil, err
 	}
-	return &mergedDocument{
-		encoded: string(encoded),
-		summary: fmt.Sprintf("Saved %d badge images to the server-wide Poster badges default.\n%s", len(assigned), strings.Join(lines, "\n")),
-	}, nil
+	return &mergedDocument{encoded: encoded, summary: strings.Join(summary, "\n")}, nil
+}
+
+// setStyleSize sets style.size, keeping the other style fields; 1 removes
+// it, since absent means the preset's own size.
+func setStyleSize(doc map[string]any, size float64) {
+	style, _ := doc["style"].(map[string]any)
+	if style == nil {
+		style = map[string]any{}
+	}
+	if size == 1 {
+		delete(style, "size")
+	} else {
+		style["size"] = size
+	}
+	if len(style) == 0 {
+		delete(doc, "style")
+	} else {
+		doc["style"] = style
+	}
+}
+
+func sizeLine(req ApplyRequest) string {
+	level := req.BadgeSize
+	if level == 0 {
+		level = req.StyleSize
+	}
+	line := fmt.Sprintf("Badge size: %.0f%%", level*100)
+	if req.ImageScale > 0 && req.ImageScale < badgekit.MaxImageScale {
+		line += fmt.Sprintf(" (Silo at %.0f%%, badge artwork drawn at %.0f%%)", req.StyleSize*100, req.ImageScale*100)
+	}
+	return line + "."
 }

@@ -11,6 +11,8 @@ import (
 
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
+
+	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 )
 
 // Silo draws every image badge at one fixed height (scaled by the badge
@@ -24,14 +26,15 @@ const (
 	alphaThreshold = 8   // pixels at or below this alpha count as empty
 	colorTolerance = 14  // per channel, for trimming a solid background
 	maxTrimShare   = 0.9 // never trim away more than this share of a side
-	badgeMargin    = 6    // px; the same thin transparent margin on every badge (4% of 150)
+	badgeMargin    = 6   // px; the same thin transparent margin on every badge (4% of 150)
 )
 
-// Image scale limits: 1 fills Silo's badge height; smaller values shrink the
-// artwork inside it, for badge sizes below the 75% Silo itself allows.
+// Image scale limits (badgekit.MinImageScale to MaxImageScale): 1 fills
+// Silo's badge height; smaller values shrink the artwork inside it, for
+// badge sizes below the 75% Silo itself allows.
 const (
-	minImageScale = 0.4
-	maxImageScale = 1.0
+	minImageScale = badgekit.MinImageScale
+	maxImageScale = badgekit.MaxImageScale
 )
 
 // normalizeBadge trims img to its visible content and scales it to fill

@@ -93,14 +93,3 @@ func TestNormalizeBadgeCapsWidth(t *testing.T) {
 		t.Fatalf("got %v", img.Bounds())
 	}
 }
-
-func TestReplaceRefs(t *testing.T) {
-	doc, _ := decodeDocument(`{"items":{"hdr":{"enabled":true,"position":"top-left","image":"a","valueImages":{"DV":"a","HLG":"b"}}}}`)
-	if n := replaceRefs(doc, map[string]string{"a": "z"}); n != 2 {
-		t.Fatalf("changed %d", n)
-	}
-	vi := doc["items"].(map[string]any)["hdr"].(map[string]any)["valueImages"].(map[string]any)
-	if vi["DV"] != "z" || vi["HLG"] != "b" {
-		t.Fatalf("%v", vi)
-	}
-}

@@ -15,8 +15,8 @@ import (
 
 // errNeedsBrowserConversion marks an SVG image: Silo accepts only PNG, JPEG
 // and WebP, and SVG badges usually carry text that only a browser renders
-// faithfully, so the import page converts them to PNG before applying.
-var errNeedsBrowserConversion = errors.New("this badge is an SVG image; the import page converts SVG badges to PNG, so reload the page and apply again")
+// faithfully, so the website sends a PNG of each SVG badge with the profile.
+var errNeedsBrowserConversion = errors.New("this badge is an SVG image and BadgARR sent no PNG of it; open the profile on the BadgARR website and save it again")
 
 // isSVGURL reports whether an image address names an SVG file.
 func isSVGURL(raw string) bool {

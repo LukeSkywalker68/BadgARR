@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -23,15 +25,18 @@ const (
 	maxImageData     = 2 << 20 // one rendered PNG, as a data: URI
 	maxReportBody    = 16 << 10
 	syncCheckSeconds = 600
-	syncTokenPrefix  = "bgr_"
 )
 
 // ---------- targets and mapping
 
 // GET /api/targets: the Silo badge values a profile can give an image.
 func (a *App) getTargets(w http.ResponseWriter, r *http.Request) {
-	order := []string{"resolution", "hdr", "audio", "audio_channels", "video_codec", "container", "release_type", "edition", "aspect_ratio"}
-	writeJSON(w, http.StatusOK, map[string]any{"targets": Targets, "badges": BadgeLabels, "order": order})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"targets": Targets, "badges": BadgeLabels, "order": badgekit.BadgeOrder,
+		"ratings": badgekit.RatingBadges, "positions": badgekit.Positions, "defaultPositions": DefaultPositions,
+		"sizes": badgekit.SizeSteps, "minLevel": badgekit.MinLevel, "maxLevel": badgekit.MaxLevel,
+		"minStyleSize": badgekit.MinStyleSize, "presetMetrics": badgekit.PresetMetrics,
+	})
 }
 
 // POST /api/mapping {url}: the plug-in's automatic mapping of a pack.
@@ -155,6 +160,34 @@ func validateProfile(p *Profile) error {
 			return fmt.Errorf("Silo allows at most 32 images per badge; %s has %d", badge, n)
 		}
 	}
+	if d := &p.Data; d.BadgeSize != 0 {
+		if !badgekit.ValidLevel(d.BadgeSize) {
+			return fmt.Errorf("the badge size must be between %.0f%% and %.0f%%", badgekit.MinLevel*100, badgekit.MaxLevel*100)
+		}
+		d.BadgeSize = math.Round(d.BadgeSize*100) / 100
+	}
+	return validateRatings(p.Data.Ratings)
+}
+
+// validateRatings checks a profile's rating badges.
+func validateRatings(list []RatingSetting) error {
+	if len(list) > len(badgekit.RatingBadges) {
+		return errors.New("too many rating badges")
+	}
+	seen := map[string]bool{}
+	for _, st := range list {
+		b, ok := badgekit.RatingBadgeByID(st.ID)
+		if !ok || seen[st.ID] {
+			return fmt.Errorf("unknown rating badge %q", st.ID)
+		}
+		seen[st.ID] = true
+		if st.Position != "" && !badgekit.RatingPositions[st.Position] {
+			return fmt.Errorf("%s: unknown position %q", b.Label, st.Position)
+		}
+		if st.Logo != "" && st.Logo != badgekit.KeepLogo && !b.HasLogo(st.Logo) {
+			return fmt.Errorf("%s: unknown logo %q", b.Label, st.Logo)
+		}
+	}
 	return nil
 }
 
@@ -255,7 +288,7 @@ func (a *App) createServer(w http.ResponseWriter, r *http.Request, u *User) {
 		writeError(w, http.StatusConflict, fmt.Errorf("you have %d Silo servers, the most Badgarr keeps", maxServers))
 		return
 	}
-	token := syncTokenPrefix + randomToken()
+	token := badgekit.SyncTokenPrefix + randomToken()
 	v, err := a.store.CreateServer(r.Context(), u.ID, b.Name, hashToken(token), b.ProfileID, b.Locked)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
@@ -298,7 +331,7 @@ func (a *App) newServerLink(w http.ResponseWriter, r *http.Request, u *User) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	token := syncTokenPrefix + randomToken()
+	token := badgekit.SyncTokenPrefix + randomToken()
 	if err := a.store.SetServerToken(r.Context(), u.ID, id, hashToken(token)); err != nil {
 		writeError(w, http.StatusNotFound, errors.New("no such server"))
 		return
@@ -321,34 +354,6 @@ func (a *App) deleteServer(w http.ResponseWriter, r *http.Request, u *User) {
 
 // ---------- the sync link (used by the plug-in, not by browsers)
 
-// SyncApply is the plug-in's apply request.
-type SyncApply struct {
-	PackName        string       `json:"packName"`
-	Source          string       `json:"source,omitempty"`
-	Assignments     []Assignment `json:"assignments"`
-	ReplaceExisting bool         `json:"replaceExisting"`
-	EnableBadges    bool         `json:"enableBadges"`
-	FillCombined    bool         `json:"fillCombined"`
-}
-
-type SyncPayload struct {
-	Format       int        `json:"format"`
-	Badgarr      string     `json:"badgarr"`
-	URL          string     `json:"url"`
-	Server       string     `json:"server"`
-	Locked       bool       `json:"locked"`
-	CheckSeconds int        `json:"checkSeconds"`
-	Profile      *syncProf  `json:"profile"`
-	Apply        *SyncApply `json:"apply"`
-	Revision     string     `json:"revision"`
-}
-
-type syncProf struct {
-	ID      int64     `json:"id"`
-	Name    string    `json:"name"`
-	Updated time.Time `json:"updated"`
-}
-
 // serverFor finds the server a sync link names. Every failure looks the
 // same, and each try counts against the caller's address.
 func (a *App) serverFor(w http.ResponseWriter, r *http.Request) *Server {
@@ -357,7 +362,7 @@ func (a *App) serverFor(w http.ResponseWriter, r *http.Request) *Server {
 		return nil
 	}
 	token := r.PathValue("token")
-	if !strings.HasPrefix(token, syncTokenPrefix) || len(token) > 100 {
+	if !strings.HasPrefix(token, badgekit.SyncTokenPrefix) || len(token) > 100 {
 		writeError(w, http.StatusNotFound, errors.New("this sync link is not valid: make a new one in Badgarr"))
 		return nil
 	}
@@ -370,17 +375,21 @@ func (a *App) serverFor(w http.ResponseWriter, r *http.Request) *Server {
 }
 
 func (a *App) buildPayload(ctx context.Context, v *Server) (*SyncPayload, error) {
-	out := &SyncPayload{Format: 1, Badgarr: version, URL: a.cfg.BaseURL.String(), Server: v.Name, Locked: v.Locked, CheckSeconds: syncCheckSeconds}
+	out := &SyncPayload{Format: badgekit.SyncFormat, Badgarr: version, URL: a.cfg.BaseURL.String(), Server: v.Name, Locked: v.Locked, CheckSeconds: syncCheckSeconds}
 	if v.ProfileID != nil {
 		p, err := a.store.Profile(ctx, v.userID, *v.ProfileID)
 		if err != nil && !errors.Is(err, ErrNotFound) {
 			return nil, err
 		}
 		if p != nil {
-			out.Profile = &syncProf{ID: p.ID, Name: p.Name, Updated: p.Updated}
+			out.Profile = &badgekit.SyncProfile{ID: p.ID, Name: p.Name, Updated: p.Updated}
 			out.Apply = &SyncApply{
 				PackName: p.Name, Source: p.PackURL, Assignments: p.Data.Assignments,
 				ReplaceExisting: p.Data.ReplaceExisting, EnableBadges: p.Data.EnableBadges, FillCombined: p.Data.FillCombined,
+				BadgeSize: p.Data.BadgeSize,
+			}
+			if p.Data.ManageRatings {
+				out.Apply.Ratings = append([]RatingSetting{}, p.Data.Ratings...)
 			}
 			if out.Apply.Assignments == nil {
 				out.Apply.Assignments = []Assignment{}

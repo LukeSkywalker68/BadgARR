@@ -3,3 +3,7 @@
 *.md
 data
 .env
+web/node_modules
+web/dist
+plugin/ui
+plugin/dist

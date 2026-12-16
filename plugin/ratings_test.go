@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 )
 
 func TestSizeFor(t *testing.T) {
@@ -20,9 +22,9 @@ func TestSizeFor(t *testing.T) {
 		{0.45, 0.75, 0.6}, {0.6, 0.75, 0.8}, {0.75, 0.75, 1}, {1, 1, 1}, {1.5, 1.5, 1}, {2, 2, 1},
 	}
 	for _, c := range cases {
-		style, scale := sizeFor(c.level)
+		style, scale := badgekit.SizeFor(c.level)
 		if style != c.style || scale != c.scale {
-			t.Errorf("sizeFor(%v) = %v, %v; want %v, %v", c.level, style, scale, c.style, c.scale)
+			t.Errorf("SizeFor(%v) = %v, %v; want %v, %v", c.level, style, scale, c.style, c.scale)
 		}
 	}
 }
@@ -73,9 +75,9 @@ func TestSaveRatings(t *testing.T) {
 		_, _ = w.Write(logo)
 	}))
 	defer kometa.Close()
-	old := kometaRatingDir
-	kometaRatingDir = kometa.URL + "/"
-	defer func() { kometaRatingDir = old }()
+	old := badgekit.KometaRatingDir
+	badgekit.KometaRatingDir = kometa.URL + "/"
+	defer func() { badgekit.KometaRatingDir = old }()
 
 	stored := `{"version":2,"preset":"classic","order":[],"items":{"rating_tmdb":{"enabled":true,"position":"right-edge","image":"mine.webp"},"year":{"enabled":true,"position":"bottom-left"}}}`
 	var saved, uploadedName string
@@ -100,18 +102,33 @@ func TestSaveRatings(t *testing.T) {
 		}
 	}))
 	defer silo.Close()
-	client := &SiloClient{BaseURL: silo.URL, APIKey: "k", HTTP: &http.Client{Timeout: 5 * time.Second}}
+	client := &SiloClient{BaseURL: silo.URL, Creds: APIKey("k"), HTTP: &http.Client{Timeout: 5 * time.Second}}
 
-	msg, err := SaveRatings(context.Background(), client, []RatingState{
+	bad := [][]badgekit.RatingSetting{
+		{{ID: "rating_nope", Enabled: true}},
+		{{ID: "rating_imdb", Enabled: true, Position: "middle"}},
+		{{ID: "rating_imdb", Enabled: true, Logo: "TMDb"}},
+		{{ID: "rating_imdb"}, {ID: "rating_imdb"}},
+	}
+	for _, list := range bad {
+		if _, err := SaveRatings(context.Background(), client, list); err == nil {
+			t.Errorf("accepted %+v", list)
+		}
+	}
+	if saved != "" {
+		t.Fatal("an invalid list changed Silo")
+	}
+
+	msg, err := SaveRatings(context.Background(), client, []badgekit.RatingSetting{
 		{ID: "rating_imdb", Enabled: true, Position: "left-edge", Logo: "IMDb"},
-		{ID: "rating_tmdb", Enabled: true, Position: "right-edge", Logo: keepLogo},
+		{ID: "rating_tmdb", Enabled: true, Position: "right-edge", Logo: badgekit.KeepLogo},
 		{ID: "rating_rt", Enabled: false, Position: "left-edge", Logo: "RT-Crit-Fresh"},
 		{ID: "rating_rt_audience", Enabled: true, Position: "bottom-left", Logo: ""},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if uploadedName != "Nuvio Kometa ratings: IMDb" {
+	if uploadedName != "BadgARR Kometa ratings: IMDb" {
 		t.Errorf("uploaded as %q", uploadedName)
 	}
 	var doc map[string]any

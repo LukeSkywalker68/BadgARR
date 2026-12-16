@@ -1,0 +1,17 @@
+.poster-card { position: relative; flex: none; border-radius: 10px; overflow: hidden;
+  background: radial-gradient(70% 55% at 65% 30%, rgba(255,255,255,.16), transparent 60%), linear-gradient(160deg, #3a2a7a, #1b3d6e 55%, #0d5b5b);
+  box-shadow: 0 14px 34px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.08); }
+.poster-card.light { background: radial-gradient(70% 55% at 65% 30%, rgba(255,255,255,.6), transparent 60%), linear-gradient(160deg, #d9d2ff, #bcd2f0 55%, #b9e3df); }
+.poster-card::after { content: ""; position: absolute; inset: auto 0 0 0; height: 40%; background: linear-gradient(transparent, rgba(0,0,0,.55)); pointer-events: none; }
+.pc-col { position: absolute; top: 6px; bottom: 26px; display: flex; flex-direction: column; z-index: 1; max-width: 70%; }
+.pc-left { left: 6px; align-items: flex-start; }
+.pc-right { right: 6px; align-items: flex-end; }
+.pc-mid { flex: 1; display: flex; flex-direction: column; justify-content: center; min-height: 0; }
+.pc-group { display: flex; flex-direction: column; }
+.pc-left .pc-group { align-items: flex-start; }
+.pc-right .pc-group { align-items: flex-end; }
+.pc-badge { display: inline-flex; align-items: center; gap: 4px; }
+.pc-badge img { display: block; width: auto; object-fit: contain; }
+.pc-text { display: inline-flex; align-items: center; border-radius: 4px; background: rgba(0,0,0,.66); color: #fff; font-weight: 700; line-height: 1; white-space: nowrap; }
+.pc-score { color: #fff; font-weight: 800; text-shadow: 0 1px 3px rgba(0,0,0,.8); font-variant-numeric: tabular-nums; }
+.pc-title { position: absolute; left: 10px; right: 10px; bottom: 9px; z-index: 1; color: rgba(255,255,255,.7); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

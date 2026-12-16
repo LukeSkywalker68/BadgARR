@@ -1,0 +1,188 @@
+import { useEffect, useState } from "react";
+import { Wordmark } from "../shared/Logo";
+import { Icon, type IconName } from "../shared/icons";
+import { errText } from "../shared/api";
+import { api, AppProvider, useApp, useHash } from "./state";
+import type { Me, User } from "./types";
+import { Gallery } from "./pages/Gallery";
+import { PackPage } from "./pages/Pack";
+import { SignIn, Account } from "./pages/Account";
+import { Profiles } from "./pages/Profiles";
+import { ProfileEditor } from "./pages/Profile";
+import { Servers } from "./pages/Servers";
+import { PairPage } from "./pages/Pair";
+
+export function App() {
+  const [me, setMe] = useState<Me | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api.get<Me>("/api/me").then(setMe, (e) => setError(errText(e)));
+  }, []);
+  if (error) return <div className="empty" style={{ margin: 40 }}>{error}</div>;
+  if (!me) return null;
+  return (
+    <AppProvider me={me}>
+      <Shell />
+    </AppProvider>
+  );
+}
+
+type Tab = "packs" | "favorites" | "profiles" | "servers" | "account";
+
+function tabOf(h: string): Tab {
+  if (h === "#/favorites") return "favorites";
+  if (h.startsWith("#/account") || h.startsWith("#/signin")) return "account";
+  if (h.startsWith("#/profile")) return "profiles";
+  if (h.startsWith("#/servers") || h.startsWith("#/pair")) return "servers";
+  return "packs";
+}
+
+function route(h: string) {
+  const [path, query = ""] = h.replace(/^#/, "").split("?");
+  const params = new URLSearchParams(query);
+  let m: RegExpMatchArray | null;
+  if (path === "/" || path === "") return <Gallery favOnly={false} />;
+  if (path === "/favorites") return <Gallery favOnly />;
+  if ((m = path.match(/^\/pack\/(.+)$/))) return <PackPage url={decodeURIComponent(m[1])} />;
+  if (path === "/signin") return <SignIn error={params.get("error") || ""} />;
+  if (path === "/account") return <Account />;
+  if (path === "/profiles") return <Profiles />;
+  if ((m = path.match(/^\/profile\/(\d+)$/))) return <ProfileEditor key={m[1]} id={+m[1]} />;
+  if (path === "/servers") return <Servers />;
+  if (path === "/pair") return <PairPage code={params.get("code") || ""} />;
+  return (
+    <div className="empty">
+      Page not found. <a href="#/">Back to packs</a>
+    </div>
+  );
+}
+
+const NAV: { tab: Tab; href: string; icon: IconName; label: string; short: string }[] = [
+  { tab: "packs", href: "#/", icon: "packs", label: "Packs", short: "Packs" },
+  { tab: "favorites", href: "#/favorites", icon: "star", label: "Favorites", short: "Favorites" },
+  { tab: "profiles", href: "#/profiles", icon: "profiles", label: "Profiles", short: "Profiles" },
+  { tab: "servers", href: "#/servers", icon: "link", label: "Silo servers", short: "Silo" },
+];
+
+export function Avatar({ user, size }: { user: User; size?: number }) {
+  const letter = (user.name || user.email || "?").trim().charAt(0).toUpperCase();
+  return (
+    <span className="avatar" style={size ? { width: size, height: size, fontSize: size * 0.4 } : undefined}>
+      {user.avatar ? <img src={user.avatar} alt="" referrerPolicy="no-referrer" /> : letter}
+    </span>
+  );
+}
+
+function Shell() {
+  const hash = useHash();
+  const { me } = useApp();
+  const tab = tabOf(hash);
+  const signOut = useSignOut();
+  const u = me.user;
+  return (
+    <div className="shell">
+      <aside className="side" aria-label="Main">
+        <a className="brand" href="#/">
+          <Wordmark />
+        </a>
+        <nav className="sidenav">
+          {NAV.slice(0, 2).map((n) => (
+            <a key={n.tab} href={n.href} className={tab === n.tab ? "on" : ""}>
+              <Icon name={n.icon} />
+              {n.label}
+            </a>
+          ))}
+          <a className="soon" aria-disabled="true" title="Coming next">
+            <Icon name="studio" />
+            Studio<em>Soon</em>
+          </a>
+          {NAV.slice(2).map((n) => (
+            <a key={n.tab} href={n.href} className={tab === n.tab ? "on" : ""}>
+              <Icon name={n.icon} />
+              {n.label}
+            </a>
+          ))}
+        </nav>
+        <div className="who">
+          {u ? (
+            <>
+              <a className="user" href="#/account" style={{ textDecoration: "none", color: "inherit" }}>
+                <Avatar user={u} />
+                <span className="nm">
+                  <b>{u.name || u.email}</b>
+                  <span>{u.isAdmin ? "Admin" : "Member"}</span>
+                </span>
+              </a>
+              <button className="btn ghost sm block" onClick={signOut}>
+                Sign out
+              </button>
+            </>
+          ) : (
+            <a className="btn primary block" href="#/signin">
+              Sign in
+            </a>
+          )}
+        </div>
+        <div className="ver">BadgARR {me.version}</div>
+      </aside>
+      <header className="mtop">
+        <a className="brand" href="#/">
+          <Wordmark size={28} />
+        </a>
+        <div className="mwho">
+          {u ? (
+            <a href="#/account" title="Account" style={{ textDecoration: "none" }}>
+              <Avatar user={u} />
+            </a>
+          ) : (
+            <a className="btn primary sm" href="#/signin">
+              Sign in
+            </a>
+          )}
+        </div>
+      </header>
+      <main className="main">
+        <div className="wrap" id="view">
+          {route(hash)}
+        </div>
+        <footer className="wrap foot">
+          Pack list from{" "}
+          <a href="https://nuviobadges.com/" target="_blank" rel="noopener">
+            nuviobadges.com
+          </a>
+          . Badges belong to their creators and load from their own hosts.
+        </footer>
+      </main>
+      <nav className="tabbar" aria-label="Main">
+        {[...NAV, { tab: "account" as Tab, href: "#/account", icon: "user" as IconName, label: "Account", short: "Account" }].map((n) => (
+          <a key={n.tab} href={n.href} className={tab === n.tab ? "on" : ""}>
+            <Icon name={n.icon} />
+            <span>{n.short}</span>
+          </a>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+export function useSignOut() {
+  const { reloadMe, toast } = useApp();
+  return async () => {
+    await api.post("/auth/logout");
+    await reloadMe();
+    toast("Signed out.");
+    location.hash = "#/";
+  };
+}
+
+/** NeedUser shows a sign-in prompt when nobody is signed in. */
+export function NeedUser({ what }: { what: string }) {
+  return (
+    <div className="empty">
+      Sign in to {what}.{" "}
+      <a href="#/signin" onClick={() => sessionStorage.setItem("badgarr.next", location.hash)}>
+        Sign in
+      </a>
+    </div>
+  );
+}

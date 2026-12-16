@@ -4,40 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0e0d14">
-<title>Badgarr</title>
-<meta name="description" content="Browse, test and build poster badge packs for Silo.">
+<title>BadgARR</title>
+<meta name="description" content="Browse, test and build poster badge setups for Silo.">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
-<link rel="stylesheet" href="/app.css">
-<script src="/app.js" defer></script>
 </head>
 <body>
-<div class="shell">
-  <aside class="side" aria-label="Main">
-    <a class="brand" href="#/"><img src="/logo.svg" alt="" width="30" height="30"><span>badg<b>arr</b></span></a>
-    <nav class="sidenav">
-      <a href="#/" data-nav="packs"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg>Packs</a>
-      <a href="#/favorites" data-nav="favorites"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>Favorites</a>
-      <a class="soon" aria-disabled="true" title="Coming next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.5 0-1.2-1-1.3-1-2.5 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.1-4-7.5-9-7.5z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="14.5" cy="7" r="1.2"/></svg>Studio<em>Soon</em></a>
-      <a href="#/profiles" data-nav="profiles"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Profiles</a>
-      <a href="#/servers" data-nav="servers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15 15 9M10.5 6.5l1.8-1.8a4.2 4.2 0 0 1 6 6l-1.8 1.8M13.5 17.5l-1.8 1.8a4.2 4.2 0 0 1-6-6l1.8-1.8"/></svg>Silo servers</a>
-    </nav>
-    <div class="who" id="who"></div>
-    <div class="ver">Badgarr <span id="ver"></span></div>
-  </aside>
-  <header class="mtop">
-    <a class="brand" href="#/"><img src="/logo.svg" alt="" width="28" height="28"><span>badg<b>arr</b></span></a>
-    <div class="mwho" id="mwho"></div>
-  </header>
-  <main class="main"><div class="wrap" id="view"><p class="muted">Loading…</p></div>
-    <footer class="wrap foot">Pack list from <a href="https://nuviobadges.com/" target="_blank" rel="noopener">nuviobadges.com</a>. Badges belong to their creators and load from their own hosts.</footer>
-  </main>
-  <nav class="tabbar" aria-label="Main">
-    <a href="#/" data-nav="packs"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg><span>Packs</span></a>
-    <a href="#/favorites" data-nav="favorites"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg><span>Favorites</span></a>
-    <a href="#/profiles" data-nav="profiles"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Profiles</span></a>
-    <a href="#/servers" data-nav="servers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15 15 9M10.5 6.5l1.8-1.8a4.2 4.2 0 0 1 6 6l-1.8 1.8M13.5 17.5l-1.8 1.8a4.2 4.2 0 0 1-6-6l1.8-1.8"/></svg><span>Silo</span></a>
-    <a href="#/account" data-nav="account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Account</span></a>
-  </nav>
-</div>
+<div id="root"></div>
+<script type="module" src="/src/site/main.tsx"></script>
 </body>
 </html>

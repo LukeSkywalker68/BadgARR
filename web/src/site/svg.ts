@@ -1,0 +1,85 @@
+import type { Assignment, MappingRow, RatingBadge, RatingSetting } from "./types";
+import { api } from "./state";
+
+// SVG badges: Silo takes PNG, JPEG and WebP only, and SVG badges often carry
+// text only a browser draws well, so they are drawn to PNG here.
+export const isSvgUrl = (u: string) => /^data:image\/svg/i.test(u) || /\.svg$/i.test(String(u).split(/[?#]/)[0]);
+const MAX_W = 600, MAX_H = 160;
+
+export async function svgToPng(url: string): Promise<string> {
+  const res = await fetch("/api/image?url=" + encodeURIComponent(url), { credentials: "same-origin" });
+  if (!res.ok) {
+    let msg = `download failed (${res.status})`;
+    try {
+      msg = (await res.json()).error || msg;
+    } catch {
+      /* keep */
+    }
+    throw new Error(msg);
+  }
+  const doc = new DOMParser().parseFromString(await res.text(), "image/svg+xml");
+  const svg = doc.documentElement;
+  if (!svg || svg.nodeName.toLowerCase() !== "svg") throw new Error("not a readable SVG image");
+  const vb = (svg.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+  const w = parseFloat(svg.getAttribute("width") || "") || vb[2] || 300;
+  const h = parseFloat(svg.getAttribute("height") || "") || vb[3] || 100;
+  if (!svg.getAttribute("viewBox")) svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  const scale = Math.min(MAX_W / w, MAX_H / h);
+  const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+  svg.setAttribute("width", String(cw));
+  svg.setAttribute("height", String(ch));
+  const blobUrl = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" }));
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("the browser could not draw this SVG"));
+      el.src = blobUrl;
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = cw;
+    canvas.height = ch;
+    canvas.getContext("2d")!.drawImage(img, 0, 0, cw, ch);
+    return canvas.toDataURL("image/png");
+  } finally {
+    URL.revokeObjectURL(blobUrl);
+  }
+}
+
+/** withPngs gives every SVG badge a PNG copy; failures are reported, and
+ * Silo then shows its own text badge for that value. */
+export async function withPngs(assignments: Assignment[], progress?: (t: string) => void): Promise<string[]> {
+  const failed: string[] = [];
+  const cache: Record<string, string> = {};
+  const svgs = assignments.filter((a) => isSvgUrl(a.imageURL) && !a.imageData);
+  let n = 0;
+  for (const a of svgs) {
+    progress?.(`Drawing SVG badges as PNG: ${++n} of ${svgs.length}…`);
+    try {
+      a.imageData = cache[a.imageURL] ||= await svgToPng(a.imageURL);
+    } catch (e) {
+      failed.push(`${a.name}: ${e instanceof Error ? e.message : e}`);
+    }
+  }
+  return failed;
+}
+
+/** defaultRatings is every rating badge, off, with its first logo. */
+export function defaultRatings(badges: RatingBadge[]): RatingSetting[] {
+  return badges.map((b) => ({ id: b.id, enabled: false, position: b.defaultPosition, logo: b.logos[0]?.key || "" }));
+}
+
+/** profileFromPack maps a pack and saves it as a new profile. */
+export async function profileFromPack(url: string, name: string, toast: (t: string) => void): Promise<number> {
+  const m = await api.post<{ rows: MappingRow[] }>("/api/mapping", { url });
+  const assignments: Assignment[] = [];
+  for (const row of m.rows) for (const target of row.targets || []) assignments.push({ target, name: row.name, imageURL: row.imageURL });
+  if (!assignments.length) throw new Error("No badge in this pack fits a Silo badge value, so there is nothing to send to Silo.");
+  const failed = await withPngs(assignments, toast);
+  const saved = await api.post<{ id: number }>("/api/profiles", {
+    name, packUrl: url, packName: name,
+    data: { assignments, enableBadges: true, replaceExisting: true, fillCombined: true, badgeSize: 1, manageRatings: false, ratings: [] },
+  });
+  toast(failed.length ? `Profile made. ${failed.length} SVG badge(s) could not be drawn.` : "Profile made.");
+  return saved.id;
+}

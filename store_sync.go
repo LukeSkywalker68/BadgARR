@@ -38,23 +38,18 @@ CREATE TABLE IF NOT EXISTS servers (
 CREATE INDEX IF NOT EXISTS servers_user ON servers(user_id);
 `
 
-// Assignment puts one badge image on one Silo badge value (badge|key). It
-// is the plug-in's own apply format.
-type Assignment struct {
-	Target   string `json:"target"`
-	Name     string `json:"name"`
-	ImageURL string `json:"imageURL"`
-	// ImageData is a PNG data: URI the browser rendered from an SVG badge:
-	// Silo takes PNG, JPEG and WebP only.
-	ImageData string `json:"imageData,omitempty"`
-}
-
 // ProfileData is what a profile sends to Silo.
 type ProfileData struct {
 	Assignments     []Assignment `json:"assignments"`
 	EnableBadges    bool         `json:"enableBadges"`
 	ReplaceExisting bool         `json:"replaceExisting"`
 	FillCombined    bool         `json:"fillCombined"`
+	// BadgeSize is the size level for Silo (0.45 to 2); 0 leaves Silo's
+	// badge size as it is.
+	BadgeSize float64 `json:"badgeSize"`
+	// ManageRatings makes Ratings Silo's rating badges; off leaves them.
+	ManageRatings bool            `json:"manageRatings"`
+	Ratings       []RatingSetting `json:"ratings"`
 }
 
 type Profile struct {
@@ -76,16 +71,6 @@ type ProfileSummary struct {
 	Badges   int       `json:"badges"`
 	Servers  int       `json:"servers"`
 	Updated  time.Time `json:"updated"`
-}
-
-// SyncReport is what the plug-in says after each sync.
-type SyncReport struct {
-	OK       bool      `json:"ok"`
-	Message  string    `json:"message"`
-	Revision string    `json:"revision,omitempty"`
-	Applied  int       `json:"applied"`
-	Plugin   string    `json:"plugin,omitempty"`
-	At       time.Time `json:"at"`
 }
 
 type Server struct {

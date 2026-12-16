@@ -74,7 +74,7 @@ func OpenStore(dir string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // SQLite writes one at a time; one connection avoids "database is locked"
-	if _, err := db.Exec(schema + syncSchema); err != nil {
+	if _, err := db.Exec(schema + syncSchema + pairSchema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("preparing the database: %w", err)
 	}
@@ -210,6 +210,7 @@ func (s *Store) Cleanup(ctx context.Context) {
 	now := time.Now().Unix()
 	s.db.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at <= ?", now)
 	s.db.ExecContext(ctx, "DELETE FROM email_codes WHERE expires_at <= ?", now-86400)
+	s.CleanupPairings(ctx)
 }
 
 func (s *Store) Favorites(ctx context.Context, userID int64) ([]string, error) {

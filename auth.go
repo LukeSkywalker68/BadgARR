@@ -112,9 +112,9 @@ func csrf(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions:
-		case strings.HasPrefix(r.URL.Path, "/sync/"):
-			// Sync calls come from the plug-in with the secret link, never
-			// with a browser's cookies, so there is nothing to forge.
+		case strings.HasPrefix(r.URL.Path, "/sync/") || strings.HasPrefix(r.URL.Path, "/pair/"):
+			// Sync and pairing calls come from the plug-in with a secret,
+			// never with a browser's cookies, so there is nothing to forge.
 		default:
 			if r.Header.Get("X-Badgarr") != "1" {
 				writeError(w, http.StatusForbidden, errors.New("request blocked: missing X-Badgarr header"))

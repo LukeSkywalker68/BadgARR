@@ -1,0 +1,229 @@
+import { useState } from "react";
+import { ago, copyText } from "../../shared/format";
+import { errText } from "../../shared/api";
+import { Icon } from "../../shared/icons";
+import { api, useApp, useLoad } from "../state";
+import type { ProfileSummary, Server } from "../types";
+import { NeedUser } from "../App";
+
+export const REPOSITORY_URL = "https://github.com/LukeSkywalker68/BadgARR/releases/latest/download/repository.json";
+
+type Loaded = { servers: Server[]; checkSeconds: number; secure: boolean; profiles: ProfileSummary[] };
+
+export function Servers() {
+  const { me } = useApp();
+  const { data, error, reload } = useLoad<Loaded>(async () => {
+    if (!me.user) return { servers: [], checkSeconds: 600, secure: true, profiles: [] };
+    const [srv, p] = await Promise.all([
+      api.get<Omit<Loaded, "profiles">>("/api/servers"),
+      api.get<{ profiles: ProfileSummary[] }>("/api/profiles"),
+    ]);
+    return { ...srv, profiles: p.profiles };
+  }, [me.user]);
+  if (!me.user) return <NeedUser what="connect Silo servers" />;
+  if (error) return <div className="empty">{error.message}</div>;
+  if (!data) return <p className="muted">Loading…</p>;
+  return (
+    <>
+      <div className="phead">
+        <div className="grow">
+          <h1>Silo servers</h1>
+          <p>
+            Each Silo server runs the BadgARR plug-in, which shows the profile you pick here. It checks for changes every {Math.round(data.checkSeconds / 60)} minutes,
+            or at once when you press <b>Sync now</b> in Silo.
+          </p>
+        </div>
+      </div>
+      {!data.secure && (
+        <div className="msg warn" style={{ marginBottom: 16 }}>
+          BadgARR runs on plain <b>http</b>, so sync links travel unencrypted. That is fine on your home network; on the internet put BadgARR behind HTTPS
+          (for example a Cloudflare Tunnel) first.
+        </div>
+      )}
+      <div className="layout">
+        <div className="stackp">
+          {data.servers.length ? (
+            data.servers.map((v) => <ServerCard key={v.id} v={v} profiles={data.profiles} reload={reload} />)
+          ) : (
+            <div className="empty">No Silo server yet. Connect one with the steps on the right.</div>
+          )}
+        </div>
+        <aside className="sidecol">
+          <Connect />
+          <ManualLink profiles={data.profiles} reload={reload} />
+        </aside>
+      </div>
+    </>
+  );
+}
+
+function CopyBox({ value, label }: { value: string; label: string }) {
+  const { toast } = useApp();
+  return (
+    <div className="copybox">
+      <input className="field mono" readOnly value={value} aria-label={label} onFocus={(e) => e.target.select()} />
+      <button className="btn sm" type="button" onClick={() => copyText(value, toast, "Copied.")} title="Copy"><Icon name="copy" /></button>
+    </div>
+  );
+}
+
+function Connect() {
+  const [code, setCode] = useState("");
+  const digits = code.replace(/\D/g, "");
+  return (
+    <section className="panel">
+      <div className="phd"><h2>Connect a Silo server</h2></div>
+      <ol className="steps big">
+        <li>
+          In Silo, open <b>Admin › Plugins › Repositories</b>, add this repository and install <b>BadgARR</b>:
+          <CopyBox value={REPOSITORY_URL} label="Plug-in repository" />
+        </li>
+        <li>Open <b>BadgARR</b> in Silo's admin menu, press <b>Connect to Silo</b> and <b>Approve</b>.</li>
+        <li>
+          Press <b>Pair with BadgARR</b> and enter this site's address:
+          <CopyBox value={location.origin} label="This site's address" />
+        </li>
+        <li>
+          Enter the code Silo shows:
+          <form className="codeform" onSubmit={(e) => (e.preventDefault(), digits.length === 8 && (location.hash = "#/pair?code=" + digits))}>
+            <input className="field code sm" inputMode="numeric" placeholder="1234-5678" maxLength={9} value={code} onChange={(e) => setCode(e.target.value)} aria-label="Code from Silo" />
+            <button className="btn primary" disabled={digits.length !== 8}>Continue</button>
+          </form>
+        </li>
+      </ol>
+    </section>
+  );
+}
+
+function ManualLink({ profiles, reload }: { profiles: ProfileSummary[]; reload: () => void }) {
+  const { toast } = useApp();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [profileId, setProfileId] = useState<string>(profiles[0] ? String(profiles[0].id) : "");
+  const [locked, setLocked] = useState(true);
+  const [link, setLink] = useState("");
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const r = await api.post<{ link: string }>("/api/servers", { name, profileId: profileId ? +profileId : null, locked });
+      setLink(r.link);
+    } catch (err) {
+      toast(errText(err));
+    }
+  };
+  return (
+    <section className="panel">
+      <div className="phd">
+        <h2>Add a server by link</h2>
+        {!open && !link && <button className="btn sm ghost" onClick={() => setOpen(true)}>Show</button>}
+      </div>
+      {!open && !link && <p className="muted small" style={{ margin: 0 }}>For setups where pairing can't work: BadgARR makes a secret sync link to paste into the plug-in's settings.</p>}
+      {open && !link && (
+        <form className="stack" onSubmit={add}>
+          <input className="field" placeholder="Name, such as Living room" maxLength={60} required value={name} onChange={(e) => setName(e.target.value)} />
+          <ProfileSelect profiles={profiles} value={profileId} onChange={setProfileId} />
+          <label className="toggle"><input type="checkbox" checked={locked} onChange={(e) => setLocked(e.target.checked)} /> Remove badge images Silo no longer uses</label>
+          <button className="btn primary" type="submit">Make a link</button>
+        </form>
+      )}
+      {link && (
+        <LinkBox link={link}>
+          <button className="btn sm" style={{ marginTop: 10 }} onClick={() => (setLink(""), setOpen(false), reload())}>Done</button>
+        </LinkBox>
+      )}
+    </section>
+  );
+}
+
+function LinkBox({ link, children }: { link: string; children?: React.ReactNode }) {
+  return (
+    <div className="linkbox">
+      <b>Sync link</b>
+      <span className="muted small">Copy it now: BadgARR shows it only this once.</span>
+      <CopyBox value={link} label="Sync link" />
+      <ol className="steps">
+        <li>In Silo, open <b>Admin › Plugins › BadgARR</b> settings.</li>
+        <li>Paste the link under <b>Manual sync link</b> and save.</li>
+        <li>The plug-in syncs within a minute; this page then shows <b>Synced</b>.</li>
+      </ol>
+      {children}
+    </div>
+  );
+}
+
+export function ProfileSelect({ profiles, value, onChange }: { profiles: ProfileSummary[]; value: string; onChange: (v: string) => void }) {
+  return (
+    <select className="field" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Profile">
+      <option value="">No profile (change nothing)</option>
+      {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+    </select>
+  );
+}
+
+function ServerCard({ v, profiles, reload }: { v: Server; profiles: ProfileSummary[]; reload: () => void }) {
+  const { toast } = useApp();
+  const [name, setName] = useState(v.name);
+  const [profileId, setProfileId] = useState(v.profileId ? String(v.profileId) : "");
+  const [locked, setLocked] = useState(v.locked);
+  const [link, setLink] = useState("");
+  const dirty = name !== v.name || profileId !== (v.profileId ? String(v.profileId) : "") || locked !== v.locked;
+  const r = v.report;
+  const save = async () => {
+    try {
+      await api.put("/api/servers/" + v.id, { name, profileId: profileId ? +profileId : null, locked });
+      toast("Saved. Silo picks it up at its next check.");
+      reload();
+    } catch (e) {
+      toast(errText(e));
+    }
+  };
+  const newLink = async () => {
+    if (!confirm("Make a new sync link? The current link stops working, so Silo must be paired again or get the new link.")) return;
+    try {
+      setLink((await api.post<{ link: string }>(`/api/servers/${v.id}/link`)).link);
+    } catch (e) {
+      toast(errText(e));
+    }
+  };
+  const remove = async () => {
+    if (!confirm(`Remove "${v.name}"? Its link stops working; Silo keeps the badges it has.`)) return;
+    try {
+      await api.del("/api/servers/" + v.id);
+      toast("Removed.");
+      reload();
+    } catch (e) {
+      toast(errText(e));
+    }
+  };
+  return (
+    <section className="panel">
+      <div className="srow">
+        <input className="field" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} aria-label="Server name" />
+        <ProfileSelect profiles={profiles} value={profileId} onChange={setProfileId} />
+      </div>
+      <label className="toggle" style={{ marginTop: 10 }}>
+        <input type="checkbox" checked={locked} onChange={(e) => setLocked(e.target.checked)} /> Remove badge images Silo no longer uses
+      </label>
+      <div className="sstat">
+        {!v.lastSeen ? (
+          <>
+            <span className="pill-s wait">Waiting for Silo</span>
+            <span className="muted small">The plug-in has not checked in yet.</span>
+          </>
+        ) : (
+          <>
+            {r ? r.ok ? <span className="pill-s ok">Synced</span> : <span className="pill-s bad">Problem</span> : <span className="pill-s ok">Connected</span>}
+            <span className="muted small">Last check {ago(v.lastSeen)}{r?.plugin ? ` · plug-in ${r.plugin}` : ""}</span>
+            {r?.message && <div className={"rmsg" + (r.ok ? "" : " bad")}>{r.message}</div>}
+          </>
+        )}
+      </div>
+      <div className="sbtns">
+        <button className="btn primary sm" onClick={save} disabled={!dirty}>Save</button>
+        <button className="btn sm" onClick={newLink}>Make a new link</button>
+        <button className="btn ghost sm" onClick={remove}>Remove</button>
+      </div>
+      {link && <LinkBox link={link} />}
+    </section>
+  );
+}

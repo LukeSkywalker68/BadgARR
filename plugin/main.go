@@ -1,5 +1,7 @@
-// Command silo-plugin-nuvio-badges is a Silo plugin that imports badge packs
-// from nuviobadges.com (Nuvio badge JSON) into Silo's Poster badges.
+// Command plugin is BadgARR's Silo plug-in. It signs in to Silo, pairs
+// with a BadgARR website, applies the profile the website chooses to Silo's
+// Poster badges (images, badge size, rating badges) and shows what Silo
+// shows now. docs/connect.md describes the flows and the page's API.
 package main
 
 import (
@@ -8,14 +10,17 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"math"
 	"net/http"
+	"net/url"
 	"os"
 	goruntime "runtime"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/hashicorp/go-hclog"
 	"google.golang.org/protobuf/proto"
@@ -25,6 +30,7 @@ import (
 	publicmanifest "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/manifest"
 	sdkruntime "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/runtime"
 	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/runtimedefault"
+	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/runtimehost"
 )
 
 // version is set at build time: -ldflags "-X main.version=1.2.3".
@@ -33,39 +39,90 @@ var version string
 //go:embed manifest.json
 var manifestJSON []byte
 
-//go:embed web/index.html
-var indexHTML []byte
+const (
+	defaultServerURL = "http://127.0.0.1:8090"
+	// checkCacheFor reuses a Silo check while the page polls Status.
+	checkCacheFor = 5 * time.Second
+	hostInfoFor   = time.Minute
+)
 
-const defaultServerURL = "http://127.0.0.1:8090"
+// statusBudget bounds the Silo check behind GET /api/status, so the page
+// answers quickly even when Silo is down (a var for tests).
+var statusBudget = 5 * time.Second
 
 type settings struct {
 	APIKey    string
 	ServerURL string
-	// BadgarrLink is the secret sync link from a Badgarr website.
+	// BadgarrLink is a sync link pasted in the settings; it takes
+	// precedence over pairing.
 	BadgarrLink string
 }
 
 type runtimeServer struct {
 	runtimedefault.Server
 	manifest *pluginv1.PluginManifest
+	logger   hclog.Logger
+	siloHTTP *http.Client
+	jobs     *jobStore
+	auth     *siloAuth
+	syncer   *Syncer
+	pair     *pairer
 
-	mu     sync.RWMutex
-	cfg    settings
-	syncer *Syncer
+	mu  sync.RWMutex
+	cfg settings
+
+	// hostInfoFn reads Silo's host info (tests replace it).
+	hostInfoFn func(context.Context) (*runtimehost.HostInfo, error)
+	hostMu     sync.Mutex
+	host       *runtimehost.HostInfo
+	hostAt     time.Time
+
+	checkMu sync.Mutex
+	check   siloCheck
 }
 
-func (s *runtimeServer) badgarrLink() string {
+type siloCheck struct {
+	key    string
+	at     time.Time
+	ok     bool
+	msg    string
+	images int
+}
+
+func newRuntime(manifest *pluginv1.PluginManifest, store stateStore, logger hclog.Logger) *runtimeServer {
+	rt := &runtimeServer{manifest: manifest, logger: logger, siloHTTP: &http.Client{Timeout: 60 * time.Second}, jobs: newJobStore()}
+	rt.auth = newSiloAuth(store, logger)
+	rt.syncer = newSyncer(rt, rt.jobs, store, logger)
+	rt.pair = newPairer(rt, logger, func(ctx context.Context, link pairedLink) error {
+		err := rt.syncer.SetPaired(ctx, link)
+		rt.syncer.Kick(true)
+		return err
+	})
+	rt.auth.onConnected = func() {
+		rt.invalidate()
+		rt.syncer.Kick(false)
+	}
+	return rt
+}
+
+func (s *runtimeServer) routes() *routesServer {
+	return &routesServer{rt: s, jobs: s.jobs, sync: s.syncer, pair: s.pair, logger: s.logger}
+}
+
+func (s *runtimeServer) settings() settings {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.cfg.BadgarrLink
+	return s.cfg
 }
+
+func (s *runtimeServer) settingsLink() string { return s.settings().BadgarrLink }
 
 func (s *runtimeServer) GetManifest(context.Context, *pluginv1.GetManifestRequest) (*pluginv1.GetManifestResponse, error) {
 	return &pluginv1.GetManifestResponse{Manifest: s.manifest}, nil
 }
 
-// Configure receives the admin's saved settings. The API key is a secret:
-// it is kept in memory only.
+// Configure receives the admin's saved settings. Secrets are kept in memory
+// only.
 func (s *runtimeServer) Configure(_ context.Context, req *pluginv1.ConfigureRequest) (*pluginv1.ConfigureResponse, error) {
 	var cfg settings
 	for _, entry := range req.GetConfig() {
@@ -86,30 +143,60 @@ func (s *runtimeServer) Configure(_ context.Context, req *pluginv1.ConfigureRequ
 	s.cfg = cfg
 	syncer := s.syncer
 	s.mu.Unlock()
-	if changed && syncer != nil {
-		syncer.Kick(false)
+	if changed {
+		s.invalidate()
+		if syncer != nil {
+			syncer.Kick(false)
+		}
 	}
 	return &pluginv1.ConfigureResponse{}, nil
 }
 
+// hostInfo is Silo's host info, read at most once a minute; nil when the
+// host has not connected.
+func (s *runtimeServer) hostInfo(ctx context.Context) *runtimehost.HostInfo {
+	s.hostMu.Lock()
+	defer s.hostMu.Unlock()
+	if s.host != nil && time.Since(s.hostAt) < hostInfoFor {
+		return s.host
+	}
+	read := s.hostInfoFn
+	if read == nil {
+		host := sdkruntime.Host()
+		if host == nil {
+			return nil
+		}
+		read = host.GetHostInfo
+	}
+	hctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	info, err := read(hctx)
+	if err != nil || info == nil {
+		return s.host // the last one, if any
+	}
+	s.host, s.hostAt = info, time.Now()
+	return info
+}
+
 func (s *runtimeServer) siloClient(ctx context.Context) *SiloClient {
-	s.mu.RLock()
-	cfg := s.cfg
-	s.mu.RUnlock()
+	cfg := s.settings()
 	base := cfg.ServerURL
 	if base == "" {
-		if host := sdkruntime.Host(); host != nil {
-			hctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-			if info, err := host.GetHostInfo(hctx); err == nil {
-				base = firstNonEmpty(info.InternalBaseURL, info.PublicBaseURL)
-			}
-			cancel()
+		if info := s.hostInfo(ctx); info != nil {
+			base = firstNonEmpty(info.InternalBaseURL, info.PublicBaseURL)
 		}
 	}
 	if base == "" {
 		base = defaultServerURL
 	}
-	return &SiloClient{BaseURL: strings.TrimRight(base, "/"), APIKey: cfg.APIKey, HTTP: &http.Client{Timeout: 60 * time.Second}}
+	c := &SiloClient{BaseURL: strings.TrimRight(base, "/"), HTTP: s.siloHTTP}
+	switch {
+	case cfg.APIKey != "":
+		c.Creds = APIKey(cfg.APIKey)
+	case s.auth.Connected(ctx):
+		c.Creds = s.auth
+	}
+	return c
 }
 
 func firstNonEmpty(values ...string) string {
@@ -121,17 +208,130 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
+// invalidate drops the cached Silo check.
+func (s *runtimeServer) invalidate() {
+	s.checkMu.Lock()
+	s.check = siloCheck{}
+	s.checkMu.Unlock()
+}
+
+// Status is GET /api/status (docs/connect.md).
+type Status struct {
+	Version string        `json:"version"`
+	Silo    SiloStatus    `json:"silo"`
+	Badgarr BadgarrStatus `json:"badgarr"`
+}
+
+// SiloStatus is Status.silo.
+type SiloStatus struct {
+	Method     string        `json:"method"` // session, apikey or ""
+	OK         bool          `json:"ok"`
+	Account    string        `json:"account"`
+	Server     string        `json:"server"`
+	Message    string        `json:"message"`
+	Images     int           `json:"images"`
+	ImageLimit int           `json:"imageLimit"`
+	Connect    *ConnectState `json:"connect"`
+}
+
+const notConnected = "Not connected to Silo yet. Press Connect to Silo, then approve the code in Silo."
+
+func (s *runtimeServer) siloStatus(ctx context.Context) SiloStatus {
+	cctx, cancel := context.WithTimeout(ctx, statusBudget)
+	defer cancel()
+	client := s.siloClient(cctx)
+	out := SiloStatus{Method: client.Method(), Server: client.BaseURL, ImageLimit: maxLibrarySize, Connect: s.auth.ConnectState()}
+	if out.Method == "session" {
+		if sess := s.auth.session(cctx); sess != nil {
+			out.Account = sess.Account
+		}
+	}
+	if !client.HasCredentials() {
+		out.Message = s.auth.Ended()
+		if out.Message == "" {
+			out.Message = notConnected
+		}
+		return out
+	}
+	key := out.Method + "|" + out.Server
+	s.checkMu.Lock()
+	c := s.check
+	s.checkMu.Unlock()
+	if c.key != key || time.Since(c.at) > checkCacheFor {
+		c = siloCheck{key: key, at: time.Now()}
+		c.ok, c.msg, c.images = checkSilo(cctx, client)
+		s.checkMu.Lock()
+		s.check = c
+		s.checkMu.Unlock()
+	}
+	out.OK, out.Message, out.Images = c.ok, c.msg, c.images
+	if out.Method == "session" && !s.auth.Connected(cctx) {
+		// Silo ended the sign-in during the check.
+		out.Method, out.Account, out.OK = "", "", false
+	}
+	return out
+}
+
+// checkSilo reads what the plug-in needs: the badge image library and the
+// admin settings (which only an administrator may read).
+func checkSilo(ctx context.Context, client *SiloClient) (bool, string, int) {
+	cfg, err := client.OverlayConfig(ctx)
+	if err != nil {
+		return false, siloProblem(err, client.Method()), 0
+	}
+	if _, _, err := client.StoredCardOverlays(ctx); err != nil {
+		return false, siloProblem(err, client.Method()), len(cfg.Images)
+	}
+	if !cfg.ImageUploadsAvailable {
+		return false, "This Silo server has no storage for badge images, so the plug-in cannot upload badges.", len(cfg.Images)
+	}
+	return true, "", len(cfg.Images)
+}
+
+// siloProblem says in plain words why a Silo call failed.
+func siloProblem(err error, method string) string {
+	switch statusOf(err) {
+	case http.StatusUnauthorized:
+		if method == "apikey" {
+			return "Silo refused the API key in the plug-in's settings. Check it, or clear it and press Connect to Silo."
+		}
+		return "Silo refused the plug-in's sign-in. Press Connect to Silo to sign in again."
+	case http.StatusForbidden:
+		if method == "apikey" {
+			return "Silo refused the API key in the plug-in's settings: it must belong to an administrator."
+		}
+		return "Silo refused the plug-in: the account that approved the sign-in must be an administrator. Disconnect, then connect again and approve with an administrator account, or paste an admin API key in the plug-in's settings."
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "Silo did not answer in time."
+	}
+	return sentence(err.Error())
+}
+
+// sentence starts msg with a capital letter and ends it with a full stop.
+func sentence(msg string) string {
+	msg = strings.TrimSpace(msg)
+	if msg == "" {
+		return msg
+	}
+	r, n := utf8.DecodeRuneInString(msg)
+	msg = string(unicode.ToUpper(r)) + msg[n:]
+	if !strings.HasSuffix(msg, ".") && !strings.HasSuffix(msg, "!") && !strings.HasSuffix(msg, "?") && !strings.HasSuffix(msg, "…") {
+		msg += "."
+	}
+	return msg
+}
+
 type routesServer struct {
 	pluginv1.UnimplementedHttpRoutesServer
 	rt     *runtimeServer
 	jobs   *jobStore
-	shelf  *Shelf
 	sync   *Syncer
+	pair   *pairer
 	logger hclog.Logger
 }
 
-// lockedPaths change which badges Silo shows; Badgarr's lock blocks them.
-var lockedPaths = map[string]bool{"/api/apply": true, "/api/use": true, "/api/delete": true, "/api/cleanup": true}
+var errNotFound = errors.New("not found")
 
 func jsonResponse(status int, v any) *pluginv1.HandleHTTPResponse {
 	body, _ := json.Marshal(v)
@@ -143,232 +343,86 @@ func jsonResponse(status int, v any) *pluginv1.HandleHTTPResponse {
 }
 
 func errorResponse(status int, err error) *pluginv1.HandleHTTPResponse {
-	return jsonResponse(status, map[string]string{"error": err.Error()})
+	return jsonResponse(status, map[string]string{"error": sentence(err.Error())})
 }
+
+func message(msg string) map[string]string { return map[string]string{"message": msg} }
 
 func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPRequest) (*pluginv1.HandleHTTPResponse, error) {
 	// The host already enforces "access": "admin"; check again so a host
-	// misconfiguration never exposes the admin key's powers.
+	// misconfiguration never exposes the plug-in's Silo powers.
 	viewer, ok := httproute.ViewerOf(req)
 	if !ok || !viewer.Admin {
-		return errorResponse(http.StatusForbidden, fmt.Errorf("administrators only")), nil
+		return errorResponse(http.StatusForbidden, errors.New("administrators only")), nil
 	}
-	path := req.GetPath()
-	if req.GetMethod() == http.MethodPost && lockedPaths[path] && r.sync != nil && r.sync.Locked(ctx) {
-		return errorResponse(http.StatusLocked, fmt.Errorf("Badgarr manages this server's badges, so they are changed there. To change them here, turn off \"Lock badges in Silo\" for this server in Badgarr")), nil
-	}
+	method, path := req.GetMethod(), req.GetPath()
+	get, post := method == http.MethodGet, method == http.MethodPost
 	switch {
-	case req.GetMethod() == http.MethodGet && (path == "/" || path == ""):
-		return &pluginv1.HandleHTTPResponse{
-			StatusCode: http.StatusOK,
-			Headers: map[string]string{
-				"Content-Type":  "text/html; charset=utf-8",
-				"Cache-Control": "no-store",
-			},
-			Body: indexHTML,
-		}, nil
-	case req.GetMethod() == http.MethodGet && path == "/api/status":
-		return r.status(ctx), nil
-	case req.GetMethod() == http.MethodGet && path == "/api/badgarr":
-		if r.sync == nil {
-			return jsonResponse(http.StatusOK, SyncStatus{}), nil
+	case get && (path == "/" || path == ""):
+		return pageResponse(), nil
+	case get && strings.HasPrefix(path, "/assets/"):
+		return assetResponse(strings.TrimPrefix(path, "/assets/")), nil
+	case get && path == "/api/status":
+		b := r.sync.Status(ctx)
+		b.Pair = r.pair.State()
+		return jsonResponse(http.StatusOK, Status{Version: r.rt.manifest.GetVersion(), Silo: r.rt.siloStatus(ctx), Badgarr: b}), nil
+	case get && path == "/api/current":
+		return r.current(ctx), nil
+	case get && strings.HasPrefix(path, "/api/badge-image/"):
+		return r.badgeImage(ctx, strings.TrimPrefix(path, "/api/badge-image/")), nil
+	case post && path == "/api/silo/connect":
+		st, err := r.rt.auth.Connect(ctx, r.rt.siloClient(ctx))
+		if err != nil {
+			return errorResponse(http.StatusBadGateway, err), nil
 		}
-		return jsonResponse(http.StatusOK, r.sync.Status(ctx)), nil
-	case req.GetMethod() == http.MethodPost && path == "/api/badgarr/sync":
-		if r.sync == nil || r.rt.badgarrLink() == "" {
-			return errorResponse(http.StatusPreconditionFailed, fmt.Errorf("paste a Badgarr sync link in this plug-in's settings first")), nil
+		r.rt.invalidate()
+		return jsonResponse(http.StatusOK, connectAnswer{UserCode: st.UserCode, Code: st.Code, ActivatePath: st.ActivatePath, ExpiresAt: st.ExpiresAt}), nil
+	case post && path == "/api/silo/cancel":
+		r.rt.auth.Cancel(ctx)
+		return jsonResponse(http.StatusOK, message("Sign-in canceled.")), nil
+	case post && path == "/api/silo/disconnect":
+		r.rt.auth.Disconnect(ctx, r.rt.siloClient(ctx))
+		r.rt.invalidate()
+		msg := "Disconnected from Silo."
+		if r.rt.settings().APIKey != "" {
+			msg += " The API key in the plug-in's settings is still used; clear it there to stop."
+		}
+		return jsonResponse(http.StatusOK, message(msg)), nil
+	case post && path == "/api/badgarr/pair":
+		var body struct {
+			URL string `json:"url"`
+		}
+		if err := json.Unmarshal(req.GetBody(), &body); err != nil {
+			return errorResponse(http.StatusBadRequest, errors.New("bad request: send {\"url\": \"https://…\"}")), nil
+		}
+		if _, err := normalizeWebsiteURL(body.URL); err != nil {
+			return errorResponse(http.StatusBadRequest, err), nil
+		}
+		st, err := r.pair.Start(ctx, body.URL)
+		if err != nil {
+			return errorResponse(http.StatusBadGateway, err), nil
+		}
+		return jsonResponse(http.StatusOK, pairAnswer{UserCode: st.UserCode, VerifyURL: st.VerifyURL, ExpiresAt: st.ExpiresAt}), nil
+	case post && path == "/api/badgarr/pair/cancel":
+		r.pair.Cancel()
+		return jsonResponse(http.StatusOK, message("Pairing canceled.")), nil
+	case post && path == "/api/badgarr/unlink":
+		if err := r.sync.Unlink(ctx); errors.Is(err, errLinkInSettings) {
+			return errorResponse(http.StatusConflict, err), nil
+		} else if err != nil {
+			return errorResponse(http.StatusBadGateway, err), nil
+		}
+		return jsonResponse(http.StatusOK, message("Unlinked from BadgARR. Silo keeps the badges it shows now.")), nil
+	case post && path == "/api/badgarr/sync":
+		if link, _ := r.sync.link(ctx); link == "" {
+			return errorResponse(http.StatusPreconditionFailed, errors.New("pair the plug-in with BadgARR first, or paste a sync link in its settings")), nil
 		}
 		r.sync.Kick(true)
-		return jsonResponse(http.StatusAccepted, map[string]string{"message": "Syncing with Badgarr…"}), nil
-	case req.GetMethod() == http.MethodGet && path == "/api/packs":
-		refresh := false
-		if q := req.GetQuery(); q != nil {
-			if v, ok := q.GetFields()["refresh"]; ok {
-				refresh = queryString(v) != ""
-			}
-		}
-		cat, err := LoadCatalog(ctx, refresh)
-		if err != nil {
-			return errorResponse(http.StatusBadGateway, err), nil
-		}
-		return jsonResponse(http.StatusOK, cat), nil
-	case req.GetMethod() == http.MethodGet && path == "/api/targets":
-		return jsonResponse(http.StatusOK, map[string]any{"targets": Targets, "badges": BadgeLabels}), nil
-	case req.GetMethod() == http.MethodPost && path == "/api/preview":
-		return r.preview(ctx, req.GetBody()), nil
-	case req.GetMethod() == http.MethodGet && path == "/api/settings":
-		return r.withClient(ctx, func(c context.Context, client *SiloClient) (any, error) {
-			return ReadBadgeSettings(c, client)
-		}), nil
-	case req.GetMethod() == http.MethodPost && path == "/api/settings":
-		var body struct {
-			Level float64 `json:"level"`
-		}
-		if err := json.Unmarshal(req.GetBody(), &body); err != nil {
-			return errorResponse(http.StatusBadRequest, fmt.Errorf("bad request: %w", err)), nil
-		}
-		if r.jobs.running() {
-			return errorResponse(http.StatusConflict, fmt.Errorf("another job is running; try again when it finishes")), nil
-		}
-		return r.withClient(ctx, func(c context.Context, client *SiloClient) (any, error) {
-			saved, err := SaveBadgeSize(c, client, body.Level)
-			if err != nil {
-				return nil, err
-			}
-			out := SizeResult{BadgeSettings: saved}
-			current, err := currentImageScale(c, client)
-			if err != nil || math.Abs(current-saved.ImageScale) < 0.02 {
-				return out, nil
-			}
-			// The artwork scale changed: redraw the imported badge images.
-			job := &Job{ID: newJobID(), State: "running", Started: time.Now(), Log: []string{}}
-			r.jobs.add(job)
-			go func(scale float64) {
-				jctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
-				defer cancel()
-				runRescale(jctx, client, job, scale)
-			}(saved.ImageScale)
-			out.Job = job.ID
-			return out, nil
-		}), nil
-	case req.GetMethod() == http.MethodGet && path == "/api/ratings":
-		return r.withClient(ctx, func(c context.Context, client *SiloClient) (any, error) {
-			return ReadRatings(c, client)
-		}), nil
-	case req.GetMethod() == http.MethodPost && path == "/api/ratings":
-		var body struct {
-			Ratings []RatingState `json:"ratings"`
-		}
-		if err := json.Unmarshal(req.GetBody(), &body); err != nil {
-			return errorResponse(http.StatusBadRequest, fmt.Errorf("bad request: %w", err)), nil
-		}
-		if r.jobs.running() {
-			return errorResponse(http.StatusConflict, fmt.Errorf("another job is running; try again when it finishes")), nil
-		}
-		return r.withClient(ctx, func(c context.Context, client *SiloClient) (any, error) {
-			msg, err := SaveRatings(c, client, body.Ratings)
-			if err != nil {
-				return nil, err
-			}
-			return map[string]string{"message": msg}, nil
-		}), nil
-	case req.GetMethod() == http.MethodPost && path == "/api/use":
-		var body struct {
-			Uses         []Use `json:"uses"`
-			FillCombined bool  `json:"fillCombined"`
-		}
-		if err := json.Unmarshal(req.GetBody(), &body); err != nil {
-			return errorResponse(http.StatusBadRequest, fmt.Errorf("bad request: %w", err)), nil
-		}
-		if r.jobs.running() {
-			return errorResponse(http.StatusConflict, fmt.Errorf("a job is running; try again when it finishes")), nil
-		}
-		return r.withClient(ctx, func(c context.Context, client *SiloClient) (any, error) {
-			msg, err := ApplyImages(c, client, body.Uses, body.FillCombined)
-			if err != nil {
-				return nil, err
-			}
-			return map[string]string{"message": msg}, nil
-		}), nil
-	case req.GetMethod() == http.MethodPost && path == "/api/cleanup":
-		if r.jobs.running() {
-			return errorResponse(http.StatusConflict, fmt.Errorf("a job is running; try again when it finishes")), nil
-		}
-		return r.withClient(ctx, func(c context.Context, client *SiloClient) (any, error) {
-			refs, err := UnusedImages(c, client)
-			if err != nil {
-				return nil, err
-			}
-			if len(refs) == 0 {
-				return map[string]string{"message": "Every imported image is in use; nothing to free."}, nil
-			}
-			msg, err := DeleteImages(c, client, refs)
-			if err != nil {
-				return nil, err
-			}
-			return map[string]string{"message": msg}, nil
-		}), nil
-	case req.GetMethod() == http.MethodGet && path == "/api/shelf":
-		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
-		entries, err := r.shelf.List(cctx)
-		if err != nil {
-			return errorResponse(http.StatusBadGateway, err), nil
-		}
-		return jsonResponse(http.StatusOK, map[string]any{"packs": entries}), nil
-	case req.GetMethod() == http.MethodGet && strings.HasPrefix(path, "/api/shelf/"):
-		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
-		recipe, err := r.shelf.Get(cctx, strings.TrimPrefix(path, "/api/shelf/"))
-		if err != nil {
-			return errorResponse(http.StatusNotFound, err), nil
-		}
-		return jsonResponse(http.StatusOK, recipe), nil
-	case req.GetMethod() == http.MethodPost && path == "/api/shelf-forget":
-		var body struct {
-			ID string `json:"id"`
-		}
-		if err := json.Unmarshal(req.GetBody(), &body); err != nil || body.ID == "" {
-			return errorResponse(http.StatusBadRequest, fmt.Errorf("bad request")), nil
-		}
-		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
-		if err := r.shelf.Forget(cctx, body.ID); err != nil {
-			return errorResponse(http.StatusBadGateway, err), nil
-		}
-		return jsonResponse(http.StatusOK, map[string]string{"message": "Forgotten."}), nil
-	case req.GetMethod() == http.MethodGet && path == "/api/favorites":
-		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
-		list, err := r.shelf.Favorites(cctx)
-		if err != nil {
-			return errorResponse(http.StatusBadGateway, err), nil
-		}
-		return jsonResponse(http.StatusOK, map[string]any{"favorites": list}), nil
-	case req.GetMethod() == http.MethodPost && path == "/api/favorite":
-		var body struct {
-			Pack string `json:"pack"`
-			On   bool   `json:"on"`
-		}
-		if err := json.Unmarshal(req.GetBody(), &body); err != nil || body.Pack == "" {
-			return errorResponse(http.StatusBadRequest, fmt.Errorf("bad request")), nil
-		}
-		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
-		list, err := r.shelf.SetFavorite(cctx, body.Pack, body.On)
-		if err != nil {
-			return errorResponse(http.StatusBadGateway, err), nil
-		}
-		return jsonResponse(http.StatusOK, map[string]any{"favorites": list}), nil
-	case req.GetMethod() == http.MethodGet && path == "/api/library":
-		return r.withClient(ctx, func(c context.Context, client *SiloClient) (any, error) {
-			return ListLibrary(c, client, r.shelf)
-		}), nil
-	case req.GetMethod() == http.MethodPost && path == "/api/delete":
-		var body struct {
-			Refs []string `json:"refs"`
-		}
-		if err := json.Unmarshal(req.GetBody(), &body); err != nil {
-			return errorResponse(http.StatusBadRequest, fmt.Errorf("bad request: %w", err)), nil
-		}
-		if r.jobs.running() {
-			return errorResponse(http.StatusConflict, fmt.Errorf("an import is running; delete once it finishes")), nil
-		}
-		return r.withClient(ctx, func(c context.Context, client *SiloClient) (any, error) {
-			msg, err := DeleteImages(c, client, body.Refs)
-			if err != nil {
-				return nil, err
-			}
-			return map[string]string{"message": msg}, nil
-		}), nil
-	case req.GetMethod() == http.MethodPost && path == "/api/image":
-		return r.image(ctx, req.GetBody()), nil
-	case req.GetMethod() == http.MethodPost && path == "/api/apply":
-		return r.apply(ctx, req.GetBody()), nil
-	case req.GetMethod() == http.MethodGet && strings.HasPrefix(path, "/api/jobs/"):
+		return jsonResponse(http.StatusAccepted, message("Checking BadgARR now…")), nil
+	case get && strings.HasPrefix(path, "/api/jobs/"):
 		job := r.jobs.get(strings.TrimPrefix(path, "/api/jobs/"))
 		if job == nil {
-			return errorResponse(http.StatusNotFound, fmt.Errorf("no such import (the plugin may have restarted)")), nil
+			return errorResponse(http.StatusNotFound, errors.New("no such sync job (the plug-in may have restarted)")), nil
 		}
 		return &pluginv1.HandleHTTPResponse{
 			StatusCode: http.StatusOK,
@@ -376,151 +430,91 @@ func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPReque
 			Body:       job.snapshot(),
 		}, nil
 	}
-	return errorResponse(http.StatusNotFound, fmt.Errorf("not found")), nil
+	return errorResponse(http.StatusNotFound, errNotFound), nil
 }
 
-// queryString reads a query value the host sent as a string or a list.
-func queryString(v interface {
-	GetStringValue() string
-}) string {
-	return v.GetStringValue()
+// connectAnswer answers POST /api/silo/connect.
+type connectAnswer struct {
+	UserCode     string    `json:"userCode"`
+	Code         string    `json:"code"`
+	ActivatePath string    `json:"activatePath"`
+	ExpiresAt    time.Time `json:"expiresAt"`
 }
 
-func (r *routesServer) status(ctx context.Context) *pluginv1.HandleHTTPResponse {
+// pairAnswer answers POST /api/badgarr/pair.
+type pairAnswer struct {
+	UserCode  string    `json:"userCode"`
+	VerifyURL string    `json:"verifyUrl"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+// connected returns a client that can call Silo, or the 412 to answer.
+func (r *routesServer) connected(ctx context.Context) (*SiloClient, *pluginv1.HandleHTTPResponse) {
 	client := r.rt.siloClient(ctx)
-	out := map[string]any{"server": client.BaseURL, "configured": client.APIKey != "", "version": r.rt.manifest.GetVersion()}
-	if client.APIKey == "" {
-		out["ok"] = false
-		out["message"] = "Add an administrator API key in this plugin's settings (Admin > Plugins > Badgarr)."
-		return jsonResponse(http.StatusOK, out)
+	if client.HasCredentials() {
+		return client, nil
 	}
-	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	msg := r.rt.auth.Ended()
+	if msg == "" {
+		msg = notConnected
+	}
+	return nil, errorResponse(http.StatusPreconditionFailed, errors.New(msg))
+}
+
+func (r *routesServer) current(ctx context.Context) *pluginv1.HandleHTTPResponse {
+	client, refused := r.connected(ctx)
+	if refused != nil {
+		return refused
+	}
+	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cfg, err := client.OverlayConfig(cctx)
+	cur, err := ReadCurrent(cctx, client)
 	if err != nil {
-		out["ok"] = false
-		out["message"] = err.Error()
-		return jsonResponse(http.StatusOK, out)
+		return errorResponse(http.StatusPreconditionFailed, errors.New(siloProblem(err, client.Method())))
 	}
-	if _, _, err := client.StoredCardOverlays(cctx); err != nil {
-		out["ok"] = false
-		out["message"] = "The API key cannot read admin settings; it must belong to an administrator. " + err.Error()
-		return jsonResponse(http.StatusOK, out)
-	}
-	out["ok"] = cfg.ImageUploadsAvailable
-	out["images"] = len(cfg.Images)
-	out["imageLimit"] = maxLibrarySize
-	if !cfg.ImageUploadsAvailable {
-		out["message"] = "This Silo server has no storage for badge images, so packs cannot be imported."
-	}
-	return jsonResponse(http.StatusOK, out)
+	return jsonResponse(http.StatusOK, cur)
 }
 
-type previewRequest struct {
-	URL  string `json:"url"`
-	JSON string `json:"json"`
-	Name string `json:"name"`
-}
-
-func (r *routesServer) preview(ctx context.Context, body []byte) *pluginv1.HandleHTTPResponse {
-	var req previewRequest
-	if err := json.Unmarshal(body, &req); err != nil {
-		return errorResponse(http.StatusBadRequest, fmt.Errorf("bad request: %w", err))
+// badgeImage passes one image of Silo's badge library to the page.
+func (r *routesServer) badgeImage(ctx context.Context, ref string) *pluginv1.HandleHTTPResponse {
+	if u, err := url.PathUnescape(ref); err == nil {
+		ref = u
 	}
-	data := []byte(req.JSON)
-	if strings.TrimSpace(req.JSON) == "" {
-		if strings.TrimSpace(req.URL) == "" {
-			return errorResponse(http.StatusBadRequest, fmt.Errorf("give a pack URL or paste its JSON"))
-		}
-		fetched, err := fetchURL(ctx, req.URL, 16<<20)
-		if err != nil {
-			return errorResponse(http.StatusBadGateway, fmt.Errorf("cannot download the pack: %w", err))
-		}
-		data = fetched
+	if ref == "" || len(ref) > 256 || strings.ContainsAny(ref, "/\\") || ref == "." || ref == ".." {
+		return errorResponse(http.StatusNotFound, errNotFound)
 	}
-	pack, err := ParsePack(data)
-	if err != nil {
-		return errorResponse(http.StatusUnprocessableEntity, err)
+	client, refused := r.connected(ctx)
+	if refused != nil {
+		return refused
 	}
-	rows := BuildMapping(pack)
-	counts := map[string]int{}
-	for _, row := range rows {
-		counts[row.Status]++
-	}
-	return jsonResponse(http.StatusOK, map[string]any{"name": req.Name, "rows": rows, "counts": counts})
-}
-
-// withClient runs fn against Silo with the configured API key and answers
-// its result as JSON.
-func (r *routesServer) withClient(ctx context.Context, fn func(context.Context, *SiloClient) (any, error)) *pluginv1.HandleHTTPResponse {
-	client := r.rt.siloClient(ctx)
-	if client.APIKey == "" {
-		return errorResponse(http.StatusPreconditionFailed, fmt.Errorf("add an administrator API key in this plugin's settings first"))
-	}
-	cctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	out, err := fn(cctx, client)
+	data, err := client.DownloadImage(cctx, ref)
+	if statusOf(err) == http.StatusNotFound {
+		return errorResponse(http.StatusNotFound, errors.New("Silo has no such badge image"))
+	}
 	if err != nil {
-		return errorResponse(http.StatusBadGateway, err)
-	}
-	return jsonResponse(http.StatusOK, out)
-}
-
-// image downloads one badge image for the page, which renders SVG badges to
-// PNG itself. Going through the plugin avoids the browser's cross-site rules.
-func (r *routesServer) image(ctx context.Context, body []byte) *pluginv1.HandleHTTPResponse {
-	var req struct {
-		URL string `json:"url"`
-	}
-	if err := json.Unmarshal(body, &req); err != nil {
-		return errorResponse(http.StatusBadRequest, fmt.Errorf("bad request: %w", err))
-	}
-	data, err := loadImage(ctx, req.URL)
-	if err != nil {
-		return errorResponse(http.StatusBadGateway, fmt.Errorf("cannot download the image: %w", err))
+		return errorResponse(http.StatusBadGateway, errors.New(siloProblem(err, client.Method())))
 	}
 	contentType := http.DetectContentType(data)
-	if looksLikeSVG(data) {
-		contentType = "image/svg+xml"
+	switch {
+	case strings.HasPrefix(contentType, "image/webp"), strings.HasPrefix(contentType, "image/png"), strings.HasPrefix(contentType, "image/jpeg"):
+	default:
+		return errorResponse(http.StatusBadGateway, errors.New("Silo sent something that is not a badge image"))
 	}
 	return &pluginv1.HandleHTTPResponse{
 		StatusCode: http.StatusOK,
 		Headers: map[string]string{
-			"Content-Type":  contentType,
-			"Cache-Control": "no-store",
+			"Content-Type":           contentType,
+			"Cache-Control":          "private, max-age=3600",
+			"X-Content-Type-Options": "nosniff",
 		},
 		Body: data,
 	}
 }
 
-func (r *routesServer) apply(ctx context.Context, body []byte) *pluginv1.HandleHTTPResponse {
-	var req ApplyRequest
-	if err := json.Unmarshal(body, &req); err != nil {
-		return errorResponse(http.StatusBadRequest, fmt.Errorf("bad request: %w", err))
-	}
-	if err := req.validate(); err != nil {
-		return errorResponse(http.StatusUnprocessableEntity, err)
-	}
-	if r.jobs.running() {
-		return errorResponse(http.StatusConflict, fmt.Errorf("an import is already running"))
-	}
-	client := r.rt.siloClient(ctx)
-	if client.APIKey == "" {
-		return errorResponse(http.StatusPreconditionFailed, fmt.Errorf("add an administrator API key in this plugin's settings first"))
-	}
-	job := &Job{ID: newJobID(), State: "running", Started: time.Now(), Log: []string{}}
-	r.jobs.add(job)
-	go func() {
-		jctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
-		defer cancel()
-		runApply(jctx, client, req, job, r.shelf)
-		r.logger.Info("nuvio badge import finished", "job", job.ID, "state", job.State)
-	}()
-	return jsonResponse(http.StatusAccepted, map[string]string{"job": job.ID})
-}
-
 func main() {
-	logger := hclog.New(&hclog.LoggerOptions{Name: "nuvio-badges"})
+	logger := hclog.New(&hclog.LoggerOptions{Name: "badgarr"})
 	manifest, err := loadManifest()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "load manifest: %v\n", err)
@@ -538,16 +532,13 @@ func main() {
 		os.Stdout.Write(out)
 		return
 	}
-	rt := &runtimeServer{manifest: manifest}
-	jobs := &jobStore{jobs: map[string]*Job{}}
-	syncer := newSyncer(rt, jobs, hostStore{}, logger)
-	rt.syncer = syncer
-	go syncer.Run(context.Background())
+	rt := newRuntime(manifest, hostStore{}, logger)
+	go rt.syncer.Run(context.Background())
 	sdkruntime.Serve(sdkruntime.ServeConfig{
 		Logger: logger,
 		Servers: sdkruntime.CapabilityServers{
 			Runtime:    rt,
-			HttpRoutes: &routesServer{rt: rt, jobs: jobs, shelf: &Shelf{store: hostStore{}}, sync: syncer, logger: logger},
+			HttpRoutes: rt.routes(),
 		},
 	})
 }

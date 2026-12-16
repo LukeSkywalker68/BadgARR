@@ -1,5 +1,5 @@
-// Command badgarr is the Badgarr website: browse and test Nuvio badge packs,
-// build your own badge setups, and serve them to the Badgarr plug-in in Silo.
+// Command badgarr is the BadgARR website: browse and test Nuvio badge packs,
+// build badge profiles, and serve them to the BadgARR plug-in in Silo.
 package main
 
 import (
@@ -26,7 +26,9 @@ import (
 // version is set at build time: -ldflags "-X main.version=1.2.3".
 var version = "dev"
 
-//go:embed web
+// webFS is the React web UI, built into web/dist by `npm run build` in web/.
+//
+//go:embed all:web/dist
 var webFS embed.FS
 
 type App struct {
@@ -39,6 +41,9 @@ type App struct {
 	ipLimit *rateLimiter
 	// syncLimit counts sync-link calls per address, wrong links included.
 	syncLimit *rateLimiter
+	// pairLimit and pollLimit count pairing calls from plug-ins per address.
+	pairLimit *rateLimiter
+	pollLimit *rateLimiter
 }
 
 func main() {
@@ -122,18 +127,25 @@ func NewApp(cfg *Config, store *Store) *App {
 		packs:     &PackCache{fetch: f},
 		ipLimit:   newRateLimiter(20, 10*time.Minute),
 		syncLimit: newRateLimiter(60, 10*time.Minute),
+		pairLimit: newRateLimiter(10, 10*time.Minute),
+		pollLimit: newRateLimiter(400, 10*time.Minute),
 	}
 }
 
 func (a *App) Routes() http.Handler {
 	mux := http.NewServeMux()
-	static, _ := fs.Sub(webFS, "web")
+	static, _ := fs.Sub(webFS, "web/dist")
 	files := http.FileServerFS(static)
 	tags := assetTags(static)
 	mux.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Browsers check every time and get a 304 while the file is unchanged,
-		// so a new release never runs old scripts against new pages.
-		w.Header().Set("Cache-Control", "no-cache")
+		if strings.HasPrefix(r.URL.Path, "/assets/") {
+			// Built files carry a content hash in their name.
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			// Browsers check every time and get a 304 while the file is
+			// unchanged, so a new release never runs old scripts.
+			w.Header().Set("Cache-Control", "no-cache")
+		}
 		name := strings.TrimPrefix(r.URL.Path, "/")
 		if name == "" {
 			name = "index.html"
@@ -171,10 +183,15 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/servers/{id}", requireUser(a.updateServer))
 	mux.HandleFunc("POST /api/servers/{id}/link", requireUser(a.newServerLink))
 	mux.HandleFunc("DELETE /api/servers/{id}", requireUser(a.deleteServer))
+	mux.HandleFunc("GET /api/pair", requireUser(a.getPairing))
+	mux.HandleFunc("POST /api/pair/approve", requireUser(a.approvePairing))
+	mux.HandleFunc("POST /api/pair/deny", requireUser(a.denyPairing))
 
 	// The Badgarr plug-in in Silo: the secret link is the only credential.
 	mux.HandleFunc("GET /sync/{token}", a.syncGet)
 	mux.HandleFunc("POST /sync/{token}/report", a.syncReport)
+	mux.HandleFunc("POST /pair/start", a.pairStart)
+	mux.HandleFunc("POST /pair/poll", a.pairPoll)
 	return securityHeaders(csrf(a.withUser(mux)))
 }
 
