@@ -44,6 +44,7 @@ type App struct {
 	// pairLimit and pollLimit count pairing calls from plug-ins per address.
 	pairLimit *rateLimiter
 	pollLimit *rateLimiter
+	posters   *posterCache
 }
 
 func main() {
@@ -126,9 +127,10 @@ func NewApp(cfg *Config, store *Store) *App {
 		catalog:   &CatalogCache{fetch: f},
 		packs:     &PackCache{fetch: f},
 		ipLimit:   newRateLimiter(20, 10*time.Minute),
-		syncLimit: newRateLimiter(60, 10*time.Minute),
+		syncLimit: newRateLimiter(150, 10*time.Minute),
 		pairLimit: newRateLimiter(10, 10*time.Minute),
 		pollLimit: newRateLimiter(400, 10*time.Minute),
+		posters:   &posterCache{m: map[string]posterCacheEntry{}, http: &http.Client{Timeout: 15 * time.Second}, base: "https://api.themoviedb.org/3"},
 	}
 }
 
@@ -184,12 +186,17 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST /api/servers/{id}/link", requireUser(a.newServerLink))
 	mux.HandleFunc("DELETE /api/servers/{id}", requireUser(a.deleteServer))
 	mux.HandleFunc("GET /api/pair", requireUser(a.getPairing))
+	mux.HandleFunc("GET /api/posters", requireUser(a.listPosters))
+	mux.HandleFunc("GET /api/poster-lookup", requireUser(a.posterLookup))
+	mux.HandleFunc("GET /api/posters/{server}/{index}", requireUser(a.posterImage))
+	mux.HandleFunc("POST /api/profiles/{id}/apply", requireUser(a.applyProfile))
 	mux.HandleFunc("POST /api/pair/approve", requireUser(a.approvePairing))
 	mux.HandleFunc("POST /api/pair/deny", requireUser(a.denyPairing))
 
 	// The Badgarr plug-in in Silo: the secret link is the only credential.
 	mux.HandleFunc("GET /sync/{token}", a.syncGet)
 	mux.HandleFunc("POST /sync/{token}/report", a.syncReport)
+	mux.HandleFunc("POST /sync/{token}/samples", a.syncSamples)
 	mux.HandleFunc("POST /pair/start", a.pairStart)
 	mux.HandleFunc("POST /pair/poll", a.pairPoll)
 	return securityHeaders(csrf(a.withUser(mux)))

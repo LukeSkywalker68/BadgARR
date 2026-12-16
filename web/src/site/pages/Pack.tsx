@@ -2,18 +2,15 @@ import { useEffect, useState } from "react";
 import { Icon } from "../../shared/icons";
 import { copyText } from "../../shared/format";
 import { errText } from "../../shared/api";
+import { Poster, type PosterBadge } from "../../shared/Poster";
 import { api, rememberNext, useApp, useLoad } from "../state";
-import type { CatalogPack, Pack } from "../types";
+import type { CatalogPack, Pack, PosterItem } from "../types";
 import { Badge } from "../Badge";
 import { galleryBg, isLight } from "./Gallery";
 import { profileFromPack } from "../svg";
-
-const SAMPLES: [string, string][] = [
-  ["4K movie", "Avengers.Endgame.2019.2160p.UHD.BluRay.REMUX.DV.HDR10.TrueHD.Atmos.7.1-FraMeSToR"],
-  ["Series episode", "MobLand.S01E02.1080p.NF.WEB-DL.DDP5.1.Atmos.H.264-NTb"],
-  ["1080p Blu-ray", "Godzilla.Minus.One.2023.1080p.BluRay.x264.DTS-HD.MA.5.1-GROUP"],
-  ["Your file name", ""],
-];
+import { useApply } from "../apply";
+import { lookupPoster, posterLabel, usePosters } from "../posters";
+import { PosterStrip } from "../PosterStrip";
 
 export function PackPage({ url }: { url: string }) {
   const { catalog, cachedCatalog } = useApp();
@@ -41,23 +38,40 @@ export function PackPage({ url }: { url: string }) {
   return <PackView url={url} info={data.info} pack={data.pack} collection={colName?.name || ""} />;
 }
 
+// The chosen poster stays chosen while you browse packs.
+let chosenPoster = "";
+const CUSTOM = "custom"; // the "Your file name" tile
+let customName = "";
+
 function PackView({ url, info, pack, collection }: { url: string; info: CatalogPack | null; pack: Pack; collection: string }) {
   const { me, favorites, toggleFavorite, toast } = useApp();
+  const { apply, element } = useApply();
+  const { silo, samples, loaded } = usePosters();
   const name = info ? info.name : url.split("/").pop()!.replace(/\.json$/i, "");
   const groups = pack.groups.length ? pack.groups : [{ id: "", name: "Badges" }];
   const groupOf = (f: Pack["filters"][number]) => (pack.groups.length ? f.groupId || "" : "");
   const enabled = pack.filters.filter((f) => f.isEnabled !== false).length;
   const light = isLight(info) || (!info && galleryBg() === "light");
-  const [sample, setSample] = useState(0);
-  const [customInput, setCustomInput] = useState("");
-  const [custom, setCustom] = useState("");
+
+  // Your own Silo posters come first and are picked by default.
+  const all = [...silo, ...samples];
+  const [pick, setPick] = useState(chosenPoster);
+  const [customInput, setCustomInput] = useState(customName);
+  const [custom, setCustom] = useState(customName);
+  const [customPoster, setCustomPoster] = useState<string | undefined>();
+  useEffect(() => {
+    if (loaded && !pick) setPick(silo[0]?.id || samples[0].id);
+  }, [loaded, pick, silo, samples]);
+  const isCustom = pick === CUSTOM;
+  const sel: PosterItem | undefined = isCustom ? undefined : all.find((p) => p.id === pick) || all[0];
+  const text = isCustom ? custom : sel?.fileName || "";
+
   const [hits, setHits] = useState<Set<number>>(new Set());
   const [testMsg, setTestMsg] = useState("");
   const [testing, setTesting] = useState(false);
   const [onlyHits, setOnlyHits] = useState(false);
   const [opened, setOpened] = useState(-1);
   const [making, setMaking] = useState(false);
-  const text = sample === 3 ? custom : SAMPLES[sample][1];
 
   useEffect(() => {
     let live = true;
@@ -76,8 +90,21 @@ function PackView({ url, info, pack, collection }: { url: string; info: CatalogP
     };
   }, [url, text]);
 
+  useEffect(() => {
+    let live = true;
+    setCustomPoster(undefined);
+    if (isCustom && custom && me.posterLookup) lookupPoster(custom).then((img) => live && setCustomPoster(img || undefined));
+    return () => {
+      live = false;
+    };
+  }, [isCustom, custom, me.posterLookup]);
+
+  const choose = (id: string) => {
+    chosenPoster = id;
+    setPick(id);
+  };
   const fav = favorites.has(url);
-  const makeProfile = async () => {
+  const customize = async () => {
     if (!me.user) {
       rememberNext(location.hash);
       location.hash = "#/signin";
@@ -93,6 +120,12 @@ function PackView({ url, info, pack, collection }: { url: string; info: CatalogP
     }
   };
   const matched = [...hits].sort((a, b) => a - b);
+  const onPoster: PosterBadge[] = matched.slice(0, 6).map((i) => {
+    const f = pack.filters[i];
+    return { key: String(i), image: f.imageURL, text: f.name, position: "top-left" };
+  });
+  const posterImage = isCustom ? customPoster : sel?.image;
+  const title = isCustom ? "Your file" : sel ? posterLabel(sel) : "";
 
   return (
     <>
@@ -113,29 +146,37 @@ function PackView({ url, info, pack, collection }: { url: string; info: CatalogP
           <section className="panel">
             <div className="phd">
               <h2>Live preview</h2>
-              <div className="pills">
-                {SAMPLES.map(([t], i) => (
-                  <button key={i} className={"pill" + (i === sample ? " on" : "")} onClick={() => setSample(i)}>{t}</button>
-                ))}
-              </div>
+              <span className="sub">{text && !testing && !testMsg ? `${matched.length} badge${matched.length === 1 ? "" : "s"} on this poster` : ""}</span>
             </div>
-            <div className={"stream" + (light ? " light" : "")}>
-              <div className="poster" aria-hidden="true" />
-              <div className="sinfo">
-                <div className="ttl">{sample === 3 ? "Your file" : SAMPLES[sample][0]}</div>
-                <div className="fname">{text || "Paste a release name below to test it."}</div>
-                <div className="row">
+            <div className="lp">
+              <Poster badges={onPoster} image={posterImage} width={210} title={title || "Your file"} light={light && !posterImage} limits={false} />
+              <div className="lpinfo">
+                <div className="ttl">{title}</div>
+                <div className="src">
+                  {isCustom ? "A file name you typed" : sel?.server ? `From your Silo server “${sel.server}”` : "Sample release"}
+                </div>
+                <div className="fname">{text || "Type a release or file name below to test it."}</div>
+                <div className={"row stream-row" + (light ? " light" : "")}>
                   {testMsg ? <span className="muted">{testMsg}</span> : testing ? <span className="muted">Testing…</span> : text && !matched.length ? <span className="muted">No badges match this name.</span> : matched.map((i) => <Badge key={i} f={pack.filters[i]} />)}
                 </div>
+                {isCustom && (
+                  <form className="custom" onSubmit={(e) => (e.preventDefault(), (customName = customInput.trim()), setCustom(customInput.trim()))}>
+                    <input className="field" type="text" autoFocus value={customInput} onChange={(e) => setCustomInput(e.target.value)} placeholder="Paste a release or file name…" aria-label="Release name" />
+                    <button className="btn primary" type="submit">Test</button>
+                  </form>
+                )}
               </div>
             </div>
-            {sample === 3 && (
-              <form className="custom" onSubmit={(e) => (e.preventDefault(), setCustom(customInput.trim()))}>
-                <input className="field" type="text" autoFocus value={customInput} onChange={(e) => setCustomInput(e.target.value)} placeholder="Paste a release or file name…" aria-label="Release name" />
-                <button className="btn primary" type="submit">Test</button>
-              </form>
-            )}
-            <div className="hits">{text && !testing && !testMsg ? `${matched.length} badge${matched.length === 1 ? "" : "s"} would show on this poster` : ""}</div>
+            <div className="pickers">
+              {silo.length > 0 && (
+                <>
+                  <h4>From your Silo</h4>
+                  <PosterStrip items={silo} pick={pick} onPick={choose} />
+                </>
+              )}
+              <h4>{silo.length ? "Samples" : "Samples · connect Silo to see your own posters here"}</h4>
+              <PosterStrip items={samples} pick={pick} onPick={choose} custom={() => choose(CUSTOM)} />
+            </div>
           </section>
           <section className="panel">
             <div className="phd">
@@ -168,6 +209,16 @@ function PackView({ url, info, pack, collection }: { url: string; info: CatalogP
         </div>
         <aside className="sidecol">
           <section className="panel">
+            <div className="phd"><h2>Use in Silo</h2></div>
+            <p className="muted small" style={{ margin: "0 0 12px" }}>
+              Apply puts this pack's badges on your Silo posters: BadgARR picks the badge for each Silo value and your Silo server applies it within a minute.
+            </p>
+            <div className="stack">
+              <button className="btn primary" onClick={() => apply({ pack: { url, name } })}>Apply</button>
+              <button className="btn" onClick={customize} disabled={making}>{making ? "Making the profile…" : "Customize first"}</button>
+            </div>
+          </section>
+          <section className="panel">
             <div className="phd"><h2>This pack</h2>{collection && <span className="tag">{collection}</span>}</div>
             <div className="facts" style={{ marginBottom: 14 }}>
               <div className="stat"><b>{pack.filters.length}</b><span>badges</span></div>
@@ -176,18 +227,14 @@ function PackView({ url, info, pack, collection }: { url: string; info: CatalogP
               <div className="stat"><b>{info?.animated ? "Yes" : "No"}</b><span>animated</span></div>
             </div>
             <div className="stack">
-              <button className={"btn" + (fav ? "" : " primary")} onClick={() => toggleFavorite(url)}>{fav ? "★ In favorites" : "☆ Add to favorites"}</button>
-              <button className="btn" onClick={() => copyText(url, toast, "Badge URL copied.")}><Icon name="copy" />Copy badge URL</button>
+              <button className={"btn" + (fav ? "" : " ghost")} onClick={() => toggleFavorite(url)}>{fav ? "★ In favorites" : "☆ Add to favorites"}</button>
+              <button className="btn ghost" onClick={() => copyText(url, toast, "Badge URL copied.")}><Icon name="copy" />Copy badge URL</button>
               {info?.creatorUrl && <a className="btn ghost" href={info.creatorUrl} target="_blank" rel="noopener"><Icon name="ext" />About the creator</a>}
             </div>
           </section>
-          <section className="panel">
-            <div className="phd"><h2>Use in Silo</h2></div>
-            <p className="muted small" style={{ margin: "0 0 12px" }}>Make a profile from this pack. BadgARR picks the badge for each Silo value; you can change any of them, set the badge size and rating badges, then send the profile to your Silo servers.</p>
-            <button className="btn primary" onClick={makeProfile} disabled={making} style={{ width: "100%" }}>{making ? "Making the profile…" : "Make a profile"}</button>
-          </section>
         </aside>
       </div>
+      {element}
     </>
   );
 }

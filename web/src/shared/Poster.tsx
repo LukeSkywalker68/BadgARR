@@ -26,22 +26,28 @@ const SPOTS = ["top-left", "left-edge", "bottom-left", "right-edge", "bottom-rig
 /** Poster draws a 2:3 poster card with badges where Silo puts them, at the
  * size Silo would draw them (its 185-unit reference card, scaled). */
 export function Poster({
-  badges, level = 1, preset = "classic", width = 210, title = "Preview", light = false,
-}: { badges: PosterBadge[]; level?: number; preset?: string; width?: number; title?: string; light?: boolean }) {
+  badges, level = 1, preset = "classic", width = 210, title = "Preview", light = false, image, limits = true,
+}: { badges: PosterBadge[]; level?: number; preset?: string; width?: number; title?: string; light?: boolean; image?: string; limits?: boolean }) {
   const [font, pad] = METRICS[preset] || METRICS.classic;
-  const { style, image } = sizeFor(level || 1);
+  const { style, image: artScale } = sizeFor(level || 1);
   const unit = width / 185;
   const boxH = (font + 2 * pad) * 1.6 * style * unit;
   const fontPx = font * style * unit;
   const by: Record<string, PosterBadge[]> = {};
-  for (const b of badges) (by[b.position && SPOTS.includes(b.position) ? b.position : "top-left"] ||= []).push(b);
+  for (const b of badges) {
+    // Silo draws a stored top-right badge on the right rail.
+    const spot = b.position === "top-right" ? "right-edge" : b.position && SPOTS.includes(b.position) ? b.position : "top-left";
+    const list = (by[spot] ||= []);
+    // A corner shows at most three badges and a rail four; Silo drops the rest.
+    if (!limits || list.length < (spot.endsWith("-edge") ? 4 : 3)) list.push(b);
+  }
   const group = (spot: string) =>
     by[spot] ? (
       <div className={"pc-group pc-" + spot} style={{ gap: Math.max(2, 3 * unit) }}>
         {by[spot].map((b) => (
           <span key={b.key} className="pc-badge" style={{ height: boxH }}>
             {b.image ? (
-              <img src={b.image} alt={b.text || b.key} title={b.text || b.key} style={{ height: boxH * image, maxWidth: width * 0.6 }} />
+              <img src={b.image} alt={b.text || b.key} title={b.text || b.key} style={{ height: boxH * artScale, maxWidth: width * 0.6 }} />
             ) : (
               <span className="pc-text" style={{ fontSize: fontPx, padding: `0 ${fontPx * 0.45}px`, height: boxH * 0.86 }}>{b.text || b.key}</span>
             )}
@@ -53,7 +59,8 @@ export function Poster({
   // Each side is one column, so a tall top-left stack pushes the edge
   // badges down instead of covering them.
   return (
-    <div className={"poster-card" + (light ? " light" : "")} style={{ width, height: width * 1.5 }} aria-label={title}>
+    <div className={"poster-card" + (light ? " light" : "") + (image ? " real" : "")} style={{ width, height: width * 1.5 }} aria-label={title}>
+      {image && <img className="pc-bg" src={image} alt="" referrerPolicy="no-referrer" />}
       <div className="pc-col pc-left" style={{ gap: 4 * unit }}>
         {group("top-left")}
         <div className="pc-mid">{group("left-edge")}</div>
@@ -63,7 +70,7 @@ export function Poster({
         <div className="pc-mid">{group("right-edge")}</div>
         {group("bottom-right")}
       </div>
-      <div className="pc-title">{title}</div>
+      {!image && <div className="pc-title">{title}</div>}
     </div>
   );
 }

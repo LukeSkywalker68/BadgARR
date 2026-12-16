@@ -27,7 +27,7 @@ import (
 
 const (
 	defaultSyncEvery = 10 * time.Minute
-	minSyncEvery     = 2 * time.Minute
+	minSyncEvery     = time.Minute
 	maxSyncBody      = 32 << 20
 )
 
@@ -53,6 +53,8 @@ type SyncStatus struct {
 	Running     bool      `json:"running"`
 	Job         string    `json:"job,omitempty"`
 	Every       int       `json:"every"` // seconds between checks
+	// SamplesSent is when poster samples last went to BadgARR.
+	SamplesSent time.Time `json:"samplesSent,omitzero"`
 }
 
 // BadgarrStatus is Status.badgarr (docs/connect.md).
@@ -99,11 +101,15 @@ type Syncer struct {
 	loaded      bool
 	kick        chan bool // true forces an apply even when nothing changed
 	run         sync.Mutex
+
+	// collect reads poster samples from Silo (nil: none are sent).
+	collect  func(context.Context, *SiloClient) ([]badgekit.Sample, error)
+	sampling bool
 }
 
 func newSyncer(rt *runtimeServer, jobs *jobStore, store stateStore, logger hclog.Logger) *Syncer {
 	return &Syncer{rt: rt, jobs: jobs, store: store, logger: logger, kick: make(chan bool, 1),
-		http: &http.Client{Timeout: 60 * time.Second}}
+		http: &http.Client{Timeout: 60 * time.Second}, collect: CollectSamples}
 }
 
 func linkID(link string) string {
@@ -287,10 +293,10 @@ func (s *Syncer) update(fn func(st *SyncStatus)) {
 	s.mu.Unlock()
 }
 
-// Run checks the link every minute, sooner when kicked; it returns when
-// ctx ends.
+// Run checks the link when its next check is due (it looks every 15
+// seconds), sooner when kicked; it returns when ctx ends.
 func (s *Syncer) Run(ctx context.Context) {
-	tick := time.NewTicker(time.Minute)
+	tick := time.NewTicker(15 * time.Second)
 	defer tick.Stop()
 	for {
 		force := false
@@ -344,6 +350,8 @@ func (s *Syncer) SyncOnce(ctx context.Context, force bool) {
 		finish(false, err.Error())
 		return
 	}
+	// After a good check, BadgARR gets fresh poster samples now and then.
+	defer s.maybeSamples(link, force)
 
 	cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()

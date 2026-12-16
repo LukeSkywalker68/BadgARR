@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Icon } from "../../shared/icons";
 import { copyText } from "../../shared/format";
 import { useApp, useLoad } from "../state";
+import { useApply } from "../apply";
 import type { CatalogPack } from "../types";
 
 export type BgMode = "auto" | "dark" | "light";
@@ -13,6 +14,7 @@ export const isLight = (p?: CatalogPack | null) => gallery.bg === "light" || (ga
 export function Gallery({ favOnly }: { favOnly: boolean }) {
   const { catalog, favorites, me, toggleFavorite, toast } = useApp();
   const { data: cat, error } = useLoad(catalog, []);
+  const { apply, element } = useApply();
   const [, redraw] = useState(0);
   const set = (k: keyof typeof gallery, v: string) => {
     (gallery as Record<string, string>)[k] = v;
@@ -100,7 +102,8 @@ export function Gallery({ favOnly }: { favOnly: boolean }) {
       <div className="grid">
         {list.length ? (
           list.map((p) => (
-            <PackCard key={p.url} p={p} colName={colName} fav={favorites.has(p.url)} onStar={() => toggleFavorite(p.url)} onCopy={() => copyText(p.url, toast, "Badge URL copied.")} />
+            <PackCard key={p.url} p={p} colName={colName} fav={favorites.has(p.url)} onStar={() => toggleFavorite(p.url)}
+              onCopy={() => copyText(p.url, toast, "Badge URL copied.")} onApply={() => apply({ pack: { url: p.url, name: p.name } })} />
           ))
         ) : (
           <div className="empty">
@@ -108,11 +111,14 @@ export function Gallery({ favOnly }: { favOnly: boolean }) {
           </div>
         )}
       </div>
+      {element}
     </>
   );
 }
 
-function PackCard({ p, colName, fav, onStar, onCopy }: { p: CatalogPack; colName: Record<string, string>; fav: boolean; onStar: () => void; onCopy: () => void }) {
+function PackCard({ p, colName, fav, onStar, onCopy, onApply }: {
+  p: CatalogPack; colName: Record<string, string>; fav: boolean; onStar: () => void; onCopy: () => void; onApply: () => void;
+}) {
   const groups = p.groups || (p.groupNames || []).length;
   const link = "#/pack/" + encodeURIComponent(p.url);
   return (
@@ -143,10 +149,13 @@ function PackCard({ p, colName, fav, onStar, onCopy }: { p: CatalogPack; colName
           {p.bg === "light" && <span className="tag">Light screens</span>}
         </div>
         <div className="note" title={p.note || ""}>{p.note || " "}</div>
-        <div className="url" title={p.url}>{p.url.replace(/^https?:\/\//, "")}</div>
+        <button className="url" title={"Click to copy: " + p.url} onClick={onCopy}>
+          <span>{p.url.replace(/^https?:\/\//, "")}</span>
+          <Icon name="copy" />
+        </button>
         <div className="actions">
-          <a className="btn primary" href={link}>Live test</a>
-          <button className="btn" onClick={onCopy}>Copy URL</button>
+          <a className="btn" href={link}>Preview &amp; edit</a>
+          <button className="btn primary" onClick={onApply}>Apply</button>
         </div>
       </div>
     </article>

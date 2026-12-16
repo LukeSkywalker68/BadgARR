@@ -50,6 +50,8 @@ type ProfileData struct {
 	// ManageRatings makes Ratings Silo's rating badges; off leaves them.
 	ManageRatings bool            `json:"manageRatings"`
 	Ratings       []RatingSetting `json:"ratings"`
+	// Positions moves badges (badge id -> top-left, left-edge, …).
+	Positions map[string]string `json:"positions,omitempty"`
 }
 
 type Profile struct {
@@ -81,7 +83,21 @@ type Server struct {
 	LastSeen  *time.Time  `json:"lastSeen,omitempty"`
 	Report    *SyncReport `json:"report,omitempty"`
 	Created   time.Time   `json:"created"`
-	userID    int64
+	// Pending says Silo has not applied the server's current setup yet.
+	Pending bool `json:"pending"`
+	userID  int64
+}
+
+// SetServerProfile puts a profile on one of the user's servers.
+func (s *Store) SetServerProfile(ctx context.Context, userID, serverID, profileID int64) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE servers SET profile_id = ? WHERE id = ? AND user_id = ?`, profileID, serverID, userID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func unix(t int64) time.Time { return time.Unix(t, 0).UTC() }

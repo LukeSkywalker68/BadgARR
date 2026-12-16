@@ -76,6 +76,7 @@ type fakeSilo struct {
 	refreshes    int
 	device       *fakeDevice
 	needProfile  bool // admin routes need X-Profile-Id 7 (the primary profile)
+	poster       []byte
 	primaryPIN   bool
 	profileCalls int
 	lastAuth     string
@@ -206,6 +207,11 @@ func (f *fakeSilo) handler() http.Handler {
 			return
 		}
 
+		if strings.HasPrefix(r.URL.Path, "/posters/") {
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(f.poster)
+			return
+		}
 		token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if token == "" || (token != f.apiKey && !f.access[token]) {
 			problem(401, "invalid_token")
@@ -256,6 +262,31 @@ func (f *fakeSilo) handler() http.Handler {
 			delete(f.images, ref)
 			delete(f.names, ref)
 			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/catalog":
+			q := r.URL.Query()
+			if q.Get("sort") != "-added_at" || q.Get("image_size") != "small" {
+				problem(422, "unexpected query")
+				return
+			}
+			items := []map[string]any{}
+			if q.Get("type") == "movie" {
+				items = append(items,
+					map[string]any{"content_id": "movie:heat-1995", "type": "movie", "title": "Heat", "year": 1995, "poster_url": "/posters/heat.png",
+						"overlay_summary": map[string]any{"resolution": "4K", "hdr": "Dolby Vision", "multi_audio": true}, "rating_imdb": 8.3, "rating_rt_critic": 87},
+					map[string]any{"content_id": "movie:no-poster", "type": "movie", "title": "No poster"},
+					map[string]any{"content_id": "movie:alien-1979", "type": "movie", "title": "Alien", "year": 1979, "poster_url": "/posters/alien.png",
+						"overlay_summary": map[string]any{"resolution": "1080p", "audio": "DTS-HD MA", "audio_channels": "5.1", "video_codec": "H.264"}})
+			} else {
+				items = append(items, map[string]any{"content_id": "episode:x", "type": "episode", "title": "Pilot", "series_title": "MobLand",
+					"season_number": 1, "episode_number": 2, "poster_url": "/posters/still.png", "series_poster_url": "/posters/mobland.png"})
+			}
+			reply(http.StatusOK, map[string]any{"items": items})
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v2/catalog/items/"):
+			if strings.Contains(r.URL.Path, "heat") {
+				reply(http.StatusOK, map[string]any{"versions": []map[string]any{{"file_name": "Heat.1995.2160p.UHD.BluRay.REMUX.DV.HDR10.TrueHD.Atmos.7.1-GRP.mkv"}}})
+				return
+			}
+			reply(http.StatusOK, map[string]any{"versions": []map[string]any{{"id": "v1"}}})
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/admin/settings":
 			w.Header().Set("ETag", `"e"`)
 			reply(http.StatusOK, map[string]string{cardOverlaysKey: f.stored})
@@ -282,6 +313,7 @@ type fakeSite struct {
 	apply     map[string]any
 	fetches   map[string]int
 	reports   []badgekit.SyncReport
+	samples   []badgekit.Sample
 }
 
 func newFakeSite(t *testing.T) *fakeSite {
@@ -341,6 +373,11 @@ func (s *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 			"format": 1, "badgarr": "0.2.0", "url": "http://badgarr.test", "server": server, "locked": s.locked, "checkSeconds": 600,
 			"profile": map[string]any{"id": 1, "name": "Prism"}, "revision": s.revision, "apply": s.apply,
 		})
+	case r.Method == http.MethodPost && r.URL.Path == "/sync/bgr_good/samples":
+		var rep badgekit.SamplesReport
+		_ = json.NewDecoder(r.Body).Decode(&rep)
+		s.samples = rep.Items
+		reply(http.StatusOK, map[string]string{"message": "Thanks."})
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/sync/") && strings.HasSuffix(r.URL.Path, "/report"):
 		var rep badgekit.SyncReport
 		_ = json.NewDecoder(r.Body).Decode(&rep)
@@ -390,6 +427,7 @@ func newTestRuntime(t *testing.T, siloURL string) (*runtimeServer, *memStore) {
 	rt := newRuntime(m, store, hclog.NewNullLogger())
 	rt.auth.pollMin = 5 * time.Millisecond
 	rt.pair.pollMin = 5 * time.Millisecond
+	rt.syncer.collect = nil // TestPosterSamples turns them on
 	rt.hostInfoFn = func(context.Context) (*runtimehost.HostInfo, error) {
 		return &runtimehost.HostInfo{InternalBaseURL: siloURL, PublicBaseURL: "https://silo.example/", HostName: "Living room Silo", HostRole: "api"}, nil
 	}

@@ -19,12 +19,14 @@ import (
 // Profiles, Silo servers and the sync link the Badgarr plug-in pulls.
 
 const (
-	maxProfiles      = 50
-	maxServers       = 20
-	maxProfileBody   = 12 << 20
-	maxImageData     = 2 << 20 // one rendered PNG, as a data: URI
-	maxReportBody    = 16 << 10
-	syncCheckSeconds = 600
+	maxProfiles    = 50
+	maxServers     = 20
+	maxProfileBody = 12 << 20
+	maxImageData   = 2 << 20 // one rendered PNG, as a data: URI
+	maxReportBody  = 16 << 10
+	// syncCheckSeconds is how often plug-ins check: a 304 while nothing
+	// changed, so a change reaches Silo within a minute.
+	syncCheckSeconds = 60
 )
 
 // ---------- targets and mapping
@@ -36,6 +38,7 @@ func (a *App) getTargets(w http.ResponseWriter, r *http.Request) {
 		"ratings": badgekit.RatingBadges, "positions": badgekit.Positions, "defaultPositions": DefaultPositions,
 		"sizes": badgekit.SizeSteps, "minLevel": badgekit.MinLevel, "maxLevel": badgekit.MaxLevel,
 		"minStyleSize": badgekit.MinStyleSize, "presetMetrics": badgekit.PresetMetrics,
+		"cornerLimit": badgekit.CornerLimit, "railLimit": badgekit.RailLimit,
 	})
 }
 
@@ -166,6 +169,14 @@ func validateProfile(p *Profile) error {
 		}
 		d.BadgeSize = math.Round(d.BadgeSize*100) / 100
 	}
+	for badge, pos := range p.Data.Positions {
+		if BadgeLabels[badge] == "" {
+			return fmt.Errorf("unknown badge %q", badge)
+		}
+		if !badgekit.RatingPositions[pos] {
+			return fmt.Errorf("%s: unknown position %q", BadgeLabels[badge], pos)
+		}
+	}
 	return validateRatings(p.Data.Ratings)
 }
 
@@ -269,7 +280,67 @@ func (a *App) listServers(w http.ResponseWriter, r *http.Request, u *User) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	a.markPending(r.Context(), list)
 	writeJSON(w, http.StatusOK, map[string]any{"servers": list, "checkSeconds": syncCheckSeconds, "secure": a.cfg.Secure()})
+}
+
+// markPending flags servers whose plug-in has not applied their current
+// setup: the last report names another revision.
+func (a *App) markPending(ctx context.Context, list []*Server) {
+	for _, v := range list {
+		if v.LastSeen == nil {
+			continue
+		}
+		p, err := a.buildPayload(ctx, v)
+		if err == nil && (v.Report == nil || v.Report.Revision != p.Revision) {
+			v.Pending = true
+		}
+	}
+}
+
+// POST /api/profiles/{id}/apply {serverIds}: the profile goes on those
+// servers; their plug-ins apply it at their next check (within a minute).
+func (a *App) applyProfile(w http.ResponseWriter, r *http.Request, u *User) {
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	var b struct {
+		ServerIDs []int64 `json:"serverIds"`
+	}
+	if err := readJSON(r, &b); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if len(b.ServerIDs) == 0 || len(b.ServerIDs) > maxServers {
+		writeError(w, http.StatusUnprocessableEntity, errors.New("pick at least one Silo server"))
+		return
+	}
+	if !a.store.ownsProfile(r.Context(), u.ID, &id) {
+		writeError(w, http.StatusNotFound, errors.New("no such profile"))
+		return
+	}
+	var names []string
+	for _, sid := range b.ServerIDs {
+		if err := a.store.SetServerProfile(r.Context(), u.ID, sid, id); err != nil {
+			writeError(w, http.StatusNotFound, errors.New("no such server"))
+			return
+		}
+		if v, err := a.store.Server(r.Context(), u.ID, sid); err == nil {
+			names = append(names, v.Name)
+		}
+	}
+	list, err := a.store.Servers(r.Context(), u.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	a.markPending(r.Context(), list)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"servers": list,
+		"message": fmt.Sprintf("Sent to %s. Silo applies it within a minute.", strings.Join(names, ", ")),
+	})
 }
 
 // POST /api/servers: the answer carries the sync link, the only time it is
@@ -386,7 +457,7 @@ func (a *App) buildPayload(ctx context.Context, v *Server) (*SyncPayload, error)
 			out.Apply = &SyncApply{
 				PackName: p.Name, Source: p.PackURL, Assignments: p.Data.Assignments,
 				ReplaceExisting: p.Data.ReplaceExisting, EnableBadges: p.Data.EnableBadges, FillCombined: p.Data.FillCombined,
-				BadgeSize: p.Data.BadgeSize,
+				BadgeSize: p.Data.BadgeSize, Positions: p.Data.Positions,
 			}
 			if p.Data.ManageRatings {
 				out.Apply.Ratings = append([]RatingSetting{}, p.Data.Ratings...)

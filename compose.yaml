@@ -26,6 +26,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
       BADGARR_TRUST_PROXY: ${BADGARR_TRUST_PROXY:-0}
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
     volumes:
       - badgarr-data:/data
 

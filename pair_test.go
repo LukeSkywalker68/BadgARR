@@ -127,3 +127,25 @@ func TestPairing(t *testing.T) {
 		t.Fatalf("approve after deny: %d", st)
 	}
 }
+
+func TestProfilePositions(t *testing.T) {
+	h := newHarness(t)
+	c := newClient()
+	h.signIn(c, "owner@x.test")
+	for _, bad := range []string{`{"nope":"top-left"}`, `{"hdr":"top-right"}`} {
+		if st, _ := h.do(c, "POST", "/api/profiles", `{"name":"P","data":{"assignments":[],"positions":`+bad+`}}`, true); st != 422 {
+			t.Errorf("positions %s accepted: %d", bad, st)
+		}
+	}
+	st, prof := h.do(c, "POST", "/api/profiles", `{"name":"P","data":{"assignments":[],"positions":{"hdr":"bottom-right","audio":"left-edge"}}}`, true)
+	if st != 200 {
+		t.Fatalf("profile: %d %v", st, prof)
+	}
+	_, srv := h.do(c, "POST", "/api/servers", fmt.Sprintf(`{"name":"S","profileId":%v}`, prof["id"]), true)
+	link := strings.Replace(srv["link"].(string), "http://localhost:7979", h.srv.URL, 1)
+	_, _, payload := syncGet(t, link, "")
+	p := payload["apply"].(map[string]any)["positions"].(map[string]any)
+	if p["hdr"] != "bottom-right" || p["audio"] != "left-edge" {
+		t.Fatalf("payload positions: %v", p)
+	}
+}

@@ -29,8 +29,8 @@ export function Servers() {
         <div className="grow">
           <h1>Silo servers</h1>
           <p>
-            Each Silo server runs the BadgARR plug-in, which shows the profile you pick here. It checks for changes every {Math.round(data.checkSeconds / 60)} minutes,
-            or at once when you press <b>Sync now</b> in Silo.
+            Each Silo server runs the BadgARR plug-in, which shows the profile you pick here. It checks for changes every
+            {data.checkSeconds >= 120 ? ` ${Math.round(data.checkSeconds / 60)} minutes` : " minute"}, so a change reaches Silo within a minute or two.
           </p>
         </div>
       </div>
@@ -212,7 +212,7 @@ function ServerCard({ v, profiles, reload }: { v: Server; profiles: ProfileSumma
           </>
         ) : (
           <>
-            {r ? r.ok ? <span className="pill-s ok">Synced</span> : <span className="pill-s bad">Problem</span> : <span className="pill-s ok">Connected</span>}
+            {v.pending ? <span className="pill-s wait pulse">Waiting for Silo to apply the change</span> : r ? r.ok ? <span className="pill-s ok">Synced</span> : <span className="pill-s bad">Problem</span> : <span className="pill-s ok">Connected</span>}
             <span className="muted small">Last check {ago(v.lastSeen)}{r?.plugin ? ` · plug-in ${r.plugin}` : ""}</span>
             {r?.message && <div className={"rmsg" + (r.ok ? "" : " bad")}>{r.message}</div>}
           </>

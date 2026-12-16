@@ -13,8 +13,9 @@ Silo needs no open port for BadgARR.
 ```
 Silo admin ──approve──▶ Silo          (1) the plug-in signs in to Silo
 BadgARR    ──approve──▶ BadgARR site  (2) the plug-in pairs with the website
-plug-in ──GET /sync/{token}──▶ site   (3) every 10 minutes, or on "Sync now"
+plug-in ──GET /sync/{token}──▶ site   (3) every minute (a 304 while nothing changed)
 plug-in ──POST /sync/{token}/report─▶ (4) how it went
+plug-in ──POST /sync/{token}/samples▶ (5) a few posters from Silo, for the live preview
 ```
 
 ## 1. The plug-in signs in to Silo
@@ -61,8 +62,27 @@ link in the settings takes precedence over pairing.
 of its revision; the plug-in sends `If-None-Match` and gets 304 while nothing changed.
 
 `apply` carries the profile: badge images per Silo value (`assignments`), `badgeSize` (0.45 to
-2; absent leaves Silo's size as it is) and `ratings` (absent leaves Silo's rating badges as they
-are). `locked` asks the plug-in to delete the badge images it imported that no badge shows any
+2; absent leaves Silo's size as it is), `ratings` (absent leaves Silo's rating badges as they
+are) and `positions` (badge id to `top-left`, `bottom-left`, `bottom-right`, `left-edge` or
+`right-edge`; badges not named keep their place). `checkSeconds` is 60, so a change made on the
+website (**Apply**, **Sync now**) reaches Silo within a minute.
+
+On the website, `POST /api/profiles/{id}/apply {"serverIds"}` puts a profile on servers; the
+server list's `pending` says a server has not reported the current revision yet.
+
+## 4. Posters from Silo
+
+After a good check the plug-in reads Silo's newest movies and episodes
+(`GET /api/v2/catalog?type=movie|episode&sort=-added_at&image_size=small`), each title's file
+name (`GET /api/v2/catalog/items/{id}/versions`; when Silo does not show it, a name is made from
+the title's badge values) and its poster, and posts up to 12 as `SamplesReport`
+(`internal/badgekit/samples.go`) to `POST /sync/{token}/samples`. It does so at most every 12
+hours, and on **Sync now**. The website keeps the latest set per server and lists them for the
+signed-in owner at `GET /api/posters` (images at `GET /api/posters/{server}/{index}`): the live
+preview picks from them.
+
+Without them, the preview offers sample releases. With `TMDB_API_KEY` set, the website also finds
+posters for the samples and for typed file names (`GET /api/poster-lookup?q=`). `locked` asks the plug-in to delete the badge images it imported that no badge shows any
 more, so Silo's 256-image library does not fill up.
 
 ## The plug-in page's API

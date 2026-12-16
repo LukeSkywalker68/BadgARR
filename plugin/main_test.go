@@ -192,3 +192,32 @@ func TestServeAsset(t *testing.T) {
 		t.Fatalf("page: %d %v", page.GetStatusCode(), page.GetHeaders())
 	}
 }
+
+func TestMergeMovesBadges(t *testing.T) {
+	stored := `{"version":2,"preset":"classic","order":[],"items":{"hdr":{"enabled":true,"position":"top-left"},"audio":{"enabled":true,"position":"top-left"}}}`
+	req := ApplyRequest{Apply: badgekit.Apply{
+		Assignments: []badgekit.Assignment{{Target: "resolution|2160p", ImageURL: "https://x/4k.png"}},
+		Positions:   map[string]string{"hdr": "bottom-right", "resolution": "left-edge", "audio": "middle", "edition": "right-edge"},
+	}}
+	out, err := mergeDocument(stored, req, map[string]string{"https://x/4k.png": "4k.webp"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	_ = json.Unmarshal([]byte(out.encoded), &doc)
+	items := doc["items"].(map[string]any)
+	pos := func(b string) any {
+		if it, ok := items[b].(map[string]any); ok {
+			return it["position"]
+		}
+		return nil
+	}
+	// hdr moves; the new resolution item takes its place; an unknown place
+	// is ignored; a badge Silo has no entry for is left alone.
+	if pos("hdr") != "bottom-right" || pos("resolution") != "left-edge" || pos("audio") != "top-left" || pos("edition") != nil {
+		t.Fatalf("positions: %v", items)
+	}
+	if !strings.Contains(out.summary, "Moved: ") {
+		t.Errorf("summary: %s", out.summary)
+	}
+}

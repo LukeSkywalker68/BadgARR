@@ -44,6 +44,7 @@ type harness struct {
 	pack   *httptest.Server
 	mail   *fakeMailer
 	client *http.Client
+	app    *App
 }
 
 func newHarness(t *testing.T) *harness {
@@ -62,7 +63,7 @@ func newHarness(t *testing.T) *harness {
 	app.mailer = mail
 	srv := httptest.NewServer(app.Routes())
 	t.Cleanup(srv.Close)
-	return &harness{t: t, srv: srv, pack: pack, mail: mail, client: newClient()}
+	return &harness{t: t, srv: srv, pack: pack, mail: mail, client: newClient(), app: app}
 }
 
 func newClient() *http.Client {

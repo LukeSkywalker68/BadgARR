@@ -5,6 +5,7 @@ export type Me = {
   signIn: { github: boolean; google: boolean; email: boolean };
   emailByLog: boolean;
   signups: string;
+  posterLookup?: boolean;
 };
 
 export type CatalogPack = {
@@ -27,6 +28,7 @@ export type Kit = {
   targets: Target[]; badges: Record<string, string>; order: string[];
   ratings: RatingBadge[]; positions: { id: string; label: string }[]; defaultPositions: Record<string, string>;
   sizes: { level: number; label: string }[]; minLevel: number; maxLevel: number;
+  cornerLimit: number; railLimit: number;
 };
 
 export type Assignment = { target: string; name: string; imageURL: string; imageData?: string };
@@ -34,11 +36,19 @@ export type RatingSetting = { id: string; enabled: boolean; position?: string; l
 export type ProfileData = {
   assignments: Assignment[]; enableBadges: boolean; replaceExisting: boolean; fillCombined: boolean;
   badgeSize: number; manageRatings: boolean; ratings: RatingSetting[] | null;
+  positions?: Record<string, string>;
 };
 export type Profile = { id: number; name: string; packUrl: string; packName: string; data: ProfileData; updated: string };
 export type ProfileSummary = { id: number; name: string; packUrl: string; packName: string; badges: number; servers: number; updated: string };
 export type MappingRow = { name: string; imageURL: string; targets: string[]; candidates: string[] };
 
 export type Report = { ok: boolean; message: string; applied: number; plugin: string; at: string };
-export type Server = { id: number; name: string; profileId: number | null; locked: boolean; lastSeen?: string; report?: Report };
+export type Server = { id: number; name: string; profileId: number | null; locked: boolean; lastSeen?: string; report?: Report; pending?: boolean };
 export type Pairing = { code: string; name: string; plugin: string; silo: string; ip: string; status: string; requested: string; expires: string };
+
+/** A poster the live preview can show: from Silo (through the plug-in) or a sample. */
+export type PosterItem = {
+  id: string; server?: string; title: string; year?: number; kind: string;
+  series?: string; season?: number; episode?: number; fileName: string; image?: string;
+  badges?: Record<string, string>; ratings?: Record<string, number>;
+};

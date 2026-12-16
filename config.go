@@ -29,6 +29,9 @@ type Config struct {
 	// addresses. Off by default so a public Badgarr cannot be used to reach
 	// machines behind it.
 	AllowPrivateFetch bool
+	// TMDBKey (optional) finds posters for typed file names and the built-in
+	// samples; posters from Silo need no key.
+	TMDBKey string
 }
 
 func env(key, def string) string {
@@ -53,6 +56,7 @@ func LoadConfig() (*Config, error) {
 		SMTPPass:          env("SMTP_PASSWORD", ""),
 		SMTPFrom:          env("SMTP_FROM", ""),
 		AllowPrivateFetch: env("BADGARR_ALLOW_PRIVATE_FETCH", "") == "1",
+		TMDBKey:           env("TMDB_API_KEY", ""),
 	}
 	base := strings.TrimRight(env("BADGARR_BASE_URL", "http://localhost:7979"), "/")
 	u, err := url.Parse(base)

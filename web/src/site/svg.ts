@@ -1,4 +1,4 @@
-import type { Assignment, MappingRow, RatingBadge, RatingSetting } from "./types";
+import type { Assignment, MappingRow, ProfileData, RatingBadge, RatingSetting } from "./types";
 import { api } from "./state";
 
 // SVG badges: Silo takes PNG, JPEG and WebP only, and SVG badges often carry
@@ -69,8 +69,9 @@ export function defaultRatings(badges: RatingBadge[]): RatingSetting[] {
   return badges.map((b) => ({ id: b.id, enabled: false, position: b.defaultPosition, logo: b.logos[0]?.key || "" }));
 }
 
-/** profileFromPack maps a pack and saves it as a new profile. */
-export async function profileFromPack(url: string, name: string, toast: (t: string) => void): Promise<number> {
+/** profileFromPack maps a pack and saves it as a new profile; base gives
+ * its other settings (badge size, ratings, options). */
+export async function profileFromPack(url: string, name: string, toast: (t: string) => void, base: Partial<ProfileData> = {}): Promise<number> {
   const m = await api.post<{ rows: MappingRow[] }>("/api/mapping", { url });
   const assignments: Assignment[] = [];
   for (const row of m.rows) for (const target of row.targets || []) assignments.push({ target, name: row.name, imageURL: row.imageURL });
@@ -78,7 +79,7 @@ export async function profileFromPack(url: string, name: string, toast: (t: stri
   const failed = await withPngs(assignments, toast);
   const saved = await api.post<{ id: number }>("/api/profiles", {
     name, packUrl: url, packName: name,
-    data: { assignments, enableBadges: true, replaceExisting: true, fillCombined: true, badgeSize: 1, manageRatings: false, ratings: [] },
+    data: { enableBadges: true, replaceExisting: true, fillCombined: true, badgeSize: 0, manageRatings: false, ratings: [], ...base, assignments },
   });
   toast(failed.length ? `Profile made. ${failed.length} SVG badge(s) could not be drawn.` : "Profile made.");
   return saved.id;

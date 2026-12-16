@@ -370,10 +370,37 @@ func mergeDocument(stored string, req ApplyRequest, refs map[string]string) (*me
 		lines = append(lines, fmt.Sprintf("  %s: %s", label, strings.Join(keys, ", ")))
 	}
 
+	// The profile's places for badges: a badge Silo has an entry for moves;
+	// one it has none for is left to Silo's default.
+	var moved []string
+	movedBadges := make([]string, 0, len(req.Positions))
+	for b := range req.Positions {
+		movedBadges = append(movedBadges, b)
+	}
+	sort.Strings(movedBadges)
+	for _, badge := range movedBadges {
+		pos := req.Positions[badge]
+		item, ok := items[badge].(map[string]any)
+		if !ok || !badgekit.RatingPositions[pos] {
+			continue
+		}
+		if item["position"] != pos {
+			item["position"] = pos
+			label := badgekit.BadgeLabels[badge]
+			if label == "" {
+				label = badge
+			}
+			moved = append(moved, label)
+		}
+	}
+
 	var summary []string
 	if len(assigned) > 0 {
 		summary = append(summary, fmt.Sprintf("Badge images: %s.", plural(len(assigned), "badge value")))
 		summary = append(summary, lines...)
+	}
+	if len(moved) > 0 {
+		summary = append(summary, "Moved: "+strings.Join(moved, ", ")+".")
 	}
 	if req.StyleSize > 0 {
 		setStyleSize(doc, req.StyleSize)

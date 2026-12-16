@@ -68,6 +68,13 @@ var Positions = []struct {
 	{"left-edge", "Left edge"}, {"right-edge", "Right edge"},
 }
 
+// CornerLimit and RailLimit are how many badges Silo draws in a corner and
+// on an edge rail; the rest are dropped (card-overlays.md, "Positions").
+const (
+	CornerLimit = 3
+	RailLimit   = 4
+)
+
 // RatingPositions are the positions a rating badge may take.
 var RatingPositions = func() map[string]bool {
 	m := map[string]bool{}

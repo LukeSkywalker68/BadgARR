@@ -18,8 +18,12 @@ plus a **Silo plug-in** that lives in this repository too.
 
 - **Pack gallery**: every pack listed on [nuviobadges.com](https://nuviobadges.com/), as cards
   with a preview, creator, badge and group counts, collection filters, search and sorting.
-- **Live test**: run a pack's badge rules against a 4K movie, a series episode, a 1080p Blu-ray
-  or your own file name, and see exactly which badges light up.
+  **Apply** sends a pack to your Silo servers in one click; **Preview & edit** opens it; click a
+  card's address to copy it.
+- **Live preview**: see a pack's badges on a real poster: your own Silo titles (the plug-in sends
+  a dozen of your newest movies and episodes, with their file names) or sample releases, or test
+  any file name. The pack's badge rules run on the file name, so you see exactly which badges
+  light up.
 - **Favorites** and **sign-in**: GitHub, Google, or a 6-digit email code. The first account is
   the admin.
 - **Profiles**: open a pack and press **Make a profile**. BadgARR maps each badge to the Silo
@@ -30,6 +34,9 @@ plus a **Silo plug-in** that lives in this repository too.
   - **Rating badges**: IMDb, TMDB and Rotten Tomatoes (critics and audience) ratings with
     [Kometa's rating logos](https://github.com/Kometa-Team/Kometa/tree/master/defaults/overlays/images/rating),
     each with its own position.
+  - **Places**: put each badge top left, bottom left, bottom right, or on the left or right edge,
+    as in Silo. The poster preview follows, with Silo's limits (three per corner, four per edge).
+  - **Sync now** saves the profile and sends it to your Silo servers.
 - **Silo servers**: connect a server by pairing (below), pick its profile, and see when it last
   synced and what it reported.
 
@@ -88,8 +95,8 @@ Data (accounts, favorites, profiles, servers) lives in the `badgarr-data` Docker
 3. **Pair with BadgARR.** On the same page enter your BadgARR address and press **Pair**. BadgARR
    opens with the same code: pick the profile this server shows and press **Approve**.
 
-That's it. The plug-in applies the profile within seconds, then checks every 10 minutes (or
-press **Sync now**). It uploads the badge images, sets the badge size and rating badges, and
+That's it. The plug-in applies the profile within seconds, then checks every minute, so
+**Apply** and **Sync now** on the website reach Silo within a minute. It uploads the badge images, sets the badge size and rating badges, and
 removes badge images it no longer uses, so Silo's 256-image library does not fill up. The plug-in
 page shows what Silo's posters show now; BadgARR's **Silo servers** page shows each server's
 last sync.
@@ -117,6 +124,7 @@ the old one imported and cleans them up.
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Email for sign-in codes (port 587 STARTTLS or 465 TLS). |
 | `BADGARR_TRUST_PROXY` | `1` behind a reverse proxy or Cloudflare Tunnel. |
 | `BADGARR_ALLOW_PRIVATE_FETCH` | `1` to allow packs hosted on your private network (off by default). |
+| `TMDB_API_KEY` | Optional. A [TMDB](https://www.themoviedb.org/settings/api) API key or read access token: posters for the sample releases and for file names you type in the live preview. Posters from your own Silo need no key. |
 
 ## Putting it on the internet
 

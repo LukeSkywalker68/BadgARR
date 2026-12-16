@@ -108,12 +108,17 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
   );
 }
 
-/** useHash follows location.hash. */
+/** useHash follows location.hash. Opening the sign-in page from any page
+ * remembers that page, so signing in returns there. */
 export function useHash() {
   const [hash, setHash] = useState(location.hash || "#/");
   useEffect(() => {
+    let last = location.hash || "#/";
     const on = () => {
-      setHash(location.hash || "#/");
+      const now = location.hash || "#/";
+      if (now.startsWith("#/signin") && !last.startsWith("#/signin") && !sessionStorage.getItem(NEXT)) rememberNext(last);
+      last = now;
+      setHash(now);
       window.scrollTo(0, 0);
     };
     window.addEventListener("hashchange", on);

@@ -18,8 +18,9 @@ func (a *App) me(w http.ResponseWriter, r *http.Request) {
 			"google": a.cfg.HasGoogle(),
 			"email":  true,
 		},
-		"emailByLog": !a.cfg.HasSMTP(),
-		"signups":    a.cfg.Signups,
+		"emailByLog":   !a.cfg.HasSMTP(),
+		"posterLookup": a.cfg.TMDBKey != "",
+		"signups":      a.cfg.Signups,
 	})
 }
 

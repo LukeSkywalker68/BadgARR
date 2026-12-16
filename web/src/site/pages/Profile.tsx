@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { errText } from "../../shared/api";
 import { Poster, type PosterBadge } from "../../shared/Poster";
+import { Icon } from "../../shared/icons";
 import { api, useApp, useLoad } from "../state";
 import type { Assignment, Kit, MappingRow, Pack, Profile, RatingSetting } from "../types";
 import { NeedUser } from "../App";
 import { defaultRatings, withPngs } from "../svg";
+import { useApply } from "../apply";
+import { posterLabel, usePosters } from "../posters";
+import { PosterStrip } from "../PosterStrip";
 
 type Loaded = { prof: Profile; kit: Kit; pack: Pack | null; rows: MappingRow[] };
 
@@ -41,8 +45,21 @@ export function ProfileEditor({ id }: { id: number }) {
 
 const SCORES: Record<string, string> = { rating_imdb: "8.4", rating_tmdb: "79%", rating_rt: "91%", rating_rt_audience: "88%" };
 
+/** scoreOf shows a title's real score when its poster came from Silo. */
+function scoreOf(id: string, ratings?: Record<string, number>) {
+  const v = ratings?.[id];
+  if (v === undefined) return SCORES[id];
+  return id === "rating_imdb" ? v.toFixed(1) : `${Math.round(v <= 10 ? v * 10 : v)}%`;
+}
+
 function Editor({ prof, kit, pack, rows }: Loaded) {
   const { toast } = useApp();
+  const { apply, element } = useApply();
+  const { silo, samples } = usePosters();
+  // The preview uses a poster from your Silo when there is one; any other
+  // can be picked under it.
+  const [posterId, setPosterId] = useState("");
+  const sample = [...silo, ...samples].find((p) => p.id === posterId) || silo[0] || samples[0];
   const d = prof.data;
   const [name, setName] = useState(prof.name);
   const [assigned, setAssigned] = useState<Record<string, Assignment>>(() => Object.fromEntries(d.assignments.map((a) => [a.target, a])));
@@ -54,6 +71,7 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
     const saved = Object.fromEntries((d.ratings || []).map((r) => [r.id, r]));
     return defaultRatings(kit.ratings).map((r) => ({ ...r, ...saved[r.id] }));
   });
+  const [positions, setPositions] = useState<Record<string, string>>(d.positions || {});
   const [showAll, setShowAll] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -95,38 +113,45 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
 
   // The poster shows one image per badge, as a title with those values would.
   const posterBadges: PosterBadge[] = [];
+  const placeOf = (badge: string) => positions[badge] || kit.defaultPositions[badge] || "top-left";
   for (const badge of kit.order) {
     const t = kit.targets.find((t) => t.badge === badge && assigned[badge + "|" + t.key]);
-    if (!t || posterBadges.length >= 4) continue;
+    if (!t) continue;
     const a = assigned[badge + "|" + t.key];
-    posterBadges.push({ key: badge, image: a.imageData || a.imageURL, text: a.name, position: kit.defaultPositions[badge] || "top-left" });
+    posterBadges.push({ key: badge, image: a.imageData || a.imageURL, text: a.name, position: placeOf(badge) });
   }
   if (manageRatings)
     for (const r of ratings.filter((r) => r.enabled)) {
       const b = kit.ratings.find((x) => x.id === r.id)!;
       const logo = b.logos.find((l) => l.key === r.logo);
-      posterBadges.push({ key: r.id, image: logo?.url, text: b.label.replace(/ \(.*\)$/, ""), position: r.position || b.defaultPosition, score: SCORES[r.id] });
+      posterBadges.push({ key: r.id, image: logo?.url, text: b.label.replace(/ \(.*\)$/, ""), position: r.position || b.defaultPosition, score: scoreOf(r.id, sample?.ratings) });
     }
 
-  const save = async () => {
+  const save = async (): Promise<boolean> => {
     setSaving(true);
+    let ok = false;
     const list = Object.values(assigned).map((a) => ({ ...a }));
     const failed = await withPngs(list, setSaveMsg);
     try {
       const saved = await api.put<Profile>("/api/profiles/" + prof.id, {
         name, packUrl: prof.packUrl, packName: prof.packName,
-        data: { assignments: list, ...opts, badgeSize: manageSize ? level : 0, manageRatings, ratings },
+        data: { assignments: list, ...opts, badgeSize: manageSize ? level : 0, manageRatings, ratings, positions },
       });
       setAssigned(Object.fromEntries(saved.data.assignments.map((a) => [a.target, a])));
       setDirty(false);
-      setSaveMsg(failed.length ? `Saved, but ${failed.length} SVG badge(s) could not be drawn: ${failed.join("; ")}` : "Saved. Silo servers using this profile pick it up within 10 minutes.");
+      setSaveMsg(failed.length ? `Saved, but ${failed.length} SVG badge(s) could not be drawn: ${failed.join("; ")}` : "Saved. Silo servers using this profile pick it up within a minute.");
       toast("Profile saved.");
+      ok = true;
     } catch (e) {
       setSaveMsg(errText(e));
       toast(errText(e));
     }
     setSaving(false);
+    return ok;
   };
+  // Sync now: save, put the profile on your Silo servers, and they apply it
+  // at their next check (within a minute).
+  const syncNow = () => apply({ profileId: prof.id, name, before: async () => (dirty ? save() : true) });
   const remove = async () => {
     if (!confirm(`Delete the profile "${prof.name}"?`)) return;
     try {
@@ -161,7 +186,10 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
           <section className="panel">
             <div className="phd"><h2>Look on posters</h2><span className="sub">A preview of a poster in Silo with this profile</span></div>
             <div className="lookbox">
-              <Poster badges={posterBadges} level={manageSize ? level : 1} title={prof.packName || "Preview"} />
+              <div className="stackp" style={{ gap: 6 }}>
+                <Poster badges={posterBadges} level={manageSize ? level : 1} title={prof.packName || "Preview"} image={sample?.image} />
+                {sample && <span className="muted small" style={{ maxWidth: 210 }}>{posterLabel(sample)}{sample.server ? ` · from ${sample.server}` : ""}</span>}
+              </div>
               <div className="lookctl">
                 <label className="toggle"><input type="checkbox" checked={manageSize} onChange={(e) => change(setManageSize)(e.target.checked)} /> Set Silo's badge size</label>
                 <div className={"sizer" + (manageSize ? "" : " off")}>
@@ -182,6 +210,10 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
                 </div>
                 {!manageSize && <p className="muted small" style={{ margin: 0 }}>Off: Silo keeps whatever badge size it has.</p>}
               </div>
+            </div>
+            <div className="pickers">
+              <h4>{silo.length ? "Poster · from your Silo, or a sample" : "Poster · connect Silo to see your own posters here"}</h4>
+              <PosterStrip items={[...silo, ...samples]} pick={sample?.id || ""} onPick={setPosterId} />
             </div>
           </section>
 
@@ -221,7 +253,8 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
             <span className="muted small">Pick the badge each Silo value shows. Values left on Silo's own text badge keep Silo's look.</span>
             <label className="toggle"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show every Silo value</label>
           </div>
-          <Values kit={kit} assigned={assigned} suggested={suggested} choices={choices} showAll={showAll} onChange={setValue} />
+          <Values kit={kit} assigned={assigned} suggested={suggested} choices={choices} showAll={showAll} onChange={setValue}
+            placeOf={placeOf} onPlace={(badge, pos) => (setPositions((p) => ({ ...p, [badge]: pos })), setDirty(true))} />
         </div>
         <aside className="sidecol">
           <section className="panel">
@@ -234,21 +267,23 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
           </section>
           <section className="panel">
             <div className="stack">
-              <button className="btn primary" onClick={save} disabled={saving}>{saving ? "Saving…" : dirty ? "Save changes" : "Save profile"}</button>
-              <a className="btn" href="#/servers">Send to a Silo server</a>
+              <button className="btn primary" onClick={syncNow} disabled={saving}><Icon name="sync" />Sync now</button>
+              <button className="btn" onClick={save} disabled={saving}>{saving ? "Saving…" : dirty ? "Save changes" : "Save profile"}</button>
               <button className="btn ghost" onClick={remove}>Delete profile</button>
             </div>
             <p className="muted small" style={{ margin: "10px 0 0" }}>{saveMsg}</p>
           </section>
         </aside>
       </div>
+      {element}
     </>
   );
 }
 
-function Values({ kit, assigned, suggested, choices, showAll, onChange }: {
+function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace }: {
   kit: Kit; assigned: Record<string, Assignment>; suggested: Record<string, string[]>;
   choices: { name: string; imageURL: string }[]; showAll: boolean; onChange: (target: string, imageURL: string) => void;
+  placeOf: (badge: string) => string; onPlace: (badge: string, pos: string) => void;
 }) {
   const panels = kit.order
     .map((badge) => {
@@ -259,6 +294,12 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange }: {
           <div className="phd">
             <h2>{kit.badges[badge] || badge}</h2>
             <span className="sub">{list.filter((t) => assigned[badge + "|" + t.key]).length} of {list.length} with an image</span>
+            <label className="place">
+              <span>Place</span>
+              <select className="field" value={placeOf(badge)} onChange={(e) => onPlace(badge, e.target.value)} aria-label={(kit.badges[badge] || badge) + " place on posters"}>
+                {kit.positions.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+              </select>
+            </label>
           </div>
           <div className="vrows">
             {list.map((t) => {

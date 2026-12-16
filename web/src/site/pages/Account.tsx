@@ -12,7 +12,8 @@ export function SignIn({ error }: { error: string }) {
   const [msg, setMsg] = useState<{ text: string; cls: string } | null>(error ? { text: error, cls: "bad" } : null);
   const [busy, setBusy] = useState(false);
   if (me.user) {
-    location.hash = "#/";
+    // Signed in: the app goes back to where sign-in started (or home).
+    if (!sessionStorage.getItem("badgarr.next")) location.hash = "#/";
     return null;
   }
   const s = me.signIn;

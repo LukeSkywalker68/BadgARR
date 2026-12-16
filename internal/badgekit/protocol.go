@@ -45,6 +45,9 @@ type Apply struct {
 	// Ratings sets Silo's rating badges; nil leaves them as they are. Older
 	// plug-ins ignore it.
 	Ratings []RatingSetting `json:"ratings,omitempty"`
+	// Positions places badges (badge id -> one of Positions); badges not
+	// named keep their place. Older plug-ins ignore it.
+	Positions map[string]string `json:"positions,omitempty"`
 }
 
 // SyncFormat is the version of SyncPayload; new fields keep it.
