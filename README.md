@@ -228,8 +228,4 @@ not re-host them.
 - Pack badges and FR's streaming logos are not bundled: the one you pick is downloaded from its
   creator's site into your badge.
 
-**Moving from the old "Badgarr" plug-in (`silo-plugin-nuvio-badges`):** uninstall it and remove its
-repository in Silo, then install this one. It recognises the old plug-in's badge images and cleans
-them up.
-
 MIT licensed.
