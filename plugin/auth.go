@@ -16,7 +16,7 @@ import (
 // Silo sign-in (docs/connect.md §1). The plug-in signs in the way Silo's TV
 // apps do: it asks for a device code, an administrator approves it on Silo's
 // /activate page, and the plug-in keeps the token pair in its private
-// instance state. An API key in the settings takes precedence.
+// instance state.
 
 const (
 	deviceName     = "BadgARR plug-in"
@@ -81,7 +81,7 @@ type connectRun struct {
 
 // errPrimaryPIN is the plain refusal when the account's main profile is
 // locked with a PIN: a sign-in cannot act as it without the PIN.
-var errPrimaryPIN = errors.New("Silo's main profile has a PIN, so the plug-in cannot act as it; paste an admin API key in the plug-in's settings instead")
+var errPrimaryPIN = errors.New("Silo's main profile has a PIN, so the plug-in cannot act as it; remove the PIN from the main profile in Silo, then press Connect to Silo again")
 
 // sessionEnded is the message once Silo refused to renew the sign-in.
 const sessionEnded = "Silo ended the plug-in's sign-in (it was signed out or expired). Press Connect to Silo to sign in again."
@@ -416,7 +416,7 @@ func (a *siloAuth) Connect(ctx context.Context, c *SiloClient) (ConnectState, er
 	switch {
 	case resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusCreated:
 	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusMethodNotAllowed:
-		return ConnectState{}, errors.New("this Silo server does not offer device sign-in; paste an administrator API key in the plug-in's settings instead")
+		return ConnectState{}, errors.New("this Silo server does not offer device sign-in; update Silo to a version that does")
 	case resp.StatusCode == http.StatusTooManyRequests:
 		return ConnectState{}, errors.New("Silo is limiting sign-ins right now; try again in a minute")
 	default:

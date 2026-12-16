@@ -50,7 +50,6 @@ export function Servers() {
         </div>
         <aside className="sidecol">
           <Connect />
-          <ManualLink profiles={data.profiles} reload={reload} />
         </aside>
       </div>
     </>
@@ -95,62 +94,6 @@ function Connect() {
   );
 }
 
-function ManualLink({ profiles, reload }: { profiles: ProfileSummary[]; reload: () => void }) {
-  const { toast } = useApp();
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [profileId, setProfileId] = useState<string>(profiles[0] ? String(profiles[0].id) : "");
-  const [locked, setLocked] = useState(true);
-  const [link, setLink] = useState("");
-  const add = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const r = await api.post<{ link: string }>("/api/servers", { name, profileId: profileId ? +profileId : null, locked });
-      setLink(r.link);
-    } catch (err) {
-      toast(errText(err));
-    }
-  };
-  return (
-    <section className="panel">
-      <div className="phd">
-        <h2>Add a server by link</h2>
-        {!open && !link && <button className="btn sm ghost" onClick={() => setOpen(true)}>Show</button>}
-      </div>
-      {!open && !link && <p className="muted small" style={{ margin: 0 }}>For setups where pairing can't work: BadgARR makes a secret sync link to paste into the plug-in's settings.</p>}
-      {open && !link && (
-        <form className="stack" onSubmit={add}>
-          <input className="field" placeholder="Name, such as Living room" maxLength={60} required value={name} onChange={(e) => setName(e.target.value)} />
-          <ProfileSelect profiles={profiles} value={profileId} onChange={setProfileId} />
-          <label className="toggle"><input type="checkbox" checked={locked} onChange={(e) => setLocked(e.target.checked)} /> Remove badge images Silo no longer uses</label>
-          <button className="btn primary" type="submit">Make a link</button>
-        </form>
-      )}
-      {link && (
-        <LinkBox link={link}>
-          <button className="btn sm" style={{ marginTop: 10 }} onClick={() => (setLink(""), setOpen(false), reload())}>Done</button>
-        </LinkBox>
-      )}
-    </section>
-  );
-}
-
-function LinkBox({ link, children }: { link: string; children?: React.ReactNode }) {
-  return (
-    <div className="linkbox">
-      <b>Sync link</b>
-      <span className="muted small">Copy it now: BadgARR shows it only this once.</span>
-      <CopyBox value={link} label="Sync link" />
-      <ol className="steps">
-        <li>In Silo, open <b>Admin › Plugins › BadgARR</b> settings.</li>
-        <li>Paste the link under <b>Manual sync link</b> and save.</li>
-        <li>The plug-in syncs within a minute; this page then shows <b>Synced</b>.</li>
-      </ol>
-      {children}
-    </div>
-  );
-}
-
 export function ProfileSelect({ profiles, value, onChange }: { profiles: ProfileSummary[]; value: string; onChange: (v: string) => void }) {
   return (
     <select className="field" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Profile">
@@ -165,7 +108,6 @@ function ServerCard({ v, profiles, reload }: { v: Server; profiles: ProfileSumma
   const [name, setName] = useState(v.name);
   const [profileId, setProfileId] = useState(v.profileId ? String(v.profileId) : "");
   const [locked, setLocked] = useState(v.locked);
-  const [link, setLink] = useState("");
   const dirty = name !== v.name || profileId !== (v.profileId ? String(v.profileId) : "") || locked !== v.locked;
   const r = v.report;
   const save = async () => {
@@ -177,16 +119,8 @@ function ServerCard({ v, profiles, reload }: { v: Server; profiles: ProfileSumma
       toast(errText(e));
     }
   };
-  const newLink = async () => {
-    if (!confirm("Make a new sync link? The current link stops working, so Silo must be paired again or get the new link.")) return;
-    try {
-      setLink((await api.post<{ link: string }>(`/api/servers/${v.id}/link`)).link);
-    } catch (e) {
-      toast(errText(e));
-    }
-  };
   const remove = async () => {
-    if (!confirm(`Remove "${v.name}"? Its link stops working; Silo keeps the badges it has.`)) return;
+    if (!confirm(`Remove "${v.name}"? Its plug-in stops getting changes (pair it again to reconnect); Silo keeps the badges it has.`)) return;
     try {
       await api.del("/api/servers/" + v.id);
       toast("Removed.");
@@ -208,7 +142,7 @@ function ServerCard({ v, profiles, reload }: { v: Server; profiles: ProfileSumma
         {!v.lastSeen ? (
           <>
             <span className="pill-s wait">Waiting for Silo</span>
-            <span className="muted small">The plug-in has not checked in yet.</span>
+            <span className="muted small">The plug-in has not checked in yet. To connect it again, pair it from Silo and pick “Replace the link of {v.name}”.</span>
           </>
         ) : (
           <>
@@ -220,10 +154,8 @@ function ServerCard({ v, profiles, reload }: { v: Server; profiles: ProfileSumma
       </div>
       <div className="sbtns">
         <button className="btn primary sm" onClick={save} disabled={!dirty}>Save</button>
-        <button className="btn sm" onClick={newLink}>Make a new link</button>
         <button className="btn ghost sm" onClick={remove}>Remove</button>
       </div>
-      {link && <LinkBox link={link} />}
     </section>
   );
 }

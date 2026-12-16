@@ -78,17 +78,13 @@ func TestCatalogManifestDecodesLikeSilo(t *testing.T) {
 		t.Fatalf("decoded manifest: id %q checksum %q", got.GetPluginId(), got.GetChecksum())
 	}
 	schema := got.GetGlobalConfigSchema()
-	if len(got.GetHttpRoutes()) != len(m.GetHttpRoutes()) || len(schema) != 2 || schema[0].GetKey() != "silo" || schema[1].GetKey() != "badgarr" {
+	// Only the optional Silo address is left: no API key, no sync link.
+	if len(got.GetHttpRoutes()) != len(m.GetHttpRoutes()) || len(schema) != 1 || schema[0].GetKey() != "silo" || schema[0].GetRequired() {
 		t.Fatalf("routes or config schema lost in the catalog manifest")
 	}
-	if schema[0].GetRequired() || schema[1].GetRequired() {
-		t.Fatal("config groups must be optional")
-	}
-	if c := schema[0].GetAdminForm().GetFields()[0].GetControl(); c != pluginv1.AdminFormControl_ADMIN_FORM_CONTROL_PASSWORD {
-		t.Fatalf("api_key control = %v", c)
-	}
-	if f := schema[1].GetAdminForm().GetFields()[0]; f.GetKey() != "link" || !f.GetSecret() {
-		t.Fatalf("link field: %v", f)
+	fields := schema[0].GetAdminForm().GetFields()
+	if len(fields) != 1 || fields[0].GetKey() != "server_url" || fields[0].GetControl() != pluginv1.AdminFormControl_ADMIN_FORM_CONTROL_TEXT {
+		t.Fatalf("settings fields: %v", fields)
 	}
 	if u := got.GetCapabilities()[0].GetIconUrl(); !strings.HasSuffix(u, "/BadgARR/main/plugin/assets/logo.png") {
 		t.Fatalf("icon_url %q", u)

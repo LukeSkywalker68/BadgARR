@@ -126,11 +126,6 @@ function SiloCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
             <button className="btn ghost sm" disabled={busy === "disconnect"} onClick={() => confirm("Disconnect BadgARR from Silo? It stops changing badges until you connect again.") && act("disconnect", () => api.post("api/silo/disconnect"), "Disconnected from Silo.")}>Disconnect</button>
           </div>
         </>
-      ) : silo.method === "apikey" ? (
-        <>
-          <p className="pline">Using the administrator API key from this plug-in's settings.</p>
-          {silo.message && <div className={"rmsg" + (silo.ok ? "" : " bad")}>{silo.message}</div>}
-        </>
       ) : (
         <>
           <p className="pline">BadgARR needs your permission to change Silo's poster badges. Press <b>Connect</b>, then <b>Approve</b> in the Silo tab that opens.</p>
@@ -139,7 +134,6 @@ function SiloCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
           <div className="pbtns">
             <button className="btn primary" onClick={start} disabled={busy === "connect"}>{busy === "connect" ? "Starting…" : "Connect to Silo"}</button>
           </div>
-          <p className="muted small" style={{ margin: "10px 0 0" }}>Or paste an administrator API key in this plug-in's settings (Admin › Plugins › BadgARR).</p>
         </>
       )}
     </Step>
@@ -187,11 +181,10 @@ function BadgarrCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
           <div className="pbtns">
             <button className="btn primary" disabled={b.running || busy === "sync"} onClick={() => act("sync", () => api.post("api/badgarr/sync"))}><Icon name="sync" />Sync now</button>
             {b.badgarrUrl && <a className="btn" href={b.badgarrUrl.replace(/\/$/, "") + "/#/servers"} target="_blank" rel="noopener"><Icon name="ext" />Open BadgARR</a>}
-            {b.source === "paired" && (
+            {b.linked && (
               <button className="btn ghost sm" disabled={busy === "unlink"} onClick={() => confirm("Unpair from BadgARR? Silo keeps the badges it has but stops getting changes.") && act("unlink", () => api.post("api/badgarr/unlink"), "Unpaired from BadgARR.")}>Unpair</button>
             )}
           </div>
-          {b.source === "settings" && <p className="muted small" style={{ margin: "10px 0 0" }}>Using the manual sync link from this plug-in's settings.</p>}
         </>
       ) : (
         <>
@@ -201,7 +194,6 @@ function BadgarrCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
             <input className="field" type="url" required placeholder="https://badgarr.example.com" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="BadgARR address" />
             <button className="btn primary" disabled={busy === "pair"}>{busy === "pair" ? "Asking…" : "Pair"}</button>
           </form>
-          <p className="muted small" style={{ margin: "10px 0 0" }}>Or paste a sync link from BadgARR's Silo servers page in this plug-in's settings.</p>
         </>
       )}
     </Step>

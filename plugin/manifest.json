@@ -5,17 +5,32 @@
   "silo_api_version": "v1",
   "category": "Appearance",
   "supported_platforms": [
-    { "os": "darwin", "arch": "arm64" },
-    { "os": "freebsd", "arch": "amd64" },
-    { "os": "freebsd", "arch": "arm64" },
-    { "os": "linux", "arch": "amd64" },
-    { "os": "linux", "arch": "arm64" }
+    {
+      "os": "darwin",
+      "arch": "arm64"
+    },
+    {
+      "os": "freebsd",
+      "arch": "amd64"
+    },
+    {
+      "os": "freebsd",
+      "arch": "arm64"
+    },
+    {
+      "os": "linux",
+      "arch": "amd64"
+    },
+    {
+      "os": "linux",
+      "arch": "arm64"
+    }
   ],
   "presentation": {
     "display_name": "BadgARR",
     "summary": "Connects Silo to your BadgARR website: poster badge packs, badge size and Kometa-style rating badges chosen on the website, applied to Silo automatically.",
-    "description_markdown": "BadgARR is a self-hosted website where you build profiles for Silo's Poster badges: badge images from badge packs, the badge size and Kometa-style rating badges. This plug-in connects a Silo server to it.\n\n- **Connect to Silo:** the plug-in signs in to its own Silo the way Silo's TV apps do. An administrator approves an eight-digit code once.\n- **Pair with BadgARR:** enter your website's address and approve the code there. The plug-in collects its secret sync link by itself.\n- **Sync:** every 10 minutes, or when you press **Sync now**, the plug-in checks the profile the website chose for this server and applies it: it uploads the badge images to Silo's badge image library and writes the server-wide Poster badges default (Admin > Configure > Server > Appearance > Poster badges).\n\nThe plug-in page shows the badges Silo shows now. Everything else is chosen on the website. The plug-in always calls out; the website needs no access to Silo.",
-    "setup_markdown": "1. Install the plug-in and open **BadgARR** from the admin sidebar.\n2. Press **Connect to Silo** and approve the code in Silo (it opens in a new tab).\n3. Press **Pair with BadgARR**, enter your BadgARR website's address and approve the code on the website.\n4. Choose the profile for this server on the website. Packs, badge size and rating badges are all chosen there; the plug-in applies them.\n\nWithout the sign-in, paste an administrator API key in this plug-in's settings (*Silo API key*). Without pairing, paste the sync link from the website's Silo servers page (*Manual sync link*).",
+    "description_markdown": "BadgARR is a self-hosted website where you build profiles for Silo's Poster badges: badge images from badge packs, the badge size and Kometa-style rating badges. This plug-in connects a Silo server to it.\n\n- **Connect to Silo:** the plug-in signs in to its own Silo the way Silo's TV apps do. An administrator approves an eight-digit code once.\n- **Pair with BadgARR:** enter your website's address and approve the code there. The plug-in collects its secret sync link by itself.\n- **Sync:** every minute (and at once on **Sync now**), the plug-in checks the profile the website chose for this server and applies it: it uploads the badge images to Silo's badge image library and writes the server-wide Poster badges default (Admin > Configure > Server > Appearance > Poster badges).\n\nThe plug-in page shows the badges Silo shows now. Everything else is chosen on the website. The plug-in always calls out; the website needs no access to Silo.",
+    "setup_markdown": "1. Install the plug-in and open **BadgARR** from the admin sidebar.\n2. Press **Connect to Silo** and approve the code in Silo (it opens in a new tab).\n3. Press **Pair with BadgARR**, enter your BadgARR website's address and approve the code on the website.\n4. Choose the profile for this server on the website. Packs, badge size and rating badges are all chosen there; the plug-in applies them.",
     "source_url": "https://github.com/LukeSkywalker68/BadgARR",
     "support_url": "https://github.com/LukeSkywalker68/BadgARR/issues",
     "changelog_url": "https://github.com/LukeSkywalker68/BadgARR/releases",
@@ -41,60 +56,94 @@
       "navigation_label": "BadgARR",
       "navigation_kind": "admin"
     },
-    { "id": "assets", "method": "GET", "path": "/assets/*", "access": "admin" },
-    { "id": "status", "method": "GET", "path": "/api/status", "access": "admin" },
-    { "id": "current", "method": "GET", "path": "/api/current", "access": "admin" },
-    { "id": "badge-image", "method": "GET", "path": "/api/badge-image/*", "access": "admin" },
-    { "id": "silo-connect", "method": "POST", "path": "/api/silo/connect", "access": "admin" },
-    { "id": "silo-cancel", "method": "POST", "path": "/api/silo/cancel", "access": "admin" },
-    { "id": "silo-disconnect", "method": "POST", "path": "/api/silo/disconnect", "access": "admin" },
-    { "id": "badgarr-pair", "method": "POST", "path": "/api/badgarr/pair", "access": "admin" },
-    { "id": "badgarr-pair-cancel", "method": "POST", "path": "/api/badgarr/pair/cancel", "access": "admin" },
-    { "id": "badgarr-unlink", "method": "POST", "path": "/api/badgarr/unlink", "access": "admin" },
-    { "id": "badgarr-sync", "method": "POST", "path": "/api/badgarr/sync", "access": "admin" },
-    { "id": "jobs", "method": "GET", "path": "/api/jobs/*", "access": "admin" }
+    {
+      "id": "assets",
+      "method": "GET",
+      "path": "/assets/*",
+      "access": "admin"
+    },
+    {
+      "id": "status",
+      "method": "GET",
+      "path": "/api/status",
+      "access": "admin"
+    },
+    {
+      "id": "current",
+      "method": "GET",
+      "path": "/api/current",
+      "access": "admin"
+    },
+    {
+      "id": "badge-image",
+      "method": "GET",
+      "path": "/api/badge-image/*",
+      "access": "admin"
+    },
+    {
+      "id": "silo-connect",
+      "method": "POST",
+      "path": "/api/silo/connect",
+      "access": "admin"
+    },
+    {
+      "id": "silo-cancel",
+      "method": "POST",
+      "path": "/api/silo/cancel",
+      "access": "admin"
+    },
+    {
+      "id": "silo-disconnect",
+      "method": "POST",
+      "path": "/api/silo/disconnect",
+      "access": "admin"
+    },
+    {
+      "id": "badgarr-pair",
+      "method": "POST",
+      "path": "/api/badgarr/pair",
+      "access": "admin"
+    },
+    {
+      "id": "badgarr-pair-cancel",
+      "method": "POST",
+      "path": "/api/badgarr/pair/cancel",
+      "access": "admin"
+    },
+    {
+      "id": "badgarr-unlink",
+      "method": "POST",
+      "path": "/api/badgarr/unlink",
+      "access": "admin"
+    },
+    {
+      "id": "badgarr-sync",
+      "method": "POST",
+      "path": "/api/badgarr/sync",
+      "access": "admin"
+    },
+    {
+      "id": "jobs",
+      "method": "GET",
+      "path": "/api/jobs/*",
+      "access": "admin"
+    }
   ],
   "global_config_schema": [
     {
       "key": "silo",
-      "title": "Silo API key (optional)",
-      "description": "Connect to Silo on the plug-in page usually makes this unnecessary. An administrator API key here takes precedence over that sign-in; use it when the sign-in cannot act for you (for example when Silo's main profile has a PIN).",
-      "json_schema": "{\"type\":\"object\",\"properties\":{\"api_key\":{\"type\":\"string\"},\"server_url\":{\"type\":\"string\"}},\"additionalProperties\":false}",
+      "title": "Silo address (optional)",
+      "description": "Leave this empty: the plug-in finds Silo by itself. Set it only if the BadgARR page says it cannot reach Silo.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"server_url\":{\"type\":\"string\"}},\"additionalProperties\":false}",
       "required": false,
       "admin_form": {
-        "submit_label": "Save Silo API key",
+        "submit_label": "Save Silo address",
         "fields": [
-          {
-            "key": "api_key",
-            "label": "Admin API key",
-            "description": "API key of an administrator account. Leave empty to use Connect to Silo on the plug-in page.",
-            "control": "ADMIN_FORM_CONTROL_PASSWORD",
-            "secret": true
-          },
           {
             "key": "server_url",
-            "label": "Silo server URL (optional)",
-            "description": "Leave empty to use Silo's internal address. Example: http://127.0.0.1:8090",
+            "label": "Silo address",
+            "description": "Example: http://127.0.0.1:8090",
             "control": "ADMIN_FORM_CONTROL_TEXT"
-          }
-        ]
-      }
-    },
-    {
-      "key": "badgarr",
-      "title": "Manual sync link (optional)",
-      "description": "Pairing on the plug-in page usually makes this unnecessary. A link here takes precedence over pairing. Get one on your BadgARR website's Silo servers page (Add a server by link).",
-      "json_schema": "{\"type\":\"object\",\"properties\":{\"link\":{\"type\":\"string\"}},\"additionalProperties\":false}",
-      "required": false,
-      "admin_form": {
-        "submit_label": "Save sync link",
-        "fields": [
-          {
-            "key": "link",
-            "label": "Sync link",
-            "description": "Looks like https://badgarr.example.com/sync/bgr_… Keep it secret: anyone with it can see this server's badge setup.",
-            "control": "ADMIN_FORM_CONTROL_PASSWORD",
-            "secret": true
           }
         ]
       }

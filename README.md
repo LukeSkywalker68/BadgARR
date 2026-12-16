@@ -103,14 +103,13 @@ last sync.
 
 Silo calls BadgARR, never the other way round: BadgARR needs no access to Silo.
 
-**The API way instead:** for step 2, paste an administrator **API key** in the plug-in's settings
-(Admin › Plugins › BadgARR › settings). For step 3, use **Add a server by link** on BadgARR's
-**Silo servers** page and paste that sync link in the plug-in's settings.
-[docs/connect.md](docs/connect.md) describes every call.
-
 **Moving from the old "Badgarr" plug-in (`silo-plugin-nuvio-badges`):** uninstall it and remove
 its repository in Silo, then follow the steps above. The new plug-in recognises the badge images
 the old one imported and cleans them up.
+
+**Updating from BadgARR 0.3 or 0.4:** the plug-in no longer has an API key or a manual sync link
+in its settings. A sync link you saved there is taken over as the paired link on its own; with an
+API key, press **Connect to Silo** once.
 
 ## Settings (.env)
 

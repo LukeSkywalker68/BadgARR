@@ -32,10 +32,7 @@ in the way Silo's TV apps do ([Silo device sign-in](https://github.com/Silo-Serv
 
 Admin routes act as the account's primary profile. If Silo refuses a request without a profile,
 the plug-in reads `GET /api/v2/profiles`, picks the primary profile and sends `X-Profile-Id`. A
-primary profile with a PIN cannot be used this way: use an API key instead.
-
-**API key instead:** an administrator API key pasted in the plug-in's settings (Admin › Plugins ›
-BadgARR › settings › *Silo API key*) takes precedence over the sign-in.
+primary profile with a PIN cannot be used this way: remove the PIN first.
 
 ## 2. The plug-in pairs with the website
 
@@ -51,10 +48,6 @@ Pairing gives the plug-in its secret sync link without copying it by hand.
 
 `verifyUrl` is `<website>/#/pair?code=12345678`. A request lives 15 minutes. Codes and device
 codes are stored only as hashes. `/pair/start` and `/pair/poll` are rate-limited per address.
-
-**Sync link instead (the API option):** on the website's Silo servers page, *Add a server by
-link* shows a sync link once; paste it in the plug-in's settings under *Manual sync link*. A
-link in the settings takes precedence over pairing.
 
 ## 3. The sync link
 
@@ -135,11 +128,15 @@ Errors answer `{"error": "…"}` in plain words.
 }
 ```
 
-- `silo.method`: `session` (signed in), `apikey` (key in the settings) or `""` (not connected).
+- `silo.method`: `session` (signed in) or `""` (not connected).
 - `silo.connect` and `badgarr.pair` are `null` unless a sign-in or pairing is waiting or just
   failed. `state` is `pending`, `opened` (Silo only: someone opened the code), `denied`,
   `expired` or `failed`.
-- `badgarr.source`: `paired`, `settings` (manual link) or `""`.
+- `badgarr.source`: `paired` or `""`.
+
+The plug-in's only setting is an optional Silo address, for when the address Silo gives the
+plug-in is not reachable. Versions 0.3 and 0.4 also had an API key and a manual sync link there;
+a saved link is taken over as the paired link once.
 
 `Current`:
 
