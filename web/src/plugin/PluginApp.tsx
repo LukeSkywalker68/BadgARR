@@ -9,6 +9,47 @@ import type { Current, Job, Status } from "./types";
 // Paths are relative: the page lives under /api/v2/plugin-content/plugins/<id>/.
 const api = makeApi();
 
+// Approval pages (Silo's /activate, BadgARR's pairing page) open in a small
+// window this page closes once the approval went through. A blocked pop-up
+// falls back to a new tab.
+let approveWindow: Window | null = null;
+function popupFeatures() {
+  const w = Math.min(520, screen.availWidth), h = Math.min(760, screen.availHeight);
+  const left = Math.max(0, Math.round((screen.availWidth - w) / 2)), top = Math.max(0, Math.round((screen.availHeight - h) / 3));
+  return `popup=yes,width=${w},height=${h},left=${left},top=${top}`;
+}
+/** openApprove opens url in the approval window, right away (a click). */
+function openApprove(url: string) {
+  approveWindow = window.open(url, "badgarr-approve", popupFeatures());
+  if (!approveWindow) window.open(url, "_blank");
+  else approveWindow.focus();
+}
+/** preopenApprove opens the window during the click, before the address is
+ * known: browsers block pop-ups opened after waiting for a server. */
+function preopenApprove() {
+  approveWindow = window.open("", "badgarr-approve", popupFeatures());
+  try {
+    approveWindow?.document.write("<title>BadgARR</title><body style='background:#0e0d14;color:#8f8ba3;font:15px system-ui;display:grid;place-items:center;height:90vh'>Getting a code…</body>");
+  } catch {
+    /* not ours to write */
+  }
+}
+/** sendApprove points the window opened by preopenApprove at url. */
+function sendApprove(url: string) {
+  if (approveWindow && !approveWindow.closed) {
+    approveWindow.location.href = url;
+    approveWindow.focus();
+  } else openApprove(url);
+}
+function closeApprove() {
+  try {
+    approveWindow?.close();
+  } catch {
+    /* already gone */
+  }
+  approveWindow = null;
+}
+
 export function PluginApp() {
   const [status, setStatus] = useState<Status | null>(null);
   const [error, setError] = useState("");
@@ -23,6 +64,22 @@ export function PluginApp() {
       setError(errText(e));
     }
   }, []);
+
+  // When an approval goes through, close its window and say so here.
+  const prev = useRef<Status | null>(null);
+  useEffect(() => {
+    const p = prev.current;
+    prev.current = status;
+    if (!p || !status) return;
+    if (!(p.silo.method && p.silo.ok) && status.silo.method && status.silo.ok) {
+      closeApprove();
+      setNote({ text: `Connected to Silo${status.silo.account ? ` as ${status.silo.account}` : ""}.${status.badgarr.linked ? "" : " Next: pair with BadgARR."}` });
+    }
+    if (!p.badgarr.linked && status.badgarr.linked) {
+      closeApprove();
+      setNote({ text: `Paired with BadgARR${status.badgarr.server ? ` as “${status.badgarr.server}”` : ""}. ${status.badgarr.profile ? `Applying “${status.badgarr.profile}”…` : "Pick a profile for this server on BadgARR."}` });
+    }
+  }, [status]);
 
   // Poll quickly while something is waiting or running.
   const waiting = !!status && (!!status.silo.connect?.state?.match(/pending|opened/) || status.badgarr.pair?.state === "pending" || status.badgarr.running);
@@ -91,7 +148,7 @@ function CodeBox({ code, expiresAt, opened, children }: { code: string; expiresA
     <div className="pcode">
       <div className="paircode mono">{code}</div>
       <span className="muted small">
-        {opened ? "Opened: finish there and press Approve." : "Waiting for approval"} · expires {until(expiresAt)}
+        {opened ? "Opened: press Approve there." : "Approve in the window that opened"} · it closes by itself · expires {until(expiresAt)}
       </span>
       <div className="pbtns">{children}</div>
     </div>
@@ -103,12 +160,19 @@ function SiloCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
   const c = silo.connect;
   const pending = !!c && (c.state === "pending" || c.state === "opened");
   const connected = !!silo.method && silo.ok;
-  const openSilo = (path: string) => window.open(new URL(path, location.origin).toString(), "_blank", "noopener");
-  const start = () =>
+  const openSilo = (path: string) => openApprove(new URL(path, location.origin).toString());
+  const start = () => {
+    preopenApprove();
     act("connect", async () => {
-      const r = await api.post<{ activatePath: string }>("api/silo/connect");
-      openSilo(r.activatePath);
+      try {
+        const r = await api.post<{ activatePath: string }>("api/silo/connect");
+        sendApprove(new URL(r.activatePath, location.origin).toString());
+      } catch (e) {
+        closeApprove();
+        throw e;
+      }
     });
+  };
   return (
     <Step n={1} done={connected} title="Connect to Silo"
       extra={silo.method ? <span className={"pill-s " + (silo.ok ? "ok" : "bad")}>{silo.ok ? "Connected" : "Problem"}</span> : <span className="pill-s wait">Not connected</span>}>
@@ -119,7 +183,8 @@ function SiloCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
         </CodeBox>
       ) : silo.method === "session" ? (
         <>
-          <p className="pline">Signed in to Silo{silo.account ? <> as <b>{silo.account}</b></> : null}. BadgARR uses this to upload badge images and save the Poster badges.</p>
+          {silo.ok && <div className="pok"><Icon name="check" />Connected to Silo{silo.account ? <> as <b>{silo.account}</b></> : null}</div>}
+          <p className="pline">BadgARR uses this sign-in to upload badge images and save the Poster badges.</p>
           {silo.message && <div className={"rmsg" + (silo.ok ? "" : " bad")}>{silo.message}</div>}
           <div className="pbtns">
             {!silo.ok && <button className="btn primary" onClick={start} disabled={busy === "connect"}>Connect again</button>}
@@ -151,9 +216,15 @@ function BadgarrCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
   const pair = (e: React.FormEvent) => {
     e.preventDefault();
     localStorage.setItem(URL_KEY, url.trim());
+    preopenApprove();
     act("pair", async () => {
-      const r = await api.post<{ verifyUrl: string }>("api/badgarr/pair", { url: url.trim() });
-      window.open(r.verifyUrl, "_blank", "noopener");
+      try {
+        const r = await api.post<{ verifyUrl: string }>("api/badgarr/pair", { url: url.trim() });
+        sendApprove(r.verifyUrl);
+      } catch (e) {
+        closeApprove();
+        throw e;
+      }
     });
   };
   const head = b.linked ? (
@@ -165,11 +236,12 @@ function BadgarrCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
     <Step n={2} done={b.linked && b.ok} title="Pair with BadgARR" extra={head}>
       {pending ? (
         <CodeBox code={p!.userCode} expiresAt={p!.expiresAt}>
-          <a className="btn primary" href={p!.verifyUrl} target="_blank" rel="noopener">Open BadgARR to approve</a>
+          <button className="btn primary" onClick={() => openApprove(p!.verifyUrl)}>Open BadgARR to approve</button>
           <button className="btn ghost" disabled={busy === "pcancel"} onClick={() => act("pcancel", () => api.post("api/badgarr/pair/cancel"))}>Cancel</button>
         </CodeBox>
       ) : b.linked ? (
         <>
+          {b.ok && <div className="pok"><Icon name="check" />Paired with BadgARR{b.badgarrUrl ? <> at <b>{b.badgarrUrl.replace(/^https?:\/\//, "")}</b></> : null}</div>}
           <div className="facts pfacts">
             <div className="stat"><b>{b.server || "—"}</b><span>server in BadgARR</span></div>
             <div className="stat"><b>{b.profile || "No profile"}</b><span>profile</span></div>

@@ -88,9 +88,10 @@ function Approve({ code }: { code: string }) {
         {req.silo && <p className="muted small" style={{ margin: 0 }}>Silo address: <span className="mono">{req.silo}</span></p>}
 
         {done === "approved" && (
-          <div className="msg ok">Approved. The plug-in picks up its link within a few seconds and applies the profile. <a href="#/servers">See your Silo servers</a></div>
+          <div className="msg ok">Approved: “{nm}” is connected. The plug-in picks up its link within a few seconds and applies the profile; you can close this window.</div>
         )}
-        {done === "denied" && <div className="msg">The request was denied; that Silo server is not connected.</div>}
+        {done === "denied" && <div className="msg">The request was denied; that Silo server is not connected. You can close this window.</div>}
+        {done && <CloseRow />}
         {!done && req.status !== "pending" && (
           <div className="msg bad">
             This code was {req.status === "expired" ? "not approved in time" : "already used"}. Start again in Silo.
@@ -117,6 +118,19 @@ function Approve({ code }: { code: string }) {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** CloseRow closes a window Silo opened for the approval; a tab the browser
+ * will not close says so instead. */
+function CloseRow() {
+  const [tried, setTried] = useState(false);
+  return (
+    <div className="pairbtns">
+      <button className="btn primary" onClick={() => (window.close(), setTried(true))}>Close this window</button>
+      <a className="btn ghost" href="#/servers">Silo servers</a>
+      {tried && <p className="muted small" style={{ gridColumn: "1 / -1", margin: 0 }}>Your browser kept this tab open: close it yourself, then go back to Silo.</p>}
     </div>
   );
 }
