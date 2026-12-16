@@ -1,6 +1,7 @@
 # BadgARR stack. Works with `docker compose up -d` (settings from a .env file
 # next to it) or as a Git stack in Dockhand / Portainer (settings in the
-# stack's environment variables). Only BADGARR_BASE_URL is required.
+# stack's environment variables). Only BADGARR_BASE_URL is required; every
+# setting is explained in .env.example and in the README.
 services:
   badgarr:
     image: ghcr.io/lukeskywalker68/badgarr:${BADGARR_TAG:-latest}
@@ -26,6 +27,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
       BADGARR_TRUST_PROXY: ${BADGARR_TRUST_PROXY:-0}
+      BADGARR_ALLOW_PRIVATE_FETCH: ${BADGARR_ALLOW_PRIVATE_FETCH:-0}
       TMDB_API_KEY: ${TMDB_API_KEY:-}
     volumes:
       - badgarr-data:/data

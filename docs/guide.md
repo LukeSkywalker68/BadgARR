@@ -1,0 +1,240 @@
+# BadgARR guide
+
+From nothing to badges on your Silo posters, step by step. It takes about ten minutes.
+
+You need:
+
+- A **Silo** server, and an administrator account on it.
+- A machine with **Docker** to run BadgARR: the Silo machine itself is fine.
+
+<p align="center"><img src="images/silo-posters.jpg" width="760" alt="Posters in Silo with badges from BadgARR"></p>
+
+**Contents**
+
+1. [Run BadgARR](#1-run-badgarr)
+2. [Sign in](#2-sign-in)
+3. [Pick a badge pack](#3-pick-a-badge-pack)
+4. [Make a profile](#4-make-a-profile)
+5. [Fill in the badges a pack lacks](#5-fill-in-the-badges-a-pack-lacks)
+6. [Install the plug-in in Silo](#6-install-the-plug-in-in-silo)
+7. [See it in Silo](#7-see-it-in-silo)
+8. [Studio: a set of your own](#8-studio-a-set-of-your-own)
+9. [If something is wrong](#if-something-is-wrong)
+
+## 1. Run BadgARR
+
+BadgARR is one container. Make a folder with the compose file and a settings file:
+
+```bash
+mkdir badgarr && cd badgarr
+curl -fsSLO https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/main/compose.yaml
+curl -fsSL -o .env https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/main/.env.example
+```
+
+Open `.env` and set the one required value: the address you will open BadgARR at.
+
+```bash
+BADGARR_BASE_URL=http://192.168.1.10:7979
+```
+
+Then start it:
+
+```bash
+docker compose up -d
+```
+
+<details>
+<summary>The compose file, if you'd rather paste it</summary>
+
+Save this as `compose.yaml` next to your `.env`:
+
+```yaml
+services:
+  badgarr:
+    image: ghcr.io/lukeskywalker68/badgarr:${BADGARR_TAG:-latest}
+    container_name: badgarr
+    restart: unless-stopped
+    network_mode: ${BADGARR_NETWORK_MODE:-bridge}
+    ports:
+      - "${BADGARR_PORT:-7979}:7979"
+    environment:
+      BADGARR_BASE_URL: ${BADGARR_BASE_URL:?Set BADGARR_BASE_URL to the address you open Badgarr at, e.g. http://192.168.1.10:7979}
+      BADGARR_SIGNUPS: ${BADGARR_SIGNUPS:-closed}
+      BADGARR_ALLOWED_EMAILS: ${BADGARR_ALLOWED_EMAILS:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      BADGARR_TRUST_PROXY: ${BADGARR_TRUST_PROXY:-0}
+      BADGARR_ALLOW_PRIVATE_FETCH: ${BADGARR_ALLOW_PRIVATE_FETCH:-0}
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+    volumes:
+      - badgarr-data:/data
+
+volumes:
+  badgarr-data:
+```
+
+</details>
+
+**With Dockhand or Portainer**, create a stack from Git instead: repository
+`https://github.com/LukeSkywalker68/BadgARR`, branch `main`, compose file `compose.yaml`, and set
+`BADGARR_BASE_URL` in the stack's environment variables.
+
+## 2. Sign in
+
+Open the address you set and choose **Sign in**. Enter your email address. Until you set up email
+(the `SMTP_` settings), the 6-digit code is written to the log:
+
+```bash
+docker logs badgarr
+```
+
+The first account is the admin. Sign-ups then close; let friends in with
+`BADGARR_ALLOWED_EMAILS`. GitHub and Google sign-in can be turned on too (see the
+[settings](../README.md#settings)).
+
+## 3. Pick a badge pack
+
+The **Packs** page lists every pack [nuviobadges.com](https://nuviobadges.com/) indexes, from
+Xperience, FR Badges, Badge Kit, Badger, the community, Weebzone and Master System. Filter by
+source, search, or sort by popularity.
+
+![The badge packs](images/packs.png)
+
+**Preview & edit** opens a pack with a **live preview**: the pack's own rules run on a release
+name, so you see exactly which badges a poster gets. Once Silo is connected, the preview uses your
+own newest Silo titles; until then it uses samples, or any file name you type.
+
+![A pack's live preview](images/pack.png)
+
+From here:
+
+- **Apply** sends the pack to your Silo servers straight away.
+- **Customize first** makes a profile from it and opens the profile editor, so you can change
+  things before Silo sees them.
+
+## 4. Make a profile
+
+A profile is everything a Silo server shows: the badge image for each Silo badge value, the badge
+size and the rating badges. BadgARR maps each of the pack's badges to the Silo value it means
+(4K → 2160p, Dolby Vision → DV, and so on).
+
+![A profile and its poster preview](images/profile.png)
+
+In the profile editor you can:
+
+- **Look on posters**: preview a poster with this profile, and set Silo's **badge size** from
+  XX small to XX large.
+- **Badge look**: with **Same size for every badge** on, BadgARR redraws every badge at one size.
+  Logos without a plate of their own get one.
+- **Rating badges**: IMDb, TMDB and Rotten Tomatoes scores, each with its own place.
+- **Pick each value's badge**: every Silo value (2160p, DV, Atmos, …) has its own row. Choose a
+  badge, or **Silo's own text badge**. **Show every Silo value** lists the ones the pack has no
+  badge for, too. **Place** puts the whole group in a corner or on an edge.
+
+![The badges of the HDR / Dolby Vision values](images/values.png)
+
+**Sync now** saves the profile and sends it to your Silo servers.
+
+## 5. Fill in the badges a pack lacks
+
+Most packs miss some of Silo's values: combined ones like **DV HDR10+** or **DV HLG**, for
+example. A section with missing badges has a **Make the N missing** button. It makes all of them
+in one go, in the pack's own style:
+
+- **Joined**: a combined value becomes the pack's own badges side by side (Dolby Vision + HLG).
+  This works with every pack.
+- **The creator's template**: for packs whose creator publishes how they draw their badges,
+  BadgARR draws your words the same way. Master System's Audiophile VFD and Pristine are built in.
+- **A look**: one of the maker's 26 looks, with the words you type.
+
+![Make the missing badges](images/missing.png)
+
+Each badge can be changed afterwards. Press **Edit** on its row to open the **badge maker**. Its
+**Pack style** tab has the same three choices for that one badge:
+
+![The badge maker's Pack style tab](images/maker-pack-style.png)
+
+The **Picture** tab puts a picture on the badge: a badge from any pack, a streaming logo, one of
+1,500 icons, a flag, or your own image. A picture can be resized, rounded, turned one colour or
+made brighter. The **Looks**, **Text**, **Colours** and **Shape** tabs work like the
+[FR Badges maker](https://farizmohd70.github.io/FR-Badges/make.html).
+
+![The badge maker's Picture tab](images/maker-picture.png)
+
+Badges you make are kept inside the profile, so they need no hosting. **Save** the profile to send
+them to Silo.
+
+## 6. Install the plug-in in Silo
+
+1. In Silo, go to **Admin › Plugins › Repositories › Add repository** and add:
+
+   ```
+   https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/silo/repository.json
+   ```
+
+2. Install **BadgARR** from the plug-in catalog.
+3. In BadgARR, open **Silo servers** and use **Add a server with a key**: give the server a name,
+   pick its profile and press **Make a key**. Copy the **BadgARR key**.
+
+   ![The Silo servers page](images/servers.png)
+
+4. In Silo, make an **API key** for an administrator account.
+5. In Silo, open **Admin › Plugins › BadgARR**. Under **Set up once**, paste the **BadgARR key**
+   and the **Silo API key**, and save.
+
+That's it. The plug-in connects by itself, applies the profile within seconds, then checks for
+changes every minute. Its page in Silo's admin menu (**BadgARR**, under Plugin apps) shows both
+connections and the last sync:
+
+![The BadgARR plug-in page in Silo](images/silo-plugin.jpg)
+
+Further down, it shows every badge Silo uses now, group by group:
+
+![The badges Silo uses now](images/silo-plugin-badges.jpg)
+
+**No keys?** Leave **Set up once** empty. On the plug-in's page press **Connect to Silo** and
+approve the code (Silo's own device sign-in), then **Pair with BadgARR**: enter your BadgARR address
+and approve the code on the website.
+
+## 7. See it in Silo
+
+Open Silo: the posters now show the profile's badges and rating badges.
+
+![Posters in Silo with BadgARR badges](images/silo-posters.jpg)
+
+To change anything later, edit the profile in BadgARR and press **Sync now**, or **Apply** another
+pack. Silo picks it up within a minute.
+
+## 8. Studio: a set of your own
+
+**Studio** builds a set from the [Kingsize Fusion Badges](https://github.com/kingsizew/badges)
+template. Pick one of its seven styles, recolour its tiers and special tags, choose the plate's
+shape and border, then **Apply** it or **Customize first**.
+
+![Studio](images/studio.png)
+
+## If something is wrong
+
+| What you see | What to do |
+| --- | --- |
+| The sign-in code never arrives | Without the `SMTP_` settings, the code is in `docker logs badgarr`. |
+| **Connect to Silo: Silo … did not answer in time** on the plug-in page | Silo was busy (a library scan, for example) or the plug-in reached Silo the long way round, through its public address. In **Set up once**, set **Silo address** to Silo's local address, such as `http://127.0.0.1:8090`. |
+| The server stays **Waiting for Silo** in BadgARR | The plug-in hasn't checked in. Check its key in **Set up once**, and that Silo can reach `BADGARR_BASE_URL`. |
+| A pack hosted on your own network won't open | Set `BADGARR_ALLOW_PRIVATE_FETCH=1`. |
+| BadgARR is on the internet | Put it behind HTTPS first: sync links are secrets. See [On the internet](../README.md#on-the-internet). |
+
+### Updating
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+In Dockhand, redeploy the stack. Update the plug-in from Silo's plug-in catalog. Your accounts,
+profiles and servers are kept in the `badgarr-data` volume.
