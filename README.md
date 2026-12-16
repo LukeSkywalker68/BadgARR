@@ -39,9 +39,6 @@ plus a **Silo plug-in** that lives in this repository too.
     without a plate of their own (transparent images) on one: the pack's own colours, glass,
     black, white or none, with no, a subtle, a strong or the pack's border, rounded, pill or
     square. The pack page's **As in Silo / Original** switch shows the difference.
-  - **Silo's text badges**: the look of the badges Silo draws as text (values without an
-    image), with the options of Silo's **Admin › Server › Appearance › Poster badges**: style,
-    shape, weight, letters, shadow, fill, text colour and border.
   - **Badge size**: from XX small (45%) to XX large (200%), with a live poster preview. From 75%
     up it is Silo's own badge size; smaller sizes redraw the badge images with smaller artwork.
   - **Rating badges**: IMDb, TMDB and Rotten Tomatoes (critics and audience) ratings with
@@ -113,7 +110,7 @@ Data (accounts, favorites, profiles, servers) lives in the `badgarr-data` Docker
    where you pick the profile. Each approval window closes by itself.
 
 That's it. The plug-in applies the profile within seconds, then checks every minute, so
-**Apply** and **Sync now** on the website reach Silo within a minute. It uploads the badge images (redrawn to one size when the profile asks for it), sets the badge size, the text-badge style and rating badges, and
+**Apply** and **Sync now** on the website reach Silo within a minute. It uploads the badge images (redrawn to one size when the profile asks for it), sets the badge size and rating badges, and
 removes badge images it no longer uses, so Silo's 256-image library does not fill up. The plug-in
 page shows what Silo's posters show now; BadgARR's **Silo servers** page shows each server's
 last sync.

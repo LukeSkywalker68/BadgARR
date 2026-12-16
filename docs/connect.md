@@ -57,7 +57,7 @@ of its revision; the plug-in sends `If-None-Match` and gets 304 while nothing ch
 `apply` carries the profile: badge images per Silo value (`assignments`), `badgeSize` (0.45 to
 2; absent leaves Silo's size as it is), `ratings` (absent leaves Silo's rating badges as they
 are) and `positions` (badge id to `top-left`, `bottom-left`, `bottom-right`, `left-edge` or
-`right-edge`; badges not named keep their place), `look` and `siloStyle`. `checkSeconds` is 60, so a change made on the
+`right-edge`; badges not named keep their place) and `look`. `checkSeconds` is 60, so a change made on the
 website (**Apply**, **Sync now**) reaches Silo within a minute. `locked` asks the plug-in to
 delete the badge images it imported that no badge shows any more, so Silo's 256-image library
 does not fill up.
@@ -71,11 +71,6 @@ plate. `plate` is `pack` (the badge's own `plate` colours from the pack: Nuvio's
 `plate`, so one logo on two plates gives two images. The renderer is
 `internal/badgekit/render.go`, shared by the plug-in and the website, so the website's previews
 (`GET /api/badge-art?u=&f=&b=&s=&plate=&border=&shape=`, PNG, cached) match Silo exactly.
-
-`siloStyle` sets Silo's own text badges in the `card_overlays` document: `preset`
-(minimal, classic, vibrant, pill, square, plate, band), `shape`, `weight`, `letters`
-(capitals, written), `shadow` (on, off), `fill` and `text` (`#RRGGBBAA`) and `border` (none,
-subtle, strong). `default` leaves Silo's style default; absent leaves the setting as it is.
 
 On the website, `POST /api/profiles/{id}/apply {"serverIds"}` puts a profile on servers; the
 server list's `pending` says a server has not reported the current revision yet.

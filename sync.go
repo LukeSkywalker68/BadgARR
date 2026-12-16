@@ -39,7 +39,7 @@ func (a *App) getTargets(w http.ResponseWriter, r *http.Request) {
 		"sizes": badgekit.SizeSteps, "minLevel": badgekit.MinLevel, "maxLevel": badgekit.MaxLevel,
 		"minStyleSize": badgekit.MinStyleSize, "presetMetrics": badgekit.PresetMetrics,
 		"cornerLimit": badgekit.CornerLimit, "railLimit": badgekit.RailLimit,
-		"lookChoices": badgekit.LookChoices, "siloStyleChoices": badgekit.SiloStyleChoices,
+		"lookChoices": badgekit.LookChoices,
 	})
 }
 
@@ -172,11 +172,6 @@ func validateProfile(p *Profile) error {
 	}
 	if l := p.Data.Look; l != nil {
 		if err := l.Check(); err != nil {
-			return err
-		}
-	}
-	if st := p.Data.SiloStyle; st != nil {
-		if err := st.Check(); err != nil {
 			return err
 		}
 	}
@@ -481,7 +476,7 @@ func (a *App) buildPayload(ctx context.Context, v *Server) (*SyncPayload, error)
 				PackName: p.Name, Source: p.PackURL, Assignments: p.Data.Assignments,
 				ReplaceExisting: p.Data.ReplaceExisting, EnableBadges: p.Data.EnableBadges, FillCombined: p.Data.FillCombined,
 				BadgeSize: p.Data.BadgeSize, Positions: p.Data.Positions,
-				Look: p.Data.Look, SiloStyle: p.Data.SiloStyle,
+				Look: p.Data.Look,
 			}
 			if p.Data.ManageRatings {
 				out.Apply.Ratings = append([]RatingSetting{}, p.Data.Ratings...)

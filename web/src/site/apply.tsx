@@ -43,8 +43,8 @@ export function useApply() {
           if (current) {
             const p = await api.get<Profile>("/api/profiles/" + current).catch(() => null);
             if (p) {
-              const { badgeSize, manageRatings, ratings, enableBadges, replaceExisting, fillCombined, positions, look, siloStyle } = p.data;
-              base = { badgeSize, manageRatings, ratings, enableBadges, replaceExisting, fillCombined, positions, siloStyle };
+              const { badgeSize, manageRatings, ratings, enableBadges, replaceExisting, fillCombined, positions, look } = p.data;
+              base = { badgeSize, manageRatings, ratings, enableBadges, replaceExisting, fillCombined, positions };
               if (look) base.look = look;
             }
           }

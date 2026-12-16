@@ -3,13 +3,13 @@ import { errText } from "../../shared/api";
 import { Poster, type PosterBadge } from "../../shared/Poster";
 import { Icon } from "../../shared/icons";
 import { api, useApp, useLoad } from "../state";
-import type { Assignment, Kit, Look, MappingRow, Pack, Plate, Profile, RatingSetting, SiloStyle } from "../types";
+import type { Assignment, Kit, Look, MappingRow, Pack, Plate, Profile, RatingSetting } from "../types";
 import { NeedUser } from "../App";
 import { defaultRatings, withPngs } from "../svg";
 import { useApply } from "../apply";
 import { posterLabel, usePosters } from "../posters";
 import { PosterStrip } from "../PosterStrip";
-import { BadgeLookPanel, SiloStylePanel } from "../LookPanels";
+import { BadgeLookPanel } from "../LookPanels";
 import { artURL, fallback, plateOf } from "../art";
 
 type Loaded = { prof: Profile; kit: Kit; pack: Pack | null; rows: MappingRow[] };
@@ -77,7 +77,6 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
   });
   const [positions, setPositions] = useState<Record<string, string>>(d.positions || {});
   const [look, setLook] = useState<Look | null>(d.look || null);
-  const [siloStyle, setSiloStyle] = useState<SiloStyle | null>(d.siloStyle || null);
   const [showAll, setShowAll] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -145,7 +144,7 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
     try {
       const saved = await api.put<Profile>("/api/profiles/" + prof.id, {
         name, packUrl: prof.packUrl, packName: prof.packName,
-        data: { assignments: list, ...opts, badgeSize: manageSize ? level : 0, manageRatings, ratings, positions, look, siloStyle },
+        data: { assignments: list, ...opts, badgeSize: manageSize ? level : 0, manageRatings, ratings, positions, look },
       });
       setAssigned(Object.fromEntries(saved.data.assignments.map((a) => [a.target, a])));
       setDirty(false);
@@ -229,7 +228,6 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
 
           <BadgeLookPanel look={look} onChange={change(setLook)}
             sample={Object.values(assigned).slice(0, 8).map((a) => ({ ...a, plate: a.plate || choices.find((c) => c.imageURL === a.imageURL)?.plate }))} />
-          <SiloStylePanel style={siloStyle} onChange={change(setSiloStyle)} />
 
           <section className="panel">
             <div className="phd">

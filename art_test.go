@@ -60,10 +60,10 @@ func TestBadgeArtAndLook(t *testing.T) {
 		t.Fatalf("svg: %d", st)
 	}
 
-	// Profiles keep the look and Silo's text-badge style; the sync carries them.
+	// Profiles keep the look; the sync carries it.
 	c := newClient()
 	h.signIn(c, "owner@x.test")
-	for _, bad := range []string{`"look":{"standard":true,"plate":"neon"}`, `"siloStyle":{"preset":"fancy"}`, `"siloStyle":{"fill":"red"}`,
+	for _, bad := range []string{`"look":{"standard":true,"plate":"neon"}`,
 		`"assignments":[{"target":"resolution|2160p","name":"4K","imageURL":"https://x/4k.png","plate":{"fill":"blue"}}]`} {
 		body := `{"name":"P","data":{"assignments":[],` + bad + `}}`
 		if strings.Contains(bad, `"assignments"`) {
@@ -74,7 +74,6 @@ func TestBadgeArtAndLook(t *testing.T) {
 		}
 	}
 	st, prof := h.do(c, "POST", "/api/profiles", `{"name":"Studio","data":{"look":{"standard":true,"plate":"pack","border":"strong","shape":"pill"},
-	  "siloStyle":{"preset":"vibrant","fill":"#000000FF","border":"none"},
 	  "assignments":[{"target":"resolution|2160p","name":"4K","imageURL":"https://x/4k.png","plate":{"fill":"#20FFD500","border":"#FFD500","style":"filled"}}]}}`, true)
 	if st != 200 {
 		t.Fatalf("profile: %d %v", st, prof)
@@ -83,10 +82,10 @@ func TestBadgeArtAndLook(t *testing.T) {
 	link := strings.Replace(srv["link"].(string), "http://localhost:7979", h.srv.URL, 1)
 	_, _, payload := syncGet(t, link, "")
 	apply := payload["apply"].(map[string]any)
-	look, style := apply["look"].(map[string]any), apply["siloStyle"].(map[string]any)
+	look := apply["look"].(map[string]any)
 	plate := apply["assignments"].([]any)[0].(map[string]any)["plate"].(map[string]any)
-	if look["shape"] != "pill" || look["standard"] != true || style["preset"] != "vibrant" || plate["fill"] != "#20FFD500" {
-		t.Fatalf("payload: look %v style %v plate %v", look, style, plate)
+	if look["shape"] != "pill" || look["standard"] != true || plate["fill"] != "#20FFD500" {
+		t.Fatalf("payload: look %v plate %v", look, plate)
 	}
 	// Mapping rows carry each badge's plate colours.
 	_, m := h.do(c, "POST", "/api/mapping", `{"url":"`+h.pack.URL+`"}`, true)

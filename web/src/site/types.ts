@@ -33,7 +33,6 @@ export type Kit = {
 
 export type Plate = { fill?: string; border?: string; style?: string };
 export type Look = { standard: boolean; plate?: string; border?: string; shape?: string };
-export type SiloStyle = { preset?: string; shape?: string; weight?: string; letters?: string; shadow?: string; fill?: string; text?: string; border?: string };
 export type Assignment = { target: string; name: string; imageURL: string; imageData?: string; plate?: Plate };
 export type RatingSetting = { id: string; enabled: boolean; position?: string; logo: string };
 export type ProfileData = {
@@ -41,7 +40,6 @@ export type ProfileData = {
   badgeSize: number; manageRatings: boolean; ratings: RatingSetting[] | null;
   positions?: Record<string, string>;
   look?: Look | null;
-  siloStyle?: SiloStyle | null;
 };
 export type Profile = { id: number; name: string; packUrl: string; packName: string; data: ProfileData; updated: string };
 export type ProfileSummary = { id: number; name: string; packUrl: string; packName: string; badges: number; servers: number; updated: string };

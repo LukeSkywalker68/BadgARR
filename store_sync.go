@@ -56,8 +56,6 @@ type ProfileData struct {
 	// Look draws every badge image the standard way (FR Glass size, plates
 	// behind bare logos); nil sends images as they are.
 	Look *badgekit.Look `json:"look,omitempty"`
-	// SiloStyle is the style of Silo's own text badges; nil leaves it.
-	SiloStyle *badgekit.SiloStyle `json:"siloStyle,omitempty"`
 }
 
 type Profile struct {

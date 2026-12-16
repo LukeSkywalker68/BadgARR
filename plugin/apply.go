@@ -410,9 +410,6 @@ func mergeDocument(stored string, req ApplyRequest, refs map[string]string) (*me
 	if len(moved) > 0 {
 		summary = append(summary, "Moved: "+strings.Join(moved, ", ")+".")
 	}
-	if line := setSiloStyle(doc, req.SiloStyle); line != "" {
-		summary = append(summary, line)
-	}
 	if req.StyleSize > 0 {
 		setStyleSize(doc, req.StyleSize)
 		summary = append(summary, sizeLine(req))
@@ -453,91 +450,4 @@ func sizeLine(req ApplyRequest) string {
 		line += fmt.Sprintf(" (Silo at %.0f%%, badge artwork drawn at %.0f%%)", req.StyleSize*100, req.ImageScale*100)
 	}
 	return line + "."
-}
-
-// setSiloStyle writes the style of Silo's own text badges (the preset and
-// style fields of card-overlays.json): "" leaves a field, "default" clears
-// it so the preset decides. It answers a summary line, "" when unchanged.
-func setSiloStyle(doc map[string]any, st *badgekit.SiloStyle) string {
-	if st == nil {
-		return ""
-	}
-	style, _ := doc["style"].(map[string]any)
-	if style == nil {
-		style = map[string]any{}
-	}
-	var said []string
-	put := func(field string, v any, label string) {
-		if v == nil {
-			delete(style, field)
-		} else {
-			style[field] = v
-		}
-		said = append(said, label)
-	}
-	if st.Preset != "" {
-		doc["preset"] = st.Preset
-		said = append(said, "look "+st.Preset)
-	}
-	switch st.Shape {
-	case "":
-	case "default":
-		put("shape", nil, "shape from the look")
-	default:
-		put("shape", st.Shape, "shape "+st.Shape)
-	}
-	switch st.Weight {
-	case "":
-	case "default":
-		put("fontWeight", nil, "weight from the look")
-	default:
-		put("fontWeight", st.Weight, "weight "+st.Weight)
-	}
-	switch st.Letters {
-	case "":
-	case "default":
-		put("uppercase", nil, "letters from the look")
-	default:
-		put("uppercase", st.Letters == "capitals", "letters "+st.Letters)
-	}
-	switch st.Shadow {
-	case "":
-	case "default":
-		put("shadow", nil, "shadow from the look")
-	default:
-		put("shadow", st.Shadow == "on", "shadow "+st.Shadow)
-	}
-	for _, c := range []struct{ v, field, label string }{{st.Fill, "background", "fill"}, {st.Text, "textColor", "text"}} {
-		switch c.v {
-		case "":
-		case "default":
-			put(c.field, nil, c.label+" from the look")
-		default:
-			put(c.field, c.v, c.label+" "+c.v)
-		}
-	}
-	switch st.Border {
-	case "":
-	case "default":
-		delete(style, "borderColor")
-		put("borderWidth", nil, "border from the look")
-	case "none":
-		delete(style, "borderColor")
-		put("borderWidth", 0, "no border")
-	case "subtle":
-		style["borderColor"] = "#FFFFFF59"
-		put("borderWidth", 1, "subtle border")
-	case "strong":
-		style["borderColor"] = "#FFFFFFD9"
-		put("borderWidth", 2, "strong border")
-	}
-	if len(style) == 0 {
-		delete(doc, "style")
-	} else {
-		doc["style"] = style
-	}
-	if len(said) == 0 {
-		return ""
-	}
-	return "Silo's text badges: " + strings.Join(said, ", ") + "."
 }
