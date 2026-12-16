@@ -43,3 +43,27 @@ func TestTargetsAndRatings(t *testing.T) {
 		}
 	}
 }
+
+func TestSampleKey(t *testing.T) {
+	// Two files of one movie are one title.
+	uhd := Sample{Kind: "movie", Title: "Heat", Year: 1995, FileName: "Heat.1995.2160p.mkv"}
+	hd := Sample{Kind: "movie", Title: " heat ", Year: 1995, FileName: "Heat.1995.1080p.mkv"}
+	if uhd.Key() != hd.Key() {
+		t.Errorf("one movie, two files: %q and %q", uhd.Key(), hd.Key())
+	}
+	// Two films of the same name with no year stay two.
+	a := Sample{Kind: "movie", Title: "Halloween", FileName: "Halloween.1978.mkv"}
+	b := Sample{Kind: "movie", Title: "Halloween", FileName: "Halloween.2018.mkv"}
+	if a.Key() == b.Key() {
+		t.Errorf("year-less films merged: %q", a.Key())
+	}
+	// An episode is its series, season and number, whatever the file.
+	e1 := Sample{Kind: "episode", Title: "Pilot", Series: "MobLand", Season: 1, Episode: 1, FileName: "x.mkv"}
+	e2 := e1
+	e2.FileName = "y.mkv"
+	e3 := e1
+	e3.Series = "Other"
+	if e1.Key() != e2.Key() || e1.Key() == e3.Key() {
+		t.Errorf("episodes: %q %q %q", e1.Key(), e2.Key(), e3.Key())
+	}
+}

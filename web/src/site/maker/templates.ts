@@ -37,6 +37,13 @@ function text(ctx: CanvasRenderingContext2D, s: string, font: string, x: number,
   ctx.textBaseline = "alphabetic";
   ctx.fillText(s, x + k.left, cy + (k.up - k.down) / 2);
 }
+/** fresh resets the canvas before anything is measured, so no state an
+ * earlier drawing left on it (letter spacing, say) changes the widths. */
+function fresh(cv: HTMLCanvasElement) {
+  cv.width = 1;
+  cv.height = 1;
+  return cv.getContext("2d")!;
+}
 /** picture draws a flag or logo with slightly rounded corners. */
 function picture(ctx: CanvasRenderingContext2D, img: TemplateText["img"], x: number, cy: number, h: number, r: number) {
   if (!img) return 0;
@@ -59,7 +66,7 @@ const vfd: Template = {
   fonts: ['700 40px "Roboto Mono"'],
   pack: (url) => /audiophile-vfd/i.test(url),
   draw(cv, t, H) {
-    const F = H / 96, ctx = cv.getContext("2d")!;
+    const F = H / 96, ctx = fresh(cv);
     const padY = 6 * F, h = H - padY * 2, padH = 24 * F, gap = 10 * F, imgH = 28 * F;
     const fm = `700 ${34 * F}px "Roboto Mono", ui-monospace, monospace`, fs = `700 ${22 * F}px "Roboto Mono", ui-monospace, monospace`;
     const m = t.main ? ink(ctx, t.main, fm) : null, s = t.sub ? ink(ctx, t.sub, fs) : null, dot = ink(ctx, "•", fm);
@@ -115,7 +122,7 @@ const pristine: Template = {
   fonts: ['700 40px "Inter"'],
   pack: (url) => /nuvio-master-badge-system\/(?:refs\/heads\/)?main\/badges\.json/i.test(url),
   draw(cv, t, H) {
-    const F = H / 96, ctx = cv.getContext("2d")!;
+    const F = H / 96, ctx = fresh(cv);
     const padH = 20 * F, gap = 10 * F, imgH = 32 * F, div = 1.5 * F;
     const fm = `700 ${34 * F}px "Inter", Arial, sans-serif`, fs = `700 ${22 * F}px "Inter", Arial, sans-serif`;
     const m = t.main ? ink(ctx, t.main, fm) : null, s = t.sub ? ink(ctx, t.sub, fs) : null;

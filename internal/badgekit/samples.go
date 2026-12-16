@@ -34,9 +34,15 @@ type Sample struct {
 }
 
 // Key names the title a sample shows, so one title is shown once even when
-// Silo lists it twice (two files of a movie, or two servers sending it).
+// Silo lists it twice (two files of a movie, or two servers sending it). A
+// movie or series without a year adds its file name: two different films
+// called the same, with no year to tell them apart, stay two.
 func (s Sample) Key() string {
-	return strings.ToLower(fmt.Sprintf("%s|%s|%d|%s|%d|%d", s.Kind, strings.TrimSpace(s.Title), s.Year, strings.TrimSpace(s.Series), s.Season, s.Episode))
+	k := fmt.Sprintf("%s|%s|%d|%s|%d|%d", s.Kind, strings.TrimSpace(s.Title), s.Year, strings.TrimSpace(s.Series), s.Season, s.Episode)
+	if s.Year == 0 && s.Kind != "episode" {
+		k += "|" + s.FileName
+	}
+	return strings.ToLower(k)
 }
 
 // SamplesReport is the body of POST /sync/{token}/samples.

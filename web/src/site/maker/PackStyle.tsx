@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { PRESETS, withPreset, type Design } from "./draw";
-import { PLAIN, WHOLE, joinParts, joinSource, renderDesign } from "./library";
+import { LOGOS, PLAIN, WHOLE, joinParts, joinSource, renderDesign } from "./library";
 import { TEMPLATES, packLook, templateFor } from "./templates";
 import type { Pick } from "./Pictures";
 
@@ -48,8 +48,8 @@ export function PackStyle({ d, set, pick, text, parts, packUrl, packName }: {
   const gap = join?.gap ?? 8;
   const joinDesign = (g: number): Partial<Design> => ({ pic: joinSource(parts!.map((p) => p.url), g), pnm: parts!.map((p) => p.name).join(" + ") });
   const tplDesign = (id: string): Design => ({ ...d, tpl: id, pic: d.pic.startsWith("flag:") ? d.pic : "", pnm: d.pic.startsWith("flag:") ? d.pnm : "", txt: words, sym: "", ic: "" });
-  // A look keeps a flag or logo, not a pack badge.
-  const keep = d.pic.startsWith("flag:") || (!!d.pic && d.imz < 100);
+  // A look keeps a flag or logo, not a pack badge or joined badges.
+  const keep = d.pic.startsWith("flag:") || LOGOS.some((l) => l.url === d.pic);
   const lookDesign = (n: string) =>
     withPreset({ ...d, txt: words, pic: keep ? d.pic : "", pnm: keep ? d.pnm : "", px: d.px || 72, imz: Math.min(d.imz, 56) }, PRESETS.find((p) => p.n === n)!);
   const templates = [...TEMPLATES].sort((a, b) => +(b === mine) - +(a === mine));

@@ -207,6 +207,16 @@ func sampleOf(cd catalogCard) badgekit.Sample {
 	return s
 }
 
+// cardKey names a card's title, as Sample.Key does. A title without a year
+// adds its content id, as its file name is not known yet.
+func cardKey(cd catalogCard) string {
+	k := sampleOf(cd).Key()
+	if cd.Year == 0 && cd.Type != "episode" {
+		k += "|" + cd.ContentID
+	}
+	return k
+}
+
 // CollectSamples reads Silo's newest movies and episodes.
 func CollectSamples(ctx context.Context, c *SiloClient) ([]badgekit.Sample, error) {
 	movies, errM := c.catalogCards(ctx, "movie", sampleMovies+3)
@@ -223,7 +233,7 @@ func CollectSamples(ctx context.Context, c *SiloClient) ([]badgekit.Sample, erro
 				return
 			}
 			s := sampleOf(cd)
-			if seen[s.Key()] {
+			if seen[cardKey(cd)] {
 				continue
 			}
 			poster := cd.PosterURL
@@ -234,7 +244,7 @@ func CollectSamples(ctx context.Context, c *SiloClient) ([]badgekit.Sample, erro
 			if err != nil {
 				continue
 			}
-			seen[s.Key()] = true
+			seen[cardKey(cd)] = true
 			s.Poster = data
 			if s.FileName = c.fileName(ctx, cd.ContentID); s.FileName == "" {
 				s.FileName = madeUpName(cd, s.Badges)
@@ -350,7 +360,7 @@ func (p *posterPool) Random(ctx context.Context, c *SiloClient, skip string) (*p
 				return nil, err
 			}
 			for _, cd := range cards {
-				if k := sampleOf(cd).Key(); cd.PosterURL != "" && !seen[k] {
+				if k := cardKey(cd); cd.PosterURL != "" && !seen[k] {
 					seen[k] = true
 					all = append(all, cd)
 				}

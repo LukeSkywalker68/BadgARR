@@ -11,7 +11,8 @@ export type ManyItem = { id: string; label: string; text: string; parts?: Part[]
 
 const MAX_DATA = 2 << 20;
 
-/** MakeMany makes the badges a pack lacks in one go, after FR Badges' style
+/** MakeMany makes the badges a pack lacks in one go (onDone gets them; the
+ * dialog then closes itself), after FR Badges' style
  * packs ("one look, applied to every badge you pick"): each value's badge is
  * the pack's own badges joined, the creator's template, or one look. */
 export function MakeMany({ title, items, neon, packUrl, packName, onDone, onClose }: {
@@ -32,9 +33,19 @@ export function MakeMany({ title, items, neon, packUrl, packName, onDone, onClos
   const [words, setWords] = useState<Record<string, { main: string; sub: string }>>(() => Object.fromEntries(items.map((i) => [i.id, { main: i.text, sub: "" }])));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  // Closing the dialog stops a batch still being made: nothing more is kept.
+  const closed = useRef(false);
+  const close = () => {
+    closed.current = true;
+    onClose();
+  };
 
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      closed.current = true;
+      onClose();
+    };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [onClose]);
@@ -52,28 +63,35 @@ export function MakeMany({ title, items, neon, packUrl, packName, onDone, onClos
     return look(how.slice(5));
   };
 
+  /** make draws every ticked badge. One that cannot be made does not stop
+   * the others: those are kept, and the dialog stays open for the rest. */
   const make = async () => {
     setBusy(true);
     setErr("");
-    const made: Record<string, Made> = {};
-    try {
-      for (const i of items) {
-        if (!on[i.id]) continue;
+    const made: Record<string, Made> = {}, failed: string[] = [];
+    for (const i of items) {
+      if (!on[i.id]) continue;
+      if (closed.current) return;
+      try {
         const [d] = designOf(i);
         const uri = (await renderDesign(d)).toDataURL("image/png");
-        if (uri.length > MAX_DATA) throw new Error(`${i.label}: this badge is too large (over 2 MB).`);
+        if (uri.length > MAX_DATA) throw new Error("This badge is too large (over 2 MB).");
         made[i.id] = { name: d.pic.startsWith("join:") ? d.pnm : (d.txt + (d.t2 ? " " + d.t2 : "")).trim() || i.label, imageURL: uri, design: d };
+      } catch (e) {
+        failed.push(`${i.label}: ${e instanceof Error ? e.message : e}`);
       }
-      onDone(made);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-      setBusy(false);
     }
+    if (closed.current) return;
+    if (Object.keys(made).length) onDone(made);
+    if (!failed.length) return onClose();
+    setOn(Object.fromEntries(items.map((i) => [i.id, !!on[i.id] && !made[i.id]])));
+    setErr(`Not made: ${failed.join(" ")}${Object.keys(made).length ? " The others are in the profile now." : ""}`);
+    setBusy(false);
   };
   const count = items.filter((i) => on[i.id]).length;
 
   return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label={"Make the missing badges for " + title} onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="modal" role="dialog" aria-modal="true" aria-label={"Make the missing badges for " + title} onClick={(e) => e.target === e.currentTarget && close()}>
       <div className="maker">
         <div className="mk-head">
           <div className="grow">
@@ -82,7 +100,7 @@ export function MakeMany({ title, items, neon, packUrl, packName, onDone, onClos
               For <b>{title}</b>{packName ? <> in <b>{packName}</b></> : null}. One way for every badge you pick, like the <a href="https://farizmohd70.github.io/FR-Badges/make.html?tab=style" target="_blank" rel="noopener">FR Badges style packs</a>. Each one can be changed afterwards with Edit.
             </p>
           </div>
-          <button className="btn ghost sm" onClick={onClose} aria-label="Close">Close</button>
+          <button className="btn ghost sm" onClick={close} aria-label="Close">Close</button>
         </div>
 
         <label className="mk-how">
@@ -126,7 +144,7 @@ export function MakeMany({ title, items, neon, packUrl, packName, onDone, onClos
         {err && <div className="msg bad">{err}</div>}
         <div className="mk-foot">
           <span className="muted small grow">The badges are kept in the profile. Save the profile to send them to Silo.</span>
-          <button className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn" onClick={close}>Cancel</button>
           <button className="btn primary" onClick={make} disabled={busy || !count}>{busy ? "Making…" : `Make ${count} badge${count === 1 ? "" : "s"}`}</button>
         </div>
       </div>

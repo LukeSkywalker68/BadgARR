@@ -37,7 +37,9 @@ export function MakeBadge({ label, text, design, neon, current, parts, packUrl, 
   }, [design, text, neon, current, parts, packUrl, packName]);
   const [d, setD] = useState<Design>(start);
   const [past, setPast] = useState<Design[]>([]);
-  const [tab, setTab] = useState<Tab>(design ? (start.tpl || start.pic.startsWith("join:") ? "pack" : start.pic ? "picture" : "looks") : current ? "picture" : "pack");
+  // A new badge opens on Pack style only when the pack has something there.
+  const packHas = (parts && parts.length > 1) || !!templateFor(packUrl, packName) || !!packLook(packName);
+  const [tab, setTab] = useState<Tab>(design ? (start.tpl || start.pic.startsWith("join:") ? "pack" : start.pic ? "picture" : "looks") : current ? "picture" : packHas ? "pack" : "looks");
   // The picture: one from an address (kept in the design) or your own upload.
   const [upload, setUpload] = useState<HTMLCanvasElement | null>(null);
   const [remote, setRemote] = useState<{ src: string; cv: HTMLCanvasElement } | null>(null);

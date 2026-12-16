@@ -146,7 +146,6 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
       return next;
     });
     setDirty(true);
-    setMany(null);
   };
   // The pack's badges a combined value (DV HLG) can be joined from: one for each part, when every part has one.
   const partsOf = (badge: string, t: Kit["targets"][number]): Part[] | undefined => {
