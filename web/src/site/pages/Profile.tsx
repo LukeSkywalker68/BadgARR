@@ -15,6 +15,8 @@ import type { Made } from "../maker/MakeBadge";
 
 // The badge maker loads only when it is opened (with its fonts).
 const MakeBadge = lazy(() => import("../maker/MakeBadge").then((m) => ({ default: m.MakeBadge })));
+// A value's badge from the pack (not one made here), which the maker can start from.
+const packBadge = (a?: Assignment) => (a && !isMade(a.imageURL) && /^https?:\/\//i.test(a.imageURL) ? { name: a.name, imageURL: a.imageURL } : undefined);
 
 type Loaded = { prof: Profile; kit: Kit; pack: Pack | null; rows: MappingRow[] };
 
@@ -316,6 +318,7 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
         <Suspense fallback={<div className="modal"><div className="sheet"><p className="muted">Opening the badge maker…</p></div></div>}>
           <MakeBadge label={making.label} text={making.text} design={assigned[making.id]?.design}
             neon={/neon/i.test((prof.packName || "") + " " + (prof.packUrl || ""))}
+            current={packBadge(assigned[making.id])} packUrl={prof.packUrl} packName={prof.packName}
             onDone={(m) => madeBadge(making.id, m)} onClose={() => setMaking(null)} />
         </Suspense>
       )}
@@ -366,8 +369,8 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
                     {made.length > 0 && <optgroup label="Made by you">{made.map((c, i) => <option key={i} value={c.imageURL}>{c.name}</option>)}</optgroup>}
                     {rest.length > 0 && <optgroup label="Other badges in the pack">{rest.map((c, i) => <option key={i} value={c.imageURL}>{c.name}</option>)}</optgroup>}
                   </select>
-                  <button className="btn ghost sm vmake" onClick={() => onMake(id, t)} title={(cur && isMade(cur.imageURL) ? "Edit the badge made for " : "Make a badge for ") + (t.label || t.key)}>
-                    {cur && isMade(cur.imageURL) ? "Edit" : "Make"}
+                  <button className="btn ghost sm vmake" onClick={() => onMake(id, t)} title={(!cur ? "Make a badge for " : isMade(cur.imageURL) ? "Edit the badge made for " : "Edit this badge for ") + (t.label || t.key)}>
+                    {cur ? "Edit" : "Make"}
                   </button>
                 </div>
               );

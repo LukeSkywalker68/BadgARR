@@ -405,7 +405,6 @@ button.url:hover svg { opacity: 1; }
 .mk-color { width: 40px; height: 32px; padding: 0; border: 1px solid var(--line2); border-radius: 8px; background: none; cursor: pointer; }
 .mk-check { display: inline-flex; gap: 8px; align-items: center; font-size: 13.5px; cursor: pointer; }
 .mk-check input { accent-color: var(--accent); }
-.mk-icons { display: flex; gap: 6px; flex-wrap: wrap; }
 .mk-looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
 .mk-look { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px 8px; border-radius: var(--rs); border: 1px solid var(--line);
   background: var(--screenDark); color: var(--muted); font-size: 12px; cursor: pointer; }
@@ -417,6 +416,30 @@ button.url:hover svg { opacity: 1; }
 .mk-swatches button { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line2); cursor: pointer; padding: 0; }
 .mk-foot { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 14px; }
 .mk-name { display: flex; flex-direction: column; gap: 4px; flex: 1 1 220px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+/* v0.8: the Picture tab's library */
+.mk-picbox { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: var(--rs); border: 1px solid var(--line); background: var(--bg2); }
+.mk-picname { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.mk-lib { display: flex; flex-direction: column; gap: 10px; }
+.mk-lib p { margin: 0; }
+.mk-sub { align-self: flex-start; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.mk-pick { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.mk-pick .field { width: auto; flex: 1 1 180px; height: 34px; font-size: 13px; }
+.mk-pick select.field { flex: 0 1 260px; }
+.mk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; max-height: 300px; overflow: auto; padding: 2px; }
+.mk-grid.wide { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+.mk-grid.icons { grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); }
+.mk-tile { display: grid; place-items: center; height: 52px; padding: 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--screenDark); color: var(--text); cursor: pointer; }
+.mk-tile:hover { border-color: var(--accentLine); }
+.mk-tile.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.mk-tile img { max-width: 100%; max-height: 40px; object-fit: contain; }
+.mk-tile svg { width: 24px; height: 24px; }
+.mk-grid.icons .mk-tile { height: 48px; }
+.mk-tile.flag img { border-radius: 3px; }
+.mk-current { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: var(--rs); border: 1px solid var(--line); background: var(--screenDark); }
+.mk-current img { height: 34px; width: auto; max-width: 40%; object-fit: contain; }
+.mk-upload { display: flex; flex-direction: column; gap: 6px; }
+.mk-editors summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); }
+.mk-editors ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
 @media (max-width: 640px) {
   .maker { padding: 14px; max-height: 100dvh; border-radius: 0; }
   .modal:has(.maker) { padding: 0; }
@@ -424,4 +447,5 @@ button.url:hover svg { opacity: 1; }
   .mk-range input { width: 160px; }
   .mk-stage { top: -14px; min-height: 120px; padding: 14px; }
   .mk-canvas { height: 72px; }
+  .mk-pick select.field { flex: 1 1 100%; }
 }

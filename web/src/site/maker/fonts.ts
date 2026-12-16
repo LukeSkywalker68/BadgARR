@@ -27,3 +27,20 @@ import "@fontsource/playfair-display/latin-700.css";
 import "@fontsource/playfair-display/latin-800.css";
 import "@fontsource/roboto-mono/latin-400.css";
 import "@fontsource/roboto-mono/latin-700.css";
+// Badge Kit's fonts (Noto Sans with every script it has, for languages)
+// and Weebzone's.
+import "@fontsource/geist/latin-400.css";
+import "@fontsource/geist/latin-700.css";
+import "@fontsource/geist/latin-800.css";
+import "@fontsource/archivo/latin-400.css";
+import "@fontsource/archivo/latin-700.css";
+import "@fontsource/archivo/latin-800.css";
+import "@fontsource/noto-sans/400.css";
+import "@fontsource/noto-sans/700.css";
+import "@fontsource/noto-sans/800.css";
+import "@fontsource/archivo-black/latin-400.css";
+import "@fontsource/orbitron/latin-400.css";
+import "@fontsource/orbitron/latin-700.css";
+import "@fontsource/orbitron/latin-800.css";
+import "@fontsource/press-start-2p/latin-400.css";
+import "@fontsource/rubik-mono-one/latin-400.css";

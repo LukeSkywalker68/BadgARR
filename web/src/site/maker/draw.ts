@@ -31,17 +31,23 @@
 export const H = 240;
 const MAXR = 5.7, MINR = 1.25;
 
-export const FONTS = ["Inter", "Poppins", "Montserrat", "Rubik", "Space Grotesk", "Oswald", "Barlow Condensed", "Bebas Neue", "Anton", "Playfair Display", "Roboto Mono"];
+export const FONTS = [
+  "Inter", "Poppins", "Montserrat", "Rubik", "Space Grotesk", "Oswald", "Barlow Condensed", "Bebas Neue", "Anton", "Playfair Display", "Roboto Mono",
+  // Badge Kit's fonts, and Weebzone's.
+  "Geist", "Archivo", "Noto Sans", "Archivo Black", "Orbitron", "Press Start 2P", "Rubik Mono One",
+];
 
 export type Grad = "none" | "h" | "v" | "d";
 
-/** Design holds every setting of a made badge. Your own image is not part
- * of it (it would not fit in a profile twice). */
+/** Design holds every setting of a made badge. A picture from a pack, a
+ * logo or a flag is kept as its address (pic); your own image is not kept
+ * (it would not fit in a profile twice). */
 export type Design = {
   txt: string; t2: string; s2: number; sym: string; font: string; wt: number; sz: number; ls: number; cs: "n" | "u";
   fg: string; fg2: string; tgd: Grad; // text colour, and BadgARR's text gradient
   tow: number; toc: string; sh: number; shs: number; gw: number; gc: string;
   ic: string; imz: number;
+  pic: string; pnm: string; psh: number; ptn: number; ptc: string; pbr: number; // picture: address, name, shape, tint, tint colour, brightness
   tr: number; bg1: string; bg2: string; gd: Grad; bgo: number; gl: number;
   bc: string; bw: number; bgr: number; bc2: string;
   rd: number; px: number; mg: number;
@@ -57,6 +63,7 @@ export const DEFAULT = {
   ...LOOK,
   txt: "4K", t2: "", s2: 70, sym: "", font: "Inter", wt: 700, sz: 120, ls: 0, cs: "u",
   ic: "", imz: 56, px: 72, mg: 0,
+  pic: "", pnm: "", psh: 0, ptn: 0, ptc: "#ffffff", pbr: 100,
 } as Design;
 
 export type Preset = Partial<Design> & { n: string };
@@ -124,8 +131,14 @@ export const ICONS: [string, string][] = [
   ["star", "Star"], ["sparkle", "Sparkle"], ["heart", "Heart"], ["play", "Play"], ["bolt", "Lightning"], ["check", "Tick"], ["diamond", "Diamond"],
   ["shield", "Shield"], ["sound", "Sound"], ["screen", "Screen"], ["film", "Film"], ["crown", "Crown"], ["flame", "Flame"],
 ];
+// Phosphor icons ("ph:<weight>/<name>", on a 256 x 256 grid), added as their set loads.
+const MORE: Record<string, string> = {};
+export const addIconPath = (k: string, d: string) => void (MORE[k] = d);
 const ICO: Record<string, Path2D> = {};
-const icon = (k: string) => (ICO[k] ||= new Path2D(ICON_PATHS[k]));
+const icon = (k: string) => ICO[k] || (ICON_PATHS[k] || MORE[k] ? (ICO[k] = new Path2D(ICON_PATHS[k] || MORE[k])) : null);
+const grid = (k: string) => (k.startsWith("ph:") ? 256 : 24);
+/** builtInIcon gives a built-in icon's path, to show it in the maker. */
+export const builtInIcon = (k: string) => ({ d: ICON_PATHS[k], stroke: !!STROKE[k] });
 
 type Part = { k: "img" | "ic" | "sym"; w: number; h?: number; fs?: number };
 
@@ -144,8 +157,14 @@ export function draw(cv: HTMLCanvasElement, o: Design, img?: CanvasImageSource &
     const s1 = two ? sz * 0.62 : sz, s2 = two ? (s1 * o.s2) / 100 : 0, w1 = hasT ? tww(t1, s1) : 0, w2 = two ? tww(t2, s2) : 0, tw = Math.max(w1, w2);
     const c1 = cap(s1), c2 = two ? cap(s2) : 0, gap = two ? s1 * 0.26 : 0, bh = two ? c1 + gap + c2 : c1, LH = two ? (s1 + s2) * 0.8 : sz * 0.95;
     const L: Part[] = [];
-    if (img) { const h = (H * o.imz) / 100; L.push({ k: "img", w: Math.min((h * img.width) / img.height, H * 2.4), h }); }
-    if (o.ic) L.push({ k: "ic", w: LH, h: LH });
+    if (img) {
+      // The picture keeps its shape: a wide one is made lower rather than narrower.
+      let h = (H * o.imz) / 100, w = (h * img.width) / img.height;
+      const most = Math.max(H, H * MAXR - 2 * (padX + mg));
+      if (w > most) [w, h] = [most, (most * img.height) / img.width];
+      L.push({ k: "img", w, h });
+    }
+    if (o.ic && icon(o.ic)) L.push({ k: "ic", w: LH, h: LH });
     if (o.sym) { const fs = two ? LH : sz; ctx.font = `400 ${fs}px ${fam}`; try { (ctx as any).letterSpacing = "0px"; } catch { /* */ } L.push({ k: "sym", w: ctx.measureText(o.sym).width, fs }); }
     const gp = sz * 0.22, lw = L.length ? L.reduce((a, l) => a + l.w, 0) + gp * (L.length - (hasT ? 0 : 1)) : 0;
     return { s1, s2, w1, w2, tw, c1, c2, gap, bh, L, gp, lw, w: Math.ceil(padX * 2 + tw + lw) };
@@ -208,13 +227,13 @@ export function draw(cv: HTMLCanvasElement, o: Design, img?: CanvasImageSource &
     for (const l of m.L) {
       if (l.k === "img" && img) ctx.drawImage(img, x, cy - l.h! / 2, l.w, l.h!);
       else if (l.k === "ic") {
-        const P = icon(o.ic);
+        const P = icon(o.ic)!, g = grid(o.ic);
         ctx.save();
         ctx.translate(x, cy - l.h! / 2);
-        ctx.scale(l.w / 24, l.h! / 24);
+        ctx.scale(l.w / g, l.h! / g);
         if (STROKE[o.ic]) { ctx.lineWidth = 3.4; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = o.fg; ctx.stroke(P); }
         else {
-          if (o.tow > 0) { ctx.lineJoin = "round"; ctx.lineWidth = (o.tow * 2 * 24) / l.w; ctx.strokeStyle = o.toc; ctx.stroke(P); }
+          if (o.tow > 0) { ctx.lineJoin = "round"; ctx.lineWidth = (o.tow * 2 * g) / l.w; ctx.strokeStyle = o.toc; ctx.stroke(P); }
           ctx.fillStyle = o.fg;
           ctx.fill(P);
         }

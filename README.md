@@ -39,14 +39,27 @@ plus a **Silo plug-in** that lives in this repository too.
     without a plate of their own (transparent images) on one: the pack's own colours, glass,
     black, white or none, with no, a subtle, a strong or the pack's border, rounded, pill or
     square. The pack page's **As in Silo / Original** switch shows the difference.
-  - **Make a badge**: when a pack has no badge for a value (FR Neon has none for DV + HLG, for
-    example), press **Make** on that value. The badge maker follows the
+  - **Make and edit badges**: when a pack has no badge for a value (FR Neon has none for DV +
+    HLG, for example), press **Make** on that value; **Edit** opens a pack's badge or one you
+    made. The badge maker follows the
     [FR Badges maker](https://farizmohd70.github.io/FR-Badges/make.html?tab=badge): 26 looks,
-    text with a second line and a symbol, 11 fonts, outline, shadow, glow, a built-in icon or your
-    own image, colours and gradients (also for the text, for lettering like FR Neon), gloss,
-    border and shape. The badge is kept inside the profile, so it needs no hosting; Silo gets
-    it on the next sync, at the same size as the rest. **Edit** opens it again, a badge you made
-    can go on other values too ("Made by you"), and **Download PNG** saves a copy.
+    text with a second line and a symbol, 18 fonts, outline, shadow, glow, colours and
+    gradients (also for the text, for lettering like FR Neon), gloss, border and shape. Its
+    **Picture** tab adds:
+    - **Pack badges**: any badge of the 100 or so packs that
+      [nuviobadges.com](https://nuviobadges.com/sources.html) lists (Xperience, FR Badges, Badge
+      Kit, Badger, Community, Weebzone, Master System), as the whole badge or beside your text.
+    - **Logos**: the streaming logos of FR Badges' "Logo Only" set.
+    - **Icons**: 1,500 [Phosphor](https://phosphoricons.com/) icons in three weights, drawn in
+      the text colour, plus FR's built-in ones.
+    - **Flags**: every [flag-icons](https://github.com/lipis/flag-icons) flag, wide or square.
+    - **Upload**: your own image, or a badge made in another editor (Badger, Xperience's Badge
+      Studio, FR's maker and others are linked under **Other badge editors**).
+
+    A picture can be resized, rounded or cut to a circle, turned one colour (like Badger's
+    logo tint) and made brighter or darker. The badge is kept inside the profile, so it needs no
+    hosting; Silo gets it on the next sync, at the same size as the rest. A badge you made can go
+    on other values too ("Made by you"), and **Download PNG** saves a copy.
   - **Badge size**: from XX small (45%) to XX large (200%), with a live poster preview. From 75%
     up it is Silo's own badge size; smaller sizes redraw the badge images with smaller artwork.
   - **Rating badges**: IMDb, TMDB and Rotten Tomatoes (critics and audience) ratings with
@@ -182,5 +195,9 @@ MIT licensed.
 The badge maker's drawing code is ported from [FR Badges](https://github.com/farizmohd70/FR-Badges)
 by farizmohd70 (MIT; its notice is in `web/src/site/maker/draw.ts`). Its fonts (Inter, Poppins,
 Montserrat, Rubik, Space Grotesk, Oswald, Barlow Condensed, Bebas Neue, Anton, Playfair Display,
-Roboto Mono) are under the SIL Open Font License 1.1, bundled from
-[Fontsource](https://fontsource.org).
+Roboto Mono, and Badge Kit's and Weebzone's Geist, Archivo, Noto Sans, Archivo Black, Orbitron,
+Press Start 2P and Rubik Mono One) are under the SIL Open Font License 1.1, bundled from
+[Fontsource](https://fontsource.org). Its icons are [Phosphor](https://phosphoricons.com/) (MIT)
+and its flags [flag-icons](https://github.com/lipis/flag-icons) (MIT), both bundled at build
+time. Pack badges and FR's logos are not bundled: they stay on their creators' sites, and the
+one you pick is downloaded from there into your badge.
