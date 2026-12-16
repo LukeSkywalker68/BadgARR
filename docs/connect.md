@@ -73,7 +73,7 @@ plate. `plate` is `pack` (the badge's own `plate` colours from the pack: Nuvio's
 (`GET /api/badge-art?u=&f=&b=&s=&plate=&border=&shape=`, PNG, cached) match Silo exactly.
 
 A badge made on the website (**Make a badge**) has a PNG `data:` URI as its `imageURL` (up to
-2 MiB) and its maker settings in `design`, which the plug-in ignores. A picture from a pack, a
+2 MiB, and at most 8192 pixels on a side and 16 million in all) and its maker settings in `design`, which the plug-in ignores. A picture from a pack, a
 logo or a flag is kept in `design` as its address (`pic`), so **Edit** can load it again; an
 uploaded picture is not kept. A badge joined from the pack's own badges keeps
 `join:<gap>:<address> <address>` there, and one drawn with a creator's template keeps the

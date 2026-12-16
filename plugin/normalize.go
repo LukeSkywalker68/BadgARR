@@ -52,7 +52,7 @@ func normalizeBadgeScaled(data []byte, scale float64) ([]byte, error) {
 	if scale < minImageScale || scale > maxImageScale || scale != scale {
 		return nil, fmt.Errorf("image scale %.2f is outside %.2f to %.2f", scale, minImageScale, maxImageScale)
 	}
-	src, _, err := image.Decode(bytes.NewReader(data))
+	src, _, err := badgekit.DecodeImage(data)
 	if err != nil {
 		return nil, fmt.Errorf("unreadable image: %w", err)
 	}
@@ -93,7 +93,7 @@ func normalizeBadgeScaled(data []byte, scale float64) ([]byte, error) {
 // measureImageScale reads back the scale a badge image was made with: its
 // artwork height against the full height. Images Silo stored are WebP.
 func measureImageScale(data []byte) (float64, error) {
-	img, _, err := image.Decode(bytes.NewReader(data))
+	img, _, err := badgekit.DecodeImage(data)
 	if err != nil {
 		return 0, fmt.Errorf("unreadable image: %w", err)
 	}

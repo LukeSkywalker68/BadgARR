@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/binary"
 	"fmt"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/png"
@@ -134,10 +136,21 @@ func TestMadeBadges(t *testing.T) {
 	if st, _ := art(c, `{"image":"data:image/jpeg;base64,AAAA"}`); st != 400 {
 		t.Fatalf("made art with a JPEG: %d", st)
 	}
+	// A small PNG that claims a huge picture is refused before it is decoded.
+	var one bytes.Buffer
+	png.Encode(&one, image.NewNRGBA(image.Rect(0, 0, 1, 1)))
+	bomb := one.Bytes()
+	binary.BigEndian.PutUint32(bomb[16:], 50000)
+	binary.BigEndian.PutUint32(bomb[20:], 50000)
+	binary.BigEndian.PutUint32(bomb[29:], crc32.ChecksumIEEE(bomb[12:29]))
+	bombURI := "data:image/png;base64," + base64.StdEncoding.EncodeToString(bomb)
+	if st, _ := art(c, `{"image":"`+bombURI+`"}`); st != 400 {
+		t.Fatalf("made art with a 50000 × 50000 PNG: %d", st)
+	}
 
 	// A profile keeps a made badge (its image is its own address) and its
 	// design; the sync carries both.
-	for _, bad := range []string{`"imageURL":"data:image/png;base64,bm90IGEgcG5n"`, `"imageURL":"` + uri + `","design":"x"`} {
+	for _, bad := range []string{`"imageURL":"data:image/png;base64,bm90IGEgcG5n"`, `"imageURL":"` + uri + `","design":"x"`, `"imageURL":"` + bombURI + `"`} {
 		body := `{"name":"P","data":{"assignments":[{"target":"hdr|DV HLG","name":"DV+HLG",` + bad + `}]}}`
 		if st, _ := h.do(c, "POST", "/api/profiles", body, true); st != 422 {
 			t.Errorf("profile with %.60s accepted: %d", bad, st)

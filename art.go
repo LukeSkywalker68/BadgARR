@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"image/png"
 	"io"
 	"net/http"
 	"strings"
@@ -139,6 +142,10 @@ func madePNG(uri string) ([]byte, bool) {
 	if err != nil || http.DetectContentType(data) != "image/png" {
 		return nil, false
 	}
+	// Its size, from the header: a small PNG can claim a huge picture.
+	if cfg, err := png.DecodeConfig(bytes.NewReader(data)); err != nil || badgekit.CheckImageSize(cfg.Width, cfg.Height) != nil {
+		return nil, false
+	}
 	return data, true
 }
 
@@ -155,7 +162,7 @@ func (a *App) madeArt(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	raw, ok := madePNG(in.Image)
 	if !ok {
-		writeError(w, http.StatusBadRequest, errors.New("the image must be a PNG under 2 MiB"))
+		writeError(w, http.StatusBadRequest, fmt.Errorf("the image must be a PNG under 2 MiB and at most %d pixels on a side", badgekit.MaxImageSide))
 		return
 	}
 	look := in.Look

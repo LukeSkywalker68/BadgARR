@@ -154,7 +154,7 @@ func validateProfile(p *Profile) error {
 		if strings.HasPrefix(as.ImageURL, "data:") {
 			// A badge made on the website: the image is its own address.
 			if _, ok := madePNG(as.ImageURL); !ok {
-				return fmt.Errorf("badge %q: a made badge must be a PNG under 2 MiB", as.Name)
+				return fmt.Errorf("badge %q: a made badge must be a PNG under 2 MiB and at most %d pixels on a side", as.Name, badgekit.MaxImageSide)
 			}
 			as.ImageData = ""
 		} else if _, err := cleanURL(as.ImageURL); err != nil || len(as.ImageURL) > 2048 {

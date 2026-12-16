@@ -6,11 +6,12 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"image/gif"
 	"image/png"
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 )
 
 // errNeedsBrowserConversion marks an SVG image: Silo accepts only PNG, JPEG
@@ -80,7 +81,7 @@ func prepareImage(data []byte) ([]byte, string, error) {
 	case strings.HasPrefix(contentType, "image/webp"):
 		return data, ".webp", nil
 	case strings.HasPrefix(contentType, "image/gif"):
-		img, err := gif.Decode(bytes.NewReader(data))
+		img, _, err := badgekit.DecodeImage(data) // its first frame
 		if err != nil {
 			return nil, "", fmt.Errorf("unreadable GIF image: %w", err)
 		}

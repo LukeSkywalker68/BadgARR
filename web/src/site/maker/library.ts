@@ -75,8 +75,8 @@ const pictures = new Map<string, Promise<HTMLCanvasElement>>();
 export function loadPicture(src: string): Promise<HTMLCanvasElement> {
   let p = pictures.get(src);
   if (!p) {
-    const join = /^join:(\d+):(.+)$/.exec(src);
-    p = join ? Promise.all(join[2].split(" ").map(loadPicture)).then((cs) => joined(cs, +join[1])) : pictureURL(src).then(fetchPicture);
+    const join = joinParts(src);
+    p = join ? joinPictures(join) : pictureURL(src).then(fetchPicture);
     pictures.set(src, p);
     p.catch(() => pictures.delete(src));
   }
@@ -106,6 +106,35 @@ async function fetchPicture(url: string): Promise<HTMLCanvasElement> {
 }
 
 const MAXH = 480; // pictures are kept at most this tall: twice the badge height
+const MAXW = 8192; // and at most this wide
+// A small file can claim a huge picture (a "decompression bomb") that would
+// take the page's memory: a picture's size is read from its header first.
+const MAX_SIDE = 20000, MAX_PIXELS = 64e6;
+
+/** headerSize reads a PNG's, GIF's, WebP's or JPEG's size without decoding it. */
+function headerSize(b: Uint8Array, type: string): [number, number] | null {
+  const be16 = (i: number) => (b[i] << 8) | b[i + 1], le16 = (i: number) => b[i] | (b[i + 1] << 8);
+  const le24 = (i: number) => b[i] | (b[i + 1] << 8) | (b[i + 2] << 16);
+  if (b.length < 30) return null;
+  if (type === "image/png") return [((b[16] << 24) >>> 0) + (b[17] << 16) + be16(18), ((b[20] << 24) >>> 0) + (b[21] << 16) + be16(22)];
+  if (type === "image/gif") return [le16(6), le16(8)];
+  if (type === "image/webp") {
+    const chunk = String.fromCharCode(...b.subarray(12, 16));
+    if (chunk === "VP8X") return [1 + le24(24), 1 + le24(27)];
+    if (chunk === "VP8L") return [1 + (((b[22] & 0x3f) << 8) | b[21]), 1 + (((b[24] & 0x0f) << 10) | (b[23] << 2) | ((b[22] & 0xc0) >> 6))];
+    if (chunk === "VP8 ") return [le16(26) & 0x3fff, le16(28) & 0x3fff];
+    return null;
+  }
+  if (type === "image/jpeg") {
+    // The frame header (SOF0 to SOF15, not DHT, JPG or DAC) holds the size.
+    for (let i = 2; i + 9 < b.length && b[i] === 0xff; ) {
+      const m = b[i + 1];
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return [be16(i + 7), be16(i + 5)];
+      i += 2 + be16(i + 2);
+    }
+  }
+  return null;
+}
 
 async function toCanvas(b: Uint8Array): Promise<HTMLCanvasElement> {
   const head = String.fromCharCode(...b.subarray(0, 16));
@@ -126,6 +155,11 @@ async function toCanvas(b: Uint8Array): Promise<HTMLCanvasElement> {
     h = num("height") || (vb ? +vb[2] : 0);
     if (!w || !h) [w, h] = [300, 150];
   }
+  const size = type === "image/svg+xml" ? null : headerSize(b, type);
+  if (size) {
+    [w, h] = size;
+    if (!w || !h || w > MAX_SIDE || h > MAX_SIDE || w * h > MAX_PIXELS) throw new Error(`This picture is too large (${w} × ${h} pixels).`);
+  }
   const url = URL.createObjectURL(new Blob([b as BlobPart], { type }));
   try {
     const img = new Image();
@@ -133,14 +167,14 @@ async function toCanvas(b: Uint8Array): Promise<HTMLCanvasElement> {
     await img.decode();
     if (!w || !h) [w, h] = [img.naturalWidth, img.naturalHeight];
     // SVGs are drawn large enough to stay sharp; other pictures keep their size up to MAXH.
-    const scale = type === "image/svg+xml" ? MAXH / h : Math.min(1, MAXH / h);
+    const scale = Math.min(type === "image/svg+xml" ? MAXH / h : Math.min(1, MAXH / h), MAXW / w);
     const cv = document.createElement("canvas");
     cv.width = Math.max(1, Math.round(w * scale));
     cv.height = Math.max(1, Math.round(h * scale));
     cv.getContext("2d")!.drawImage(img, 0, 0, cv.width, cv.height);
     return cv;
-  } catch {
-    throw new Error("This picture could not be read.");
+  } catch (e) {
+    throw new Error("This picture could not be read.", { cause: e });
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -155,8 +189,20 @@ export const joinParts = (src: string) => {
   return m ? { gap: +m[1], urls: m[2].split(" ") } : null;
 };
 
+/** joinPictures loads the 2 to 4 pack badges of a join picture, which are
+ * web addresses only (never another join), and puts them side by side. */
+function joinPictures(j: { gap: number; urls: string[] }): Promise<HTMLCanvasElement> {
+  if (j.urls.length < 2 || j.urls.length > 4 || !j.urls.every((u) => /^https?:\/\//i.test(u)) || j.gap > 100)
+    return Promise.reject(new Error("A joined picture is 2 to 4 pack badges."));
+  return Promise.all(j.urls.map(loadPicture)).then((cs) => joined(cs, j.gap));
+}
+
 function joined(cs: HTMLCanvasElement[], gap: number): HTMLCanvasElement {
-  const h = Math.min(MAXH, Math.max(...cs.map((c) => c.height))), g = (h * gap) / 100;
+  let h = Math.min(MAXH, Math.max(...cs.map((c) => c.height)));
+  // As wide as MAXW at most: a lower picture when the badges are very wide.
+  const across = cs.reduce((a, c) => a + c.width / c.height, 0) + (gap / 100) * (cs.length - 1);
+  h = Math.min(h, MAXW / across);
+  const g = (h * gap) / 100;
   const ws = cs.map((c) => (c.width * h) / c.height);
   const cv = document.createElement("canvas");
   cv.width = Math.max(1, Math.round(ws.reduce((a, w) => a + w, 0) + g * (cs.length - 1)));

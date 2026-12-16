@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"strings"
 	"testing"
 )
 
@@ -91,5 +94,26 @@ func TestNormalizeBadgeCapsWidth(t *testing.T) {
 	img, _ := png.Decode(bytes.NewReader(out))
 	if img.Bounds().Dx() != maxStoredWidth || img.Bounds().Dy() < 60 || img.Bounds().Dy() > 72 {
 		t.Fatalf("got %v", img.Bounds())
+	}
+}
+
+// A small image that claims a huge size is refused before it is decoded,
+// both when it is normalized and when a GIF is turned into a PNG.
+func TestHugeImagesRefused(t *testing.T) {
+	var buf bytes.Buffer
+	png.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, 1, 1)))
+	bomb := buf.Bytes()
+	binary.BigEndian.PutUint32(bomb[16:], 50000)
+	binary.BigEndian.PutUint32(bomb[20:], 50000)
+	binary.BigEndian.PutUint32(bomb[29:], crc32.ChecksumIEEE(bomb[12:29]))
+	if _, err := normalizeBadge(bomb); err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Errorf("normalizeBadge: %v", err)
+	}
+	if _, err := measureImageScale(bomb); err == nil {
+		t.Error("measureImageScale read a 50000 × 50000 image")
+	}
+	gif := []byte("GIF89a\x50\xc3\x50\xc3\x00\x00\x00;")
+	if _, _, err := prepareImage(gif); err == nil {
+		t.Error("prepareImage took a GIF that claims 50000 × 50000")
 	}
 }

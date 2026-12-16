@@ -108,9 +108,9 @@ func ParseColor(s string) (color.NRGBA, bool) {
 // scale (0.4 to 1, 0 means 1) shrinks the badge inside the same canvas
 // height, for badge sizes below Silo's own minimum.
 func RenderBadge(data []byte, plate *Plate, look Look, scale float64) ([]byte, error) {
-	src, _, err := image.Decode(bytes.NewReader(data))
+	src, _, err := DecodeImage(data)
 	if err != nil {
-		return nil, fmt.Errorf("not a PNG, JPEG or WebP image: %w", err)
+		return nil, fmt.Errorf("not a usable PNG, JPEG or WebP image: %w", err)
 	}
 	box, cover := visibleBox(src)
 	if box.Empty() {
