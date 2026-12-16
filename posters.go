@@ -176,8 +176,13 @@ func (a *App) listPosters(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	out := []posterItem{}
+	seen := map[string]bool{}
 	for _, ss := range list {
 		for i, s := range ss.Items {
+			if seen[s.Key()] {
+				continue
+			}
+			seen[s.Key()] = true
 			out = append(out, posterItem{
 				ID: fmt.Sprintf("%d-%d", ss.ServerID, i), Server: ss.Server, Title: s.Title, Year: s.Year, Kind: s.Kind,
 				Series: s.Series, Season: s.Season, Episode: s.Episode, FileName: s.FileName,

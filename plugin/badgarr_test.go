@@ -273,6 +273,9 @@ func (f *fakeSilo) handler() http.Handler {
 				items = append(items,
 					map[string]any{"content_id": "movie:heat-1995", "type": "movie", "title": "Heat", "year": 1995, "poster_url": "/posters/heat.png",
 						"overlay_summary": map[string]any{"resolution": "4K", "hdr": "Dolby Vision", "multi_audio": true}, "rating_imdb": 8.3, "rating_rt_critic": 87},
+					// A second file of the same movie: the samples show the title once.
+					map[string]any{"content_id": "movie:heat-1995-hd", "type": "movie", "title": "Heat", "year": 1995, "poster_url": "/posters/heat.png",
+						"overlay_summary": map[string]any{"resolution": "1080p"}},
 					map[string]any{"content_id": "movie:no-poster", "type": "movie", "title": "No poster"},
 					map[string]any{"content_id": "movie:alien-1979", "type": "movie", "title": "Alien", "year": 1979, "poster_url": "/posters/alien.png",
 						"overlay_summary": map[string]any{"resolution": "1080p", "audio": "DTS-HD MA", "audio_channels": "5.1", "video_codec": "H.264"}})

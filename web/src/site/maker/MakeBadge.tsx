@@ -1,18 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./fonts";
-import { DEFAULT, FONTS, H, PRESETS, draw, fontsReady, readDesign, withPreset, type Design, type Grad } from "./draw";
-import { adjustPicture, iconReady, loadPicture, pictureFile } from "./library";
+import { DEFAULT, FONTS, H, PRESETS, readDesign, withPreset, type Design, type Grad } from "./draw";
+import { PLAIN, WHOLE, adjustPicture, joinSource, loadPicture, paint, pictureFile, ready, renderDesign } from "./library";
+import { PackStyle, type Part } from "./PackStyle";
 import { Pictures, type Place } from "./Pictures";
+import { packLook, templateById, templateFor } from "./templates";
 
 /** Made is a finished badge: its PNG (as a data: URI) and its design. */
 export type Made = { name: string; imageURL: string; design: Design };
 
-type Tab = "looks" | "text" | "picture" | "colours" | "shape";
-const TABS: [Tab, string][] = [["looks", "Looks"], ["text", "Text"], ["picture", "Picture"], ["colours", "Colours"], ["shape", "Shape"]];
-// A picture that is the whole badge: no text, no plate (Silo's plate for the
-// pack still goes behind it, as with the pack's own badges).
-const WHOLE: Partial<Design> = { txt: "", t2: "", sym: "", ic: "", tr: 1, bw: 0, gl: 0, sh: 0, gw: 0, tow: 0, px: 0, mg: 0, imz: 100 };
-const PLAIN: Partial<Design> = { psh: 0, ptn: 0, pbr: 100 };
+type Tab = "pack" | "looks" | "text" | "picture" | "colours" | "shape";
+const TABS: [Tab, string][] = [["pack", "Pack style"], ["looks", "Looks"], ["text", "Text"], ["picture", "Picture"], ["colours", "Colours"], ["shape", "Shape"]];
 const GRADS: [Grad, string][] = [["none", "None (one colour)"], ["h", "Left to right"], ["v", "Top to bottom"], ["d", "Diagonal"]];
 const QUICK = ["#ffffff", "#000000", "#14161b", "#e6e9f0", "#ffd500", "#ff7300", "#e64141", "#ff4fd8", "#7f00ff", "#2563eb", "#00c6ff", "#2eb853", "#39ff88", "#c58f1d"];
 const MAX_DATA = 2 << 20;
@@ -20,12 +18,13 @@ const MAX_DATA = 2 << 20;
 /** MakeBadge is the badge maker (after FR Badges' maker): looks, text, a
  * picture (a pack's badge, a logo, an icon, a flag or your own image),
  * colours and shape, drawn live. */
-export function MakeBadge({ label, text, design, neon, current, packUrl, packName, onDone, onClose }: {
+export function MakeBadge({ label, text, design, neon, current, parts, packUrl, packName, onDone, onClose }: {
   label: string; // the Silo value, such as "DV HLG"
   text: string; // the text to start with, such as "DV+HLG"
   design?: unknown; // the design of the badge being edited
   neon?: boolean; // the pack draws text without a plate
   current?: { name: string; imageURL: string }; // the pack's badge on this value now
+  parts?: Part[]; // the pack's badges a combined value is made of, such as DV and HLG
   packUrl?: string; // the profile's pack
   packName?: string;
   onDone: (m: Made) => void;
@@ -34,13 +33,11 @@ export function MakeBadge({ label, text, design, neon, current, packUrl, packNam
   const start = useMemo(() => {
     const old = readDesign(design);
     if (old) return old;
-    // Editing a pack's badge starts from that badge.
-    if (current) return { ...DEFAULT, ...WHOLE, pic: current.imageURL, pnm: current.name } as Design;
-    return withPreset({ ...DEFAULT, txt: text }, PRESETS.find((p) => p.n === (neon ? "Neon text" : "Glass"))!);
-  }, [design, text, neon, current]);
+    return firstDesign({ text, neon, current, parts, packUrl, packName });
+  }, [design, text, neon, current, parts, packUrl, packName]);
   const [d, setD] = useState<Design>(start);
   const [past, setPast] = useState<Design[]>([]);
-  const [tab, setTab] = useState<Tab>(start.pic ? "picture" : "looks");
+  const [tab, setTab] = useState<Tab>(design ? (start.tpl || start.pic.startsWith("join:") ? "pack" : start.pic ? "picture" : "looks") : current ? "picture" : "pack");
   // The picture: one from an address (kept in the design) or your own upload.
   const [upload, setUpload] = useState<HTMLCanvasElement | null>(null);
   const [remote, setRemote] = useState<{ src: string; cv: HTMLCanvasElement } | null>(null);
@@ -86,13 +83,13 @@ export function MakeBadge({ label, text, design, neon, current, packUrl, packNam
   // Draw the badge, and the looks with this badge's text.
   useEffect(() => {
     let live = true;
-    Promise.all([fontsReady(d), iconReady(d)]).then(() => {
+    ready(d).then(() => {
       if (!live || !canvas.current) return;
-      setWidth(draw(canvas.current, d, img));
+      setWidth(paint(canvas.current, d, img));
       if (tab === "looks")
         PRESETS.forEach((p, i) => {
           const cv = thumbs.current[i];
-          if (cv) draw(cv, withPreset(d, p), img);
+          if (cv) paint(cv, withPreset(d, p), img);
         });
     });
     return () => {
@@ -127,12 +124,7 @@ export function MakeBadge({ label, text, design, neon, current, packUrl, packNam
   };
 
   /** render draws the finished badge on a fresh canvas. */
-  const render = async () => {
-    await Promise.all([fontsReady(d), iconReady(d)]);
-    const cv = document.createElement("canvas");
-    draw(cv, d, img);
-    return cv;
-  };
+  const render = () => renderDesign(d, upload);
   const use = async () => {
     if (loading || (d.pic && !base)) return setErr("Wait for the picture, or remove it on the Picture tab.");
     const uri = (await render()).toDataURL("image/png");
@@ -198,6 +190,11 @@ export function MakeBadge({ label, text, design, neon, current, packUrl, packNam
         </div>
 
         <div className="mk-body">
+          {tab === "pack" && <PackStyle d={d} set={set} pick={pick} text={text} parts={parts} packUrl={packUrl} packName={packName} />}
+          {d.tpl && tab !== "pack" && tab !== "looks" && (
+            <p className="msg">Drawn with the {templateById(d.tpl)?.name || "pack"} template, which has its own colours and shape. Pick a look on the Looks tab to use your own instead.</p>
+          )}
+
           {tab === "looks" && (
             <div className="mk-looks">
               {PRESETS.map((p, i) => (
@@ -326,4 +323,18 @@ export function MakeBadge({ label, text, design, neon, current, packUrl, packNam
       </div>
     </div>
   );
+}
+
+/** firstDesign is where a new badge starts: from the value's badge in the
+ * pack, from the pack's own badges joined, with the pack's template or look,
+ * or as text in a look that suits the pack. */
+function firstDesign({ text, neon, current, parts, packUrl, packName }: {
+  text: string; neon?: boolean; current?: { name: string; imageURL: string }; parts?: Part[]; packUrl?: string; packName?: string;
+}): Design {
+  if (current) return { ...DEFAULT, ...WHOLE, pic: current.imageURL, pnm: current.name } as Design;
+  if (parts && parts.length > 1) return { ...DEFAULT, ...WHOLE, pic: joinSource(parts.map((p) => p.url)), pnm: parts.map((p) => p.name).join(" + ") } as Design;
+  const t = templateFor(packUrl, packName);
+  if (t) return { ...DEFAULT, tpl: t.id, txt: text };
+  const look = packLook(packName) || (neon ? "Neon text" : "Glass");
+  return withPreset({ ...DEFAULT, txt: text }, PRESETS.find((p) => p.n === look)!);
 }

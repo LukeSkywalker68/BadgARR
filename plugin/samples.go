@@ -215,11 +215,16 @@ func CollectSamples(ctx context.Context, c *SiloClient) ([]badgekit.Sample, erro
 		return nil, errM
 	}
 	var out []badgekit.Sample
+	seen := map[string]bool{} // Silo can list one title twice: two files of a movie
 	take := func(list []catalogCard, n int) {
 		got := 0
 		for _, cd := range list {
 			if got >= n || len(out) >= badgekit.MaxSamples || ctx.Err() != nil {
 				return
+			}
+			s := sampleOf(cd)
+			if seen[s.Key()] {
+				continue
 			}
 			poster := cd.PosterURL
 			if cd.Type == "episode" && cd.SeriesPosterURL != "" {
@@ -229,7 +234,7 @@ func CollectSamples(ctx context.Context, c *SiloClient) ([]badgekit.Sample, erro
 			if err != nil {
 				continue
 			}
-			s := sampleOf(cd)
+			seen[s.Key()] = true
 			s.Poster = data
 			if s.FileName = c.fileName(ctx, cd.ContentID); s.FileName == "" {
 				s.FileName = madeUpName(cd, s.Badges)
@@ -338,13 +343,15 @@ func (p *posterPool) Random(ctx context.Context, c *SiloClient, skip string) (*p
 	defer p.mu.Unlock()
 	if time.Since(p.at) > posterPoolFor || len(p.cards) == 0 {
 		var all []catalogCard
+		seen := map[string]bool{}
 		for _, kind := range []string{"movie", "series"} {
 			cards, err := c.catalogCards(ctx, kind, 40)
 			if err != nil && len(all) == 0 && kind == "series" {
 				return nil, err
 			}
 			for _, cd := range cards {
-				if cd.PosterURL != "" {
+				if k := sampleOf(cd).Key(); cd.PosterURL != "" && !seen[k] {
+					seen[k] = true
 					all = append(all, cd)
 				}
 			}

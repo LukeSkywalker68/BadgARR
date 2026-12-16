@@ -56,6 +56,17 @@ plus a **Silo plug-in** that lives in this repository too.
     - **Upload**: your own image, or a badge made in another editor (Badger, Xperience's Badge
       Studio, FR's maker and others are linked under **Other badge editors**).
 
+    - **Pack style**: make a badge the pack lacks in the pack's own look. A combined value
+      (DV + HLG) can **join the pack's own badges** side by side, which works for every pack.
+      A **creator template** draws your words the way the creator draws their badges:
+      [Master System](https://github.com/jayedanik/nuvio-master-badge-system)'s Audiophile VFD
+      and Pristine (MIT; ported, with open fonts for its Windows ones). FR Badges packs get
+      their FR look.
+    - **Make the missing badges**: a section's button that makes every value the pack lacks in
+      one go, like FR Badges' [style packs](https://farizmohd70.github.io/FR-Badges/make.html?tab=style):
+      joined where the pack has the parts, else the creator's template, else a look, with a
+      preview and the words of each.
+
     A picture can be resized, rounded or cut to a circle, turned one colour (like Badger's
     logo tint) and made brighter or darker. The badge is kept inside the profile, so it needs no
     hosting; Silo gets it on the next sync, at the same size as the rest. A badge you made can go
@@ -200,4 +211,7 @@ Press Start 2P and Rubik Mono One) are under the SIL Open Font License 1.1, bund
 [Fontsource](https://fontsource.org). Its icons are [Phosphor](https://phosphoricons.com/) (MIT)
 and its flags [flag-icons](https://github.com/lipis/flag-icons) (MIT), both bundled at build
 time. Pack badges and FR's logos are not bundled: they stay on their creators' sites, and the
-one you pick is downloaded from there into your badge.
+one you pick is downloaded from there into your badge. The pack templates in
+`web/src/site/maker/templates.ts` are ported from
+[Master System](https://github.com/jayedanik/nuvio-master-badge-system) by jayedanik (MIT, as its
+README states).

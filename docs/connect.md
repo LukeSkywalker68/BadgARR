@@ -75,7 +75,9 @@ plate. `plate` is `pack` (the badge's own `plate` colours from the pack: Nuvio's
 A badge made on the website (**Make a badge**) has a PNG `data:` URI as its `imageURL` (up to
 2 MiB) and its maker settings in `design`, which the plug-in ignores. A picture from a pack, a
 logo or a flag is kept in `design` as its address (`pic`), so **Edit** can load it again; an
-uploaded picture is not kept. The plug-in uploads it like
+uploaded picture is not kept. A badge joined from the pack's own badges keeps
+`join:<gap>:<address> <address>` there, and one drawn with a creator's template keeps the
+template's id in `tpl`. The plug-in uploads it like
 any other image, so plug-ins from 0.6 on take it. The editor previews it with
 `POST /api/badge-art {"image", "plate", "look"}` (signed in).
 

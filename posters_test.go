@@ -44,7 +44,8 @@ func TestSamplesApplyAndPending(t *testing.T) {
 	body := `{"items":[
 	 {"title":"Heat","year":1995,"kind":"movie","fileName":"Heat.1995.2160p.UHD.BluRay.REMUX.DV.mkv","poster":"` + poster + `","badges":{"resolution":"4K"},"ratings":{"rating_imdb":8.3,"rating_nope":5}},
 	 {"title":"Bad","kind":"movie","fileName":"x","poster":"data:image/png;base64,bm90IGFuIGltYWdl"},
-	 {"title":"Pilot","kind":"episode","series":"MobLand","season":1,"episode":2,"fileName":"MobLand.S01E02","poster":"` + poster + `"}]}`
+	 {"title":"Pilot","kind":"episode","series":"MobLand","season":1,"episode":2,"fileName":"MobLand.S01E02","poster":"` + poster + `"},
+	 {"title":"Heat","year":1995,"kind":"movie","fileName":"Heat.1995.1080p.BluRay.mkv","poster":"` + poster + `","badges":{"resolution":"1080p"}}]}`
 	if st := post("/samples", body); st != 200 {
 		t.Fatalf("samples: %d", st)
 	}

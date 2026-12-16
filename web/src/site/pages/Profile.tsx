@@ -12,9 +12,12 @@ import { PosterStrip } from "../PosterStrip";
 import { BadgeLookPanel } from "../LookPanels";
 import { artSrc, fallback, isMade, plateOf, useArtRedraw } from "../art";
 import type { Made } from "../maker/MakeBadge";
+import type { ManyItem } from "../maker/MakeMany";
+import type { Part } from "../maker/PackStyle";
 
 // The badge maker loads only when it is opened (with its fonts).
 const MakeBadge = lazy(() => import("../maker/MakeBadge").then((m) => ({ default: m.MakeBadge })));
+const MakeMany = lazy(() => import("../maker/MakeMany").then((m) => ({ default: m.MakeMany })));
 // A value's badge from the pack (not one made here), which the maker can start from.
 const packBadge = (a?: Assignment) => (a && !isMade(a.imageURL) && /^https?:\/\//i.test(a.imageURL) ? { name: a.name, imageURL: a.imageURL } : undefined);
 
@@ -85,7 +88,9 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
   const [look, setLook] = useState<Look | null>(d.look || null);
   const [showAll, setShowAll] = useState(false);
   // The value whose badge is being made in the maker.
-  const [making, setMaking] = useState<{ id: string; label: string; text: string } | null>(null);
+  const [making, setMaking] = useState<{ id: string; label: string; text: string; parts?: Part[] } | null>(null);
+  // The values whose missing badges are being made in one go.
+  const [many, setMany] = useState<{ title: string; items: ManyItem[] } | null>(null);
   useArtRedraw();
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -134,6 +139,22 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
     }
     return Object.values(n).sort((a, b) => b[0] - a[0])[0]?.[1];
   }, [choices]);
+  const madeMany = (made: Record<string, Made>) => {
+    setAssigned((cur) => {
+      const next = { ...cur };
+      for (const [target, m] of Object.entries(made)) next[target] = { target, name: m.name, imageURL: m.imageURL, design: m.design, plate: packPlate };
+      return next;
+    });
+    setDirty(true);
+    setMany(null);
+  };
+  // The pack's badges a combined value (DV HLG) can be joined from: one for each part, when every part has one.
+  const partsOf = (badge: string, t: Kit["targets"][number]): Part[] | undefined => {
+    if (!t.parts || t.parts.length < 2) return undefined;
+    const ps = t.parts.map((k) => packBadge(assigned[badge + "|" + k]));
+    return ps.every(Boolean) ? ps.map((p) => ({ name: p!.name, url: p!.imageURL })) : undefined;
+  };
+  const textOf = (t: Kit["targets"][number]) => (t.parts?.length ? t.parts.join("+") : t.label || t.key);
   const madeBadge = (target: string, m: Made) => {
     setAssigned((cur) => ({ ...cur, [target]: { target, name: m.name, imageURL: m.imageURL, design: m.design, plate: packPlate } }));
     setDirty(true);
@@ -291,7 +312,8 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
             <label className="toggle"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show every Silo value</label>
           </div>
           <Values kit={kit} assigned={assigned} suggested={suggested} choices={choices} showAll={showAll} onChange={setValue} look={look}
-            onMake={(id, t) => setMaking({ id, label: t.label || t.key, text: t.parts?.length ? t.parts.join("+") : t.label || t.key })}
+            onMake={(id, t) => setMaking({ id, label: t.label || t.key, text: textOf(t), parts: partsOf(t.badge, t) })}
+            onMakeMany={(badge, ts) => setMany({ title: kit.badges[badge] || badge, items: ts.map((t) => ({ id: badge + "|" + t.key, label: t.label || t.key, text: textOf(t), parts: partsOf(badge, t) })) })}
             placeOf={placeOf} onPlace={(badge, pos) => (setPositions((p) => ({ ...p, [badge]: pos })), setDirty(true))} />
         </div>
         <aside className="sidecol">
@@ -318,22 +340,30 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
         <Suspense fallback={<div className="modal"><div className="sheet"><p className="muted">Opening the badge maker…</p></div></div>}>
           <MakeBadge label={making.label} text={making.text} design={assigned[making.id]?.design}
             neon={/neon/i.test((prof.packName || "") + " " + (prof.packUrl || ""))}
-            current={packBadge(assigned[making.id])} packUrl={prof.packUrl} packName={prof.packName}
+            current={packBadge(assigned[making.id])} parts={making.parts} packUrl={prof.packUrl} packName={prof.packName}
             onDone={(m) => madeBadge(making.id, m)} onClose={() => setMaking(null)} />
+        </Suspense>
+      )}
+      {many && (
+        <Suspense fallback={<div className="modal"><div className="sheet"><p className="muted">Opening…</p></div></div>}>
+          <MakeMany title={many.title} items={many.items} neon={/neon/i.test((prof.packName || "") + " " + (prof.packUrl || ""))}
+            packUrl={prof.packUrl} packName={prof.packName} onDone={madeMany} onClose={() => setMany(null)} />
         </Suspense>
       )}
     </>
   );
 }
 
-function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look, onMake }: {
+function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look, onMake, onMakeMany }: {
   kit: Kit; assigned: Record<string, Assignment>; suggested: Record<string, string[]>; look: Look | null;
   onMake: (target: string, t: Kit["targets"][number]) => void;
+  onMakeMany: (badge: string, ts: Kit["targets"]) => void;
   choices: { name: string; imageURL: string; plate?: Plate }[]; showAll: boolean; onChange: (target: string, imageURL: string) => void;
   placeOf: (badge: string) => string; onPlace: (badge: string, pos: string) => void;
 }) {
   // Badges made in this profile, offered on every value.
   const made = [...new Map(Object.values(assigned).filter((a) => isMade(a.imageURL)).map((a) => [a.imageURL, a])).values()];
+  const missing = (ts: Kit["targets"]) => ts.filter((t) => !assigned[t.badge + "|" + t.key]);
   const panels = kit.order
     .map((badge) => {
       const list = kit.targets.filter((t) => t.badge === badge && (showAll || assigned[badge + "|" + t.key] || (suggested[badge + "|" + t.key] || []).length));
@@ -343,6 +373,11 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
           <div className="phd">
             <h2>{kit.badges[badge] || badge}</h2>
             <span className="sub">{list.filter((t) => assigned[badge + "|" + t.key]).length} of {list.length} with an image</span>
+            {missing(list).length > 0 && (
+              <button className="btn sm" onClick={() => onMakeMany(badge, missing(list))} title="Make the badges this pack lacks, in its style">
+                Make the {missing(list).length} missing
+              </button>
+            )}
             <label className="place">
               <span>Place</span>
               <select className="field" value={placeOf(badge)} onChange={(e) => onPlace(badge, e.target.value)} aria-label={(kit.badges[badge] || badge) + " place on posters"}>

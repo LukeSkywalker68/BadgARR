@@ -1,6 +1,7 @@
 // What the badge maker can put on a badge besides text: badges from the packs
 // listed on nuviobadges.com, logos, icons and flags, and where each comes from.
-import { addIconPath, type Design } from "./draw";
+import { H, addIconPath, draw, fontsReady, type Design } from "./draw";
+import { templateById } from "./templates";
 
 export type Weight = "regular" | "bold" | "fill";
 export type IconRow = [string, string, string]; // name, search words, SVG path
@@ -59,6 +60,12 @@ export const EDITORS: { name: string; url: string; what: string }[] = [
 
 // ---------- pictures
 
+// A picture that is the whole badge: no text, no plate (Silo's plate for the
+// pack still goes behind it, as with the pack's own badges).
+export const WHOLE: Partial<Design> = { txt: "", t2: "", sym: "", ic: "", tr: 1, bw: 0, gl: 0, sh: 0, gw: 0, tow: 0, px: 0, mg: 0, imz: 100, tpl: "" };
+// A picture as it comes: no shape, tint or brightness change.
+export const PLAIN: Partial<Design> = { psh: 0, ptn: 0, pbr: 100 };
+
 const pictures = new Map<string, Promise<HTMLCanvasElement>>();
 
 /** loadPicture fetches a picture once and draws it on a canvas, so the
@@ -68,7 +75,8 @@ const pictures = new Map<string, Promise<HTMLCanvasElement>>();
 export function loadPicture(src: string): Promise<HTMLCanvasElement> {
   let p = pictures.get(src);
   if (!p) {
-    p = pictureURL(src).then(fetchPicture);
+    const join = /^join:(\d+):(.+)$/.exec(src);
+    p = join ? Promise.all(join[2].split(" ").map(loadPicture)).then((cs) => joined(cs, +join[1])) : pictureURL(src).then(fetchPicture);
     pictures.set(src, p);
     p.catch(() => pictures.delete(src));
   }
@@ -138,6 +146,31 @@ async function toCanvas(b: Uint8Array): Promise<HTMLCanvasElement> {
   }
 }
 
+/** joinSource is the picture of a pack's badges side by side (DV and HLG for
+ * "DV HLG"), with a gap of gap percent of their height between them. */
+export const joinSource = (urls: string[], gap = 8) => `join:${Math.round(gap)}:${urls.map((u) => u.replace(/ /g, "%20")).join(" ")}`;
+/** joinParts reads a join picture back: its gap and addresses. */
+export const joinParts = (src: string) => {
+  const m = /^join:(\d+):(.+)$/.exec(src);
+  return m ? { gap: +m[1], urls: m[2].split(" ") } : null;
+};
+
+function joined(cs: HTMLCanvasElement[], gap: number): HTMLCanvasElement {
+  const h = Math.min(MAXH, Math.max(...cs.map((c) => c.height))), g = (h * gap) / 100;
+  const ws = cs.map((c) => (c.width * h) / c.height);
+  const cv = document.createElement("canvas");
+  cv.width = Math.max(1, Math.round(ws.reduce((a, w) => a + w, 0) + g * (cs.length - 1)));
+  cv.height = h;
+  const ctx = cv.getContext("2d")!;
+  ctx.imageSmoothingQuality = "high";
+  let x = 0;
+  cs.forEach((c, i) => {
+    ctx.drawImage(c, x, 0, ws[i], h);
+    x += ws[i] + g;
+  });
+  return cv;
+}
+
 /** adjustPicture applies the picture settings: shape, one-colour tint and brightness. */
 export function adjustPicture(base: HTMLCanvasElement, d: Pick<Design, "psh" | "ptn" | "ptc" | "pbr">): HTMLCanvasElement {
   if (!d.psh && !d.ptn && d.pbr === 100) return base;
@@ -169,5 +202,32 @@ export function adjustPicture(base: HTMLCanvasElement, d: Pick<Design, "psh" | "
     }
     ctx.putImageData(px, 0, 0);
   }
+  return cv;
+}
+
+// ---------- drawing a whole badge
+
+type Pic = (CanvasImageSource & { width: number; height: number }) | null;
+
+/** paint draws the badge: with its pack template when it has one, else with its look. */
+export function paint(cv: HTMLCanvasElement, d: Design, img: Pic): number {
+  const t = d.tpl ? templateById(d.tpl) : undefined;
+  if (!t) return draw(cv, d, img);
+  const up = (x: string) => (d.cs === "u" ? x.toUpperCase() : x).trim();
+  return t.draw(cv, { main: up(d.txt), sub: up(d.t2), img }, H);
+}
+
+/** ready waits for everything the design's drawing needs: fonts, icons and its template's fonts. */
+export async function ready(d: Design) {
+  const t = d.tpl ? templateById(d.tpl) : undefined;
+  await Promise.all([fontsReady(d), iconReady(d), ...(t ? t.fonts.map((f) => document.fonts.load(f).catch(() => undefined)) : [])]);
+}
+
+/** renderDesign draws a finished badge on a new canvas; upload is a picture
+ * of the person's own, used when the design has no picture address. */
+export async function renderDesign(d: Design, upload?: HTMLCanvasElement | null): Promise<HTMLCanvasElement> {
+  const [base] = await Promise.all([d.pic ? loadPicture(d.pic) : Promise.resolve(upload || null), ready(d)]);
+  const cv = document.createElement("canvas");
+  paint(cv, d, base ? adjustPicture(base, d) : null);
   return cv;
 }

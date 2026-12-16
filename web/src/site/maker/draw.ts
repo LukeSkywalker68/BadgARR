@@ -48,6 +48,7 @@ export type Design = {
   tow: number; toc: string; sh: number; shs: number; gw: number; gc: string;
   ic: string; imz: number;
   pic: string; pnm: string; psh: number; ptn: number; ptc: string; pbr: number; // picture: address, name, shape, tint, tint colour, brightness
+  tpl: string; // a pack template (templates.ts) that draws the badge instead of the look
   tr: number; bg1: string; bg2: string; gd: Grad; bgo: number; gl: number;
   bc: string; bw: number; bgr: number; bc2: string;
   rd: number; px: number; mg: number;
@@ -55,7 +56,7 @@ export type Design = {
 
 /** The look settings a preset sets; text, font, icon and spacing stay. */
 const LOOK: Partial<Design> = {
-  shs: 35, gw: 0, gc: "#ffffff", bgr: 0, bc2: "#ffffff", bg1: "#1f3a8a", bg2: "#1f3a8a", gd: "none", fg: "#ffffff", fg2: "#ffffff", tgd: "none",
+  tpl: "", shs: 35, gw: 0, gc: "#ffffff", bgr: 0, bc2: "#ffffff", bg1: "#1f3a8a", bg2: "#1f3a8a", gd: "none", fg: "#ffffff", fg2: "#ffffff", tgd: "none",
   bc: "#ffffff", bw: 0, rd: 90, sh: 0, tr: 0, bgo: 100, gl: 0, tow: 0, toc: "#000000",
 };
 
@@ -63,7 +64,7 @@ export const DEFAULT = {
   ...LOOK,
   txt: "4K", t2: "", s2: 70, sym: "", font: "Inter", wt: 700, sz: 120, ls: 0, cs: "u",
   ic: "", imz: 56, px: 72, mg: 0,
-  pic: "", pnm: "", psh: 0, ptn: 0, ptc: "#ffffff", pbr: 100,
+  pic: "", pnm: "", psh: 0, ptn: 0, ptc: "#ffffff", pbr: 100, tpl: "",
 } as Design;
 
 export type Preset = Partial<Design> & { n: string };

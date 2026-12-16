@@ -4,6 +4,11 @@ package badgekit
 // sends to the website (POST /sync/{token}/samples), so the website's live
 // preview can show real posters and file names from that server.
 
+import (
+	"fmt"
+	"strings"
+)
+
 const (
 	MaxSamples      = 12
 	MaxSamplePoster = 200 << 10 // bytes of one poster image
@@ -26,6 +31,12 @@ type Sample struct {
 	Badges map[string]string `json:"badges,omitempty"`
 	// Ratings are the title's scores, by rating badge id (rating_imdb, …).
 	Ratings map[string]float64 `json:"ratings,omitempty"`
+}
+
+// Key names the title a sample shows, so one title is shown once even when
+// Silo lists it twice (two files of a movie, or two servers sending it).
+func (s Sample) Key() string {
+	return strings.ToLower(fmt.Sprintf("%s|%s|%d|%s|%d|%d", s.Kind, strings.TrimSpace(s.Title), s.Year, strings.TrimSpace(s.Series), s.Season, s.Episode))
 }
 
 // SamplesReport is the body of POST /sync/{token}/samples.
