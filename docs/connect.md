@@ -58,7 +58,9 @@ of its revision; the plug-in sends `If-None-Match` and gets 304 while nothing ch
 2; absent leaves Silo's size as it is), `ratings` (absent leaves Silo's rating badges as they
 are) and `positions` (badge id to `top-left`, `bottom-left`, `bottom-right`, `left-edge` or
 `right-edge`; badges not named keep their place). `checkSeconds` is 60, so a change made on the
-website (**Apply**, **Sync now**) reaches Silo within a minute.
+website (**Apply**, **Sync now**) reaches Silo within a minute. `locked` asks the plug-in to
+delete the badge images it imported that no badge shows any more, so Silo's 256-image library
+does not fill up.
 
 On the website, `POST /api/profiles/{id}/apply {"serverIds"}` puts a profile on servers; the
 server list's `pending` says a server has not reported the current revision yet.
@@ -75,8 +77,7 @@ signed-in owner at `GET /api/posters` (images at `GET /api/posters/{server}/{ind
 preview picks from them.
 
 Without them, the preview offers sample releases. With `TMDB_API_KEY` set, the website also finds
-posters for the samples and for typed file names (`GET /api/poster-lookup?q=`). `locked` asks the plug-in to delete the badge images it imported that no badge shows any
-more, so Silo's 256-image library does not fill up.
+posters for the samples and for typed file names (`GET /api/poster-lookup?q=`).
 
 ## The plug-in page's API
 
@@ -128,15 +129,22 @@ Errors answer `{"error": "…"}` in plain words.
 }
 ```
 
-- `silo.method`: `session` (signed in) or `""` (not connected).
+- `silo.method`: `session` (signed in), `apikey` (Silo API key in the settings) or `""`.
 - `silo.connect` and `badgarr.pair` are `null` unless a sign-in or pairing is waiting or just
   failed. `state` is `pending`, `opened` (Silo only: someone opened the code), `denied`,
   `expired` or `failed`.
-- `badgarr.source`: `paired` or `""`.
+- `badgarr.source`: `paired`, `settings` (BadgARR key in the settings) or `""`.
 
-The plug-in's only setting is an optional Silo address, for when the address Silo gives the
-plug-in is not reachable. Versions 0.3 and 0.4 also had an API key and a manual sync link there;
-a saved link is taken over as the paired link once.
+**Set up once instead:** the plug-in's settings (one form, *Set up once*) take a **BadgARR key**
+(the server's sync link, made on the website's Silo servers page) and a **Silo API key** (an
+administrator's). With them the plug-in needs neither the sign-in nor pairing, and they take
+precedence over both; `silo.method` is then `apikey` and `badgarr.source` `settings`. The form
+also has an optional Silo address, for when the address Silo gives the plug-in is not reachable.
+The settings of 0.3 and 0.4 (`silo.api_key`, `badgarr.link`) are still read.
+
+`GET /api/poster` (`?skip=<title>`) answers a random recent title from Silo with a poster
+(`title`, `year`, `kind`, `image`, `badges`, `ratings`); the page's preview shows it with that
+title's own badge values and scores.
 
 `Current`:
 

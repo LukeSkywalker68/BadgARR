@@ -24,7 +24,7 @@ func TestManifestLoads(t *testing.T) {
 	}
 	// Exactly the routes of docs/connect.md.
 	want := []string{
-		"GET /", "GET /assets/*", "GET /api/status", "GET /api/current", "GET /api/badge-image/*",
+		"GET /", "GET /assets/*", "GET /api/status", "GET /api/current", "GET /api/poster", "GET /api/badge-image/*",
 		"POST /api/silo/connect", "POST /api/silo/cancel", "POST /api/silo/disconnect",
 		"POST /api/badgarr/pair", "POST /api/badgarr/pair/cancel", "POST /api/badgarr/unlink",
 		"POST /api/badgarr/sync", "GET /api/jobs/*",
@@ -78,12 +78,13 @@ func TestCatalogManifestDecodesLikeSilo(t *testing.T) {
 		t.Fatalf("decoded manifest: id %q checksum %q", got.GetPluginId(), got.GetChecksum())
 	}
 	schema := got.GetGlobalConfigSchema()
-	// Only the optional Silo address is left: no API key, no sync link.
-	if len(got.GetHttpRoutes()) != len(m.GetHttpRoutes()) || len(schema) != 1 || schema[0].GetKey() != "silo" || schema[0].GetRequired() {
+	// One optional form: the two keys (secrets) and the Silo address.
+	if len(got.GetHttpRoutes()) != len(m.GetHttpRoutes()) || len(schema) != 1 || schema[0].GetKey() != "setup" || schema[0].GetRequired() {
 		t.Fatalf("routes or config schema lost in the catalog manifest")
 	}
 	fields := schema[0].GetAdminForm().GetFields()
-	if len(fields) != 1 || fields[0].GetKey() != "server_url" || fields[0].GetControl() != pluginv1.AdminFormControl_ADMIN_FORM_CONTROL_TEXT {
+	if len(fields) != 3 || fields[0].GetKey() != "badgarr_key" || !fields[0].GetSecret() || fields[1].GetKey() != "silo_api_key" || !fields[1].GetSecret() ||
+		fields[2].GetKey() != "server_url" || fields[2].GetControl() != pluginv1.AdminFormControl_ADMIN_FORM_CONTROL_TEXT {
 		t.Fatalf("settings fields: %v", fields)
 	}
 	if u := got.GetCapabilities()[0].GetIconUrl(); !strings.HasSuffix(u, "/BadgARR/main/plugin/assets/logo.png") {

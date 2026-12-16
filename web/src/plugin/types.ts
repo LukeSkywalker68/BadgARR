@@ -5,7 +5,7 @@ export type Pair = Waiting & { badgarrUrl: string; verifyUrl: string };
 export type Status = {
   version: string;
   silo: {
-    method: "session" | "";
+    method: "session" | "apikey" | "";
     ok: boolean;
     account?: string;
     server: string;
@@ -16,7 +16,7 @@ export type Status = {
   };
   badgarr: {
     linked: boolean;
-    source: "paired" | "";
+    source: "paired" | "settings" | "";
     server?: string;
     profile?: string;
     locked: boolean;

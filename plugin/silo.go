@@ -31,10 +31,10 @@ var userAgent = func() string {
 	return "silo-plugin-badgarr/" + v
 }()
 
-// Credentials give the Silo client its bearer token: the plug-in's own
-// sign-in to Silo (siloAuth).
+// Credentials give the Silo client its bearer token: a Silo API key from the
+// settings (APIKey) or the plug-in's own sign-in to Silo (siloAuth).
 type Credentials interface {
-	// Method is "session", as Status reports it.
+	// Method is "apikey" or "session", as Status reports it.
 	Method() string
 	// Token returns the bearer token and the profile to act as ("" for
 	// none), renewing a token that is about to expire.
@@ -48,6 +48,19 @@ type Credentials interface {
 	Forbidden(ctx context.Context, c *SiloClient, profile string) (string, error)
 }
 
+// APIKey is an administrator API key from the plug-in's settings.
+type APIKey string
+
+func (APIKey) Method() string { return "apikey" }
+
+func (k APIKey) Token(context.Context, *SiloClient) (string, string, error) {
+	return string(k), "", nil
+}
+
+func (APIKey) Unauthorized(context.Context, *SiloClient, string) (bool, error) { return false, nil }
+
+func (APIKey) Forbidden(context.Context, *SiloClient, string) (string, error) { return "", nil }
+
 // SiloClient calls the Silo admin API.
 type SiloClient struct {
 	BaseURL string
@@ -57,12 +70,12 @@ type SiloClient struct {
 
 // errNotConnected is what every Silo call answers while the plug-in has no
 // way to sign in.
-var errNotConnected = errors.New("the plug-in is not connected to Silo: press Connect to Silo on the plug-in page")
+var errNotConnected = errors.New("the plug-in is not connected to Silo: press Connect to Silo on the plug-in page, or set a Silo API key in its settings")
 
 // HasCredentials says whether the client can call Silo's admin API.
 func (c *SiloClient) HasCredentials() bool { return c != nil && c.Creds != nil }
 
-// Method is "session" or "" (not connected).
+// Method is "apikey", "session" or "" (not connected).
 func (c *SiloClient) Method() string {
 	if !c.HasCredentials() {
 		return ""

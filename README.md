@@ -89,11 +89,15 @@ Data (accounts, favorites, profiles, servers) lives in the `badgarr-data` Docker
    ```
 
    then install **BadgARR** from the catalog.
-2. **Connect to Silo.** Open **BadgARR** in Silo's admin menu and press **Connect to Silo**. A Silo
-   tab opens with a code; press **Approve**. This is Silo's own device sign-in, the one its TV
-   apps use: no API key to create.
-3. **Pair with BadgARR.** On the same page enter your BadgARR address and press **Pair**. BadgARR
-   opens with the same code: pick the profile this server shows and press **Approve**.
+2. **Set it up once (quickest).** On BadgARR's **Silo servers** page press **Add a server with a
+   key**, pick the profile and copy the **BadgARR key**. In Silo, make an API key for an
+   administrator account. Paste both in the plug-in's settings (Admin › Plugins › BadgARR ›
+   **Set up once**) and save. The plug-in page never asks you to sign in or pair.
+
+   **Or connect from the plug-in's page:** open **BadgARR** in Silo's admin menu, press
+   **Connect to Silo** and **Approve** (Silo's own device sign-in, the one its TV apps use), then
+   **Pair with BadgARR**: enter your BadgARR address and approve the same code on the website,
+   where you pick the profile. Each approval window closes by itself.
 
 That's it. The plug-in applies the profile within seconds, then checks every minute, so
 **Apply** and **Sync now** on the website reach Silo within a minute. It uploads the badge images, sets the badge size and rating badges, and
@@ -107,9 +111,8 @@ Silo calls BadgARR, never the other way round: BadgARR needs no access to Silo.
 its repository in Silo, then follow the steps above. The new plug-in recognises the badge images
 the old one imported and cleans them up.
 
-**Updating from BadgARR 0.3 or 0.4:** the plug-in no longer has an API key or a manual sync link
-in its settings. A sync link you saved there is taken over as the paired link on its own; with an
-API key, press **Connect to Silo** once.
+**Updating from BadgARR 0.3 or 0.4:** an API key and a sync link saved in the old settings keep
+working; the new **Set up once** form replaces them.
 
 ## Settings (.env)
 

@@ -40,3 +40,7 @@
   background: rgba(76,195,138,.1); border: 1px solid rgba(76,195,138,.4); color: #bff0d6; font-size: 14px; font-weight: 600; }
 .pok b { color: #fff; }
 .pok svg { width: 18px; height: 18px; fill: none; stroke: #7fe0b0; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.pposter { display: flex; flex-direction: column; gap: 8px; width: 200px; }
+.pptitle { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.pptitle span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pptitle .btn svg { width: 14px; height: 14px; }

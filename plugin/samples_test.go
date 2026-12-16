@@ -63,3 +63,39 @@ func TestPosterSamples(t *testing.T) {
 		return got == 3
 	})
 }
+
+func TestPreviewPoster(t *testing.T) {
+	silo := newFakeSilo()
+	silo.apiKey = "k"
+	siloSrv := httptest.NewServer(silo.handler())
+	defer siloSrv.Close()
+	rt, _ := newTestRuntime(t, siloSrv.URL)
+	if resp, _ := call(t, rt, "GET", "/api/poster", nil); resp.GetStatusCode() != 412 {
+		t.Fatalf("poster without Silo: %d", resp.GetStatusCode())
+	}
+	configure(t, rt, "k", "")
+	seen := map[string]bool{}
+	for range 20 {
+		resp, out := call(t, rt, "GET", "/api/poster", nil)
+		if resp.GetStatusCode() != 200 {
+			t.Fatalf("poster: %d %s", resp.GetStatusCode(), resp.GetBody())
+		}
+		seen[out["title"].(string)] = true
+		// Silo's own poster paths stay relative: the page is on Silo's origin.
+		if img := out["image"].(string); !strings.HasPrefix(img, "/posters/") {
+			t.Fatalf("image %q", img)
+		}
+		if out["title"] == "Heat" && (out["badges"].(map[string]any)["resolution"] != "4K" || out["ratings"].(map[string]any)["rating_imdb"] != 8.3) {
+			t.Fatalf("heat: %v", out)
+		}
+	}
+	if !seen["Heat"] || !seen["Alien"] || seen["No poster"] {
+		t.Fatalf("titles seen: %v", seen)
+	}
+	if got := pageImage("http://127.0.0.1:8090", "http://127.0.0.1:8090/api/v2/item-posters/x?sig=1"); got != "/api/v2/item-posters/x?sig=1" {
+		t.Errorf("internal address kept: %q", got)
+	}
+	if got := pageImage("http://127.0.0.1:8090", "https://cdn.example/p.jpg"); got != "https://cdn.example/p.jpg" {
+		t.Errorf("CDN address: %q", got)
+	}
+}

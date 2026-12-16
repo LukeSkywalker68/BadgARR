@@ -8,11 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
@@ -302,4 +304,76 @@ func (s *Syncer) maybeSamples(link string, force bool) {
 		}
 		s.save(ctx)
 	}()
+}
+
+// previewPoster is a random title for the plug-in page's preview.
+type previewPoster struct {
+	Title   string             `json:"title"`
+	Year    int                `json:"year,omitempty"`
+	Kind    string             `json:"kind"`
+	Series  string             `json:"series,omitempty"`
+	Season  int                `json:"season,omitempty"`
+	Episode int                `json:"episode,omitempty"`
+	Image   string             `json:"image"` // usable from the page (same origin as Silo)
+	Badges  map[string]string  `json:"badges,omitempty"`
+	Ratings map[string]float64 `json:"ratings,omitempty"`
+}
+
+// posterPool keeps recent titles with posters for a few minutes: their
+// poster links are signed and short-lived.
+type posterPool struct {
+	mu    sync.Mutex
+	at    time.Time
+	cards []catalogCard
+}
+
+const posterPoolFor = 10 * time.Minute
+
+// pageImage turns a poster address Silo gave the plug-in into one the
+// page can load: Silo's own paths stay relative (the page is on Silo's
+// origin, the plug-in may use an internal address); others stay absolute.
+func pageImage(base, raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || raw == "" {
+		return ""
+	}
+	b, _ := url.Parse(base)
+	if !u.IsAbs() || (b != nil && u.Host == b.Host) {
+		return u.RequestURI()
+	}
+	if u.Scheme != "https" && u.Scheme != "http" {
+		return ""
+	}
+	return u.String()
+}
+
+// Random picks a title with a poster, other than skip.
+func (p *posterPool) Random(ctx context.Context, c *SiloClient, skip string) (*previewPoster, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if time.Since(p.at) > posterPoolFor || len(p.cards) == 0 {
+		var all []catalogCard
+		for _, kind := range []string{"movie", "series"} {
+			cards, err := c.catalogCards(ctx, kind, 40)
+			if err != nil && len(all) == 0 && kind == "series" {
+				return nil, err
+			}
+			for _, cd := range cards {
+				if cd.PosterURL != "" {
+					all = append(all, cd)
+				}
+			}
+		}
+		if len(all) == 0 {
+			return nil, errors.New("Silo has no titles with posters yet")
+		}
+		p.cards, p.at = all, time.Now()
+	}
+	pick := p.cards[rand.IntN(len(p.cards))]
+	for i := 0; i < 4 && pick.Title == skip && len(p.cards) > 1; i++ {
+		pick = p.cards[rand.IntN(len(p.cards))]
+	}
+	s := sampleOf(pick)
+	return &previewPoster{Title: s.Title, Year: s.Year, Kind: s.Kind, Series: s.Series, Season: s.Season, Episode: s.Episode,
+		Image: pageImage(c.BaseURL, pick.PosterURL), Badges: s.Badges, Ratings: s.Ratings}, nil
 }

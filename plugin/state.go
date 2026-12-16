@@ -17,7 +17,6 @@ import (
 const (
 	siloSessionKey = "silo-session"
 	pairedLinkKey  = "badgarr-link"
-	legacyLinkKey  = "badgarr-legacy" // the settings link already adopted
 	syncStateKey   = "badgarr-sync"
 )
 

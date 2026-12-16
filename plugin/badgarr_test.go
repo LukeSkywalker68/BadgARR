@@ -434,28 +434,23 @@ func newTestRuntime(t *testing.T, siloURL string) (*runtimeServer, *memStore) {
 	return rt, store
 }
 
-// configure gives the runtime test credentials (a fixed bearer token, ""
-// for none) and, when link is set, pairs it with that sync link.
+// configure saves the plug-in's settings as an admin would: the Silo API
+// key and the BadgARR key of "Set up once".
 func configure(t *testing.T, rt *runtimeServer, apiKey, link string) {
 	t.Helper()
-	rt.testCreds = nil
-	if apiKey != "" {
-		rt.testCreds = APIKey(apiKey)
-	}
-	rt.invalidate()
-	if link != "" {
-		if err := rt.syncer.SetPaired(context.Background(), pairedLink{Link: link, URL: "http://badgarr.test", Paired: time.Now()}); err != nil {
-			t.Fatal(err)
-		}
+	setup, _ := structpb.NewStruct(map[string]any{"badgarr_key": link, "silo_api_key": apiKey, "server_url": ""})
+	if _, err := rt.Configure(context.Background(), &pluginv1.ConfigureRequest{Config: []*pluginv1.ConfigEntry{{Key: "setup", Value: setup}}}); err != nil {
+		t.Fatal(err)
 	}
 }
 
-// configureLegacy sends the settings an older version stored: a manual
-// sync link.
-func configureLegacy(t *testing.T, rt *runtimeServer, link string) {
+// configureLegacy saves the settings 0.3 and 0.4 had: an API key in "silo"
+// and a sync link in "badgarr".
+func configureLegacy(t *testing.T, rt *runtimeServer, apiKey, link string) {
 	t.Helper()
+	silo, _ := structpb.NewStruct(map[string]any{"api_key": apiKey, "server_url": ""})
 	bg, _ := structpb.NewStruct(map[string]any{"link": link})
-	if _, err := rt.Configure(context.Background(), &pluginv1.ConfigureRequest{Config: []*pluginv1.ConfigEntry{{Key: "badgarr", Value: bg}}}); err != nil {
+	if _, err := rt.Configure(context.Background(), &pluginv1.ConfigureRequest{Config: []*pluginv1.ConfigEntry{{Key: "silo", Value: silo}, {Key: "badgarr", Value: bg}}}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -680,12 +675,18 @@ func TestPrimaryProfileWithPIN(t *testing.T) {
 	rt, _ := newTestRuntime(t, srv.URL)
 	signIn(t, rt, silo)
 
-	want := "Silo's main profile has a PIN, so the plug-in cannot act as it; remove the PIN from the main profile in Silo, then press Connect to Silo again."
+	want := "Silo's main profile has a PIN, so the plug-in cannot act as it; set a Silo API key in the plug-in's settings, or remove the PIN from the main profile in Silo."
 	if sl, _ := status(t, rt); sl["ok"] != false || sl["message"] != want {
 		t.Fatalf("status: %v", sl)
 	}
 	if resp, out := call(t, rt, http.MethodGet, "/api/current", nil); resp.GetStatusCode() != http.StatusPreconditionFailed || out["error"] != want {
 		t.Fatalf("current: %d %s", resp.GetStatusCode(), resp.GetBody())
+	}
+	// A Silo API key in the settings takes precedence over the sign-in.
+	silo.lock(func() { silo.apiKey = "key" })
+	configure(t, rt, "key", "")
+	if sl, _ := status(t, rt); sl["method"] != "apikey" || sl["ok"] != true || sl["account"] != "" {
+		t.Fatalf("with an API key: %v", sl)
 	}
 }
 
@@ -750,25 +751,31 @@ func TestPairingAndLinks(t *testing.T) {
 	}
 	eventually(t, "sync now", func() bool { site.mu.Lock(); defer site.mu.Unlock(); return site.fetches["/sync/bgr_good"] >= 2 })
 
-	// A sync link an older version kept in the settings does not replace
-	// the paired one.
-	configureLegacy(t, rt, site.srv.URL+"/sync/bgr_other")
-	if _, bg = status(t, rt); bg["source"] != "paired" || bg["server"] != "Living room" {
-		t.Fatalf("legacy link replaced the paired one: %v", bg)
+	// The BadgARR key in the settings takes precedence, and cannot be
+	// unpaired here.
+	configure(t, rt, "key", site.srv.URL+"/sync/bgr_other")
+	eventually(t, "the BadgARR key", func() bool { _, bg := status(t, rt); return bg["server"] == "Kitchen" && bg["running"] == false })
+	if _, bg = status(t, rt); bg["source"] != "settings" {
+		t.Fatalf("settings key: %v", bg)
+	}
+	resp, out = call(t, rt, http.MethodPost, "/api/badgarr/unlink", nil)
+	if resp.GetStatusCode() != http.StatusConflict || !strings.Contains(out["error"].(string), "settings") {
+		t.Fatalf("unpair with a key in the settings: %d %s", resp.GetStatusCode(), resp.GetBody())
+	}
+	// The settings of 0.3 and 0.4 still work.
+	configure(t, rt, "", "")
+	configureLegacy(t, rt, "key", site.srv.URL+"/sync/bgr_other")
+	if sl, bg := status(t, rt); bg["source"] != "settings" || sl["method"] != "apikey" {
+		t.Fatalf("old settings: %v %v", sl, bg)
+	}
+	// Without a key the paired link is back; unpairing forgets it.
+	configureLegacy(t, rt, "key", "")
+	if _, bg = status(t, rt); bg["source"] != "paired" {
+		t.Fatalf("paired link not back: %v", bg)
 	}
 	if resp, _ := call(t, rt, http.MethodPost, "/api/badgarr/unlink", nil); resp.GetStatusCode() != http.StatusOK {
 		t.Fatalf("unlink: %d", resp.GetStatusCode())
 	}
-	// Unpaired, the legacy link is taken over once…
-	if _, bg = status(t, rt); bg["linked"] != true || bg["source"] != "paired" || !strings.Contains(store.get(pairedLinkKey), "bgr_other") {
-		t.Fatalf("legacy link not adopted: %v, stored %q", bg, store.get(pairedLinkKey))
-	}
-	eventually(t, "the adopted link", func() bool { _, bg := status(t, rt); return bg["server"] == "Kitchen" && bg["running"] == false })
-	// …and after Unpair it stays gone.
-	if resp, _ := call(t, rt, http.MethodPost, "/api/badgarr/unlink", nil); resp.GetStatusCode() != http.StatusOK {
-		t.Fatalf("unlink: %d", resp.GetStatusCode())
-	}
-	configureLegacy(t, rt, site.srv.URL+"/sync/bgr_other")
 	if _, bg = status(t, rt); bg["linked"] != false || bg["source"] != "" || bg["server"] != "" || store.get(pairedLinkKey) != "{}" {
 		t.Fatalf("after unlink: %v, stored %q", bg, store.get(pairedLinkKey))
 	}
@@ -827,7 +834,7 @@ func TestBadgarrSync(t *testing.T) {
 	// First sync applies the profile and reports back.
 	syncer.SyncOnce(ctx, false)
 	st := syncer.Status(ctx)
-	if !st.OK || st.Revision != "r1" || st.Profile != "Prism" || !st.Locked || st.Source != "paired" {
+	if !st.OK || st.Revision != "r1" || st.Profile != "Prism" || !st.Locked || st.Source != "settings" {
 		t.Fatalf("after first sync: %+v", st)
 	}
 	items := silo.doc(t)["items"].(map[string]any)
@@ -871,12 +878,12 @@ func TestBadgarrSync(t *testing.T) {
 	// A link BadgARR no longer knows is reported clearly.
 	configure(t, rt, "k", site.srv.URL+"/sync/bgr_gone")
 	syncer.SyncOnce(ctx, false)
-	if st := syncer.Status(ctx); st.OK || !strings.Contains(st.Message, "no longer knows this plug-in's link") || st.Revision != "" {
+	if st := syncer.Status(ctx); st.OK || !strings.Contains(st.Message, "does not know the BadgARR key") || st.Revision != "" {
 		t.Fatalf("unknown link: %+v", st)
 	}
 	configure(t, rt, "k", "https://example.com/not-a-link")
 	syncer.SyncOnce(ctx, false)
-	if st := syncer.Status(ctx); st.OK || !strings.Contains(st.Message, "not a BadgARR sync link") {
+	if st := syncer.Status(ctx); st.OK || !strings.Contains(st.Message, "not one BadgARR made") {
 		t.Fatalf("bad link: %+v", st)
 	}
 

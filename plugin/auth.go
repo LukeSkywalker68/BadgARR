@@ -81,7 +81,7 @@ type connectRun struct {
 
 // errPrimaryPIN is the plain refusal when the account's main profile is
 // locked with a PIN: a sign-in cannot act as it without the PIN.
-var errPrimaryPIN = errors.New("Silo's main profile has a PIN, so the plug-in cannot act as it; remove the PIN from the main profile in Silo, then press Connect to Silo again")
+var errPrimaryPIN = errors.New("Silo's main profile has a PIN, so the plug-in cannot act as it; set a Silo API key in the plug-in's settings, or remove the PIN from the main profile in Silo")
 
 // sessionEnded is the message once Silo refused to renew the sign-in.
 const sessionEnded = "Silo ended the plug-in's sign-in (it was signed out or expired). Press Connect to Silo to sign in again."

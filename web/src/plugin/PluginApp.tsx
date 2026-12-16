@@ -4,7 +4,7 @@ import { ago, until, plural } from "../shared/format";
 import { Wordmark } from "../shared/Logo";
 import { Icon } from "../shared/icons";
 import { Poster, type PosterBadge } from "../shared/Poster";
-import type { Current, Job, Status } from "./types";
+import type { Current, CurrentBadge, Job, Status } from "./types";
 
 // Paths are relative: the page lives under /api/v2/plugin-content/plugins/<id>/.
 const api = makeApi();
@@ -181,6 +181,12 @@ function SiloCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
           <button className="btn primary" onClick={() => openSilo(c!.activatePath)}>Open Silo to approve</button>
           <button className="btn ghost" disabled={busy === "cancel"} onClick={() => act("cancel", () => api.post("api/silo/cancel"))}>Cancel</button>
         </CodeBox>
+      ) : silo.method === "apikey" ? (
+        <>
+          {silo.ok && <div className="pok"><Icon name="check" />Connected to Silo with the Silo API key</div>}
+          <p className="pline">Set once in this plug-in's settings (Admin › Plugins › BadgARR). Nothing else to do here.</p>
+          {silo.message && <div className={"rmsg" + (silo.ok ? "" : " bad")}>{silo.message}</div>}
+        </>
       ) : silo.method === "session" ? (
         <>
           {silo.ok && <div className="pok"><Icon name="check" />Connected to Silo{silo.account ? <> as <b>{silo.account}</b></> : null}</div>}
@@ -199,6 +205,7 @@ function SiloCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
           <div className="pbtns">
             <button className="btn primary" onClick={start} disabled={busy === "connect"}>{busy === "connect" ? "Starting…" : "Connect to Silo"}</button>
           </div>
+          <SetOnceHint />
         </>
       )}
     </Step>
@@ -206,6 +213,15 @@ function SiloCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
 }
 
 const URL_KEY = "badgarr.url";
+
+/** SetOnceHint points at the settings: two keys there replace both steps. */
+function SetOnceHint() {
+  return (
+    <p className="muted small" style={{ margin: "12px 0 0" }}>
+      Or set it up once: paste a <b>BadgARR key</b> (BadgARR › Silo servers) and a <b>Silo API key</b> in this plug-in's settings, and the page never asks again.
+    </p>
+  );
+}
 
 function BadgarrCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
   const b = s.badgarr;
@@ -241,7 +257,7 @@ function BadgarrCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
         </CodeBox>
       ) : b.linked ? (
         <>
-          {b.ok && <div className="pok"><Icon name="check" />Paired with BadgARR{b.badgarrUrl ? <> at <b>{b.badgarrUrl.replace(/^https?:\/\//, "")}</b></> : null}</div>}
+          {b.ok && <div className="pok"><Icon name="check" />{b.source === "settings" ? "Connected to BadgARR with the BadgARR key" : "Paired with BadgARR"}{b.badgarrUrl ? <> at <b>{b.badgarrUrl.replace(/^https?:\/\//, "")}</b></> : null}</div>}
           <div className="facts pfacts">
             <div className="stat"><b>{b.server || "—"}</b><span>server in BadgARR</span></div>
             <div className="stat"><b>{b.profile || "No profile"}</b><span>profile</span></div>
@@ -253,7 +269,7 @@ function BadgarrCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
           <div className="pbtns">
             <button className="btn primary" disabled={b.running || busy === "sync"} onClick={() => act("sync", () => api.post("api/badgarr/sync"))}><Icon name="sync" />Sync now</button>
             {b.badgarrUrl && <a className="btn" href={b.badgarrUrl.replace(/\/$/, "") + "/#/servers"} target="_blank" rel="noopener"><Icon name="ext" />Open BadgARR</a>}
-            {b.linked && (
+            {b.source === "paired" && (
               <button className="btn ghost sm" disabled={busy === "unlink"} onClick={() => confirm("Unpair from BadgARR? Silo keeps the badges it has but stops getting changes.") && act("unlink", () => api.post("api/badgarr/unlink"), "Unpaired from BadgARR.")}>Unpair</button>
             )}
           </div>
@@ -266,6 +282,7 @@ function BadgarrCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
             <input className="field" type="url" required placeholder="https://badgarr.example.com" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="BadgARR address" />
             <button className="btn primary" disabled={busy === "pair"}>{busy === "pair" ? "Asking…" : "Pair"}</button>
           </form>
+          <SetOnceHint />
         </>
       )}
     </Step>
@@ -300,22 +317,76 @@ function JobBar({ job }: { job: Job }) {
 
 const SCORES: Record<string, string> = { rating_imdb: "8.4", rating_tmdb: "79%", rating_rt: "91%", rating_rt_audience: "88%" };
 
+type Title = {
+  title: string; year?: number; kind: string; series?: string; image: string;
+  badges?: Record<string, string>; ratings?: Record<string, number>;
+};
+
+// Silo's names for a file's values, as the badge value keys spell them.
+const ALIASES: Record<string, Record<string, string>> = {
+  resolution: { "4k": "2160p", uhd: "2160p", "2k": "1440p", qhd: "1440p", fhd: "1080p", hd: "720p", sd: "480p" },
+  hdr: { dolbyvision: "DV", dolbyvisionhdr10: "DV HDR10", dolbyvisionhdr10plus: "DV HDR10+", dolbyvisionhlg: "DV HLG", hdr10plus: "HDR10+" },
+  audio: { dolbyatmos: "Atmos", dolbytruehd: "TrueHD", truehdatmos: "Atmos", dtshdma: "DTS-HD", dtshdmasteraudio: "DTS-HD", eac3: "EAC3", ddp: "EAC3", dolbydigitalplus: "EAC3", ac3: "AC3", dd: "AC3", dolbydigital: "AC3" },
+  audio_channels: { "20": "Stereo", stereo: "Stereo", "10": "Mono", mono: "Mono" },
+  video_codec: { hevc: "H.265", h265: "H.265", x265: "H.265", avc: "H.264", h264: "H.264", x264: "H.264" },
+};
+const norm = (s: string) => s.toLowerCase().replace(/\+/g, "plus").replace(/[^a-z0-9]/g, "");
+
+/** valueImage finds the image Silo shows for a title's value of a badge. */
+function valueImage(b: CurrentBadge, value: string) {
+  const n = norm(value), alias = ALIASES[b.id]?.[n];
+  return b.values.find((v) => norm(v.key) === n || (alias && v.key === alias));
+}
+
+function scoreOf(id: string, t: Title | null) {
+  const v = t?.ratings?.[id];
+  if (v === undefined) return t ? "" : SCORES[id];
+  return id === "rating_imdb" ? v.toFixed(1) : `${Math.round(v <= 10 ? v * 10 : v)}%`;
+}
+
 function CurrentCard({ s }: { s: Status }) {
   const [cur, setCur] = useState<Current | null>(null);
   const [err, setErr] = useState("");
+  const [title, setTitle] = useState<Title | null>(null);
+  const [shuffling, setShuffling] = useState(false);
   const stamp = `${s.silo.ok}|${s.badgarr.lastApplied}|${s.badgarr.running}`;
   useEffect(() => {
     if (!s.silo.ok) return;
     api.get<Current>("api/current").then((c) => (setCur(c), setErr("")), (e) => setErr(errText(e)));
   }, [stamp, s.silo.ok]);
+  // A random title from Silo's library dresses the preview.
+  const shuffle = useCallback(async (skip = "") => {
+    setShuffling(true);
+    try {
+      setTitle(await api.get<Title>("api/poster" + (skip ? "?skip=" + encodeURIComponent(skip) : "")));
+    } catch {
+      /* the preview stays plain */
+    }
+    setShuffling(false);
+  }, []);
+  useEffect(() => {
+    if (s.silo.ok) shuffle();
+  }, [s.silo.ok, shuffle]);
   const badges: PosterBadge[] = [];
   if (cur) {
-    for (const b of cur.badges.filter((b) => b.enabled && b.values.length)) {
-      if (badges.length >= 4) break;
-      badges.push({ key: b.id, image: b.values[0].image, text: b.label, position: b.position });
+    for (const b of cur.badges.filter((b) => b.enabled)) {
+      if (title) {
+        // The title's own value: its image, or Silo's text badge.
+        const value = title.badges?.[b.id];
+        if (!value) continue;
+        const v = valueImage(b, value);
+        badges.push({ key: b.id, image: v?.image, text: v ? b.label : value, position: b.position });
+      } else if (b.values.length) {
+        badges.push({ key: b.id, image: b.values[0].image, text: b.label, position: b.position });
+      }
     }
-    for (const r of cur.ratings.filter((r) => r.enabled)) badges.push({ key: r.id, image: r.image || undefined, text: r.label.replace(/ \(.*\)$/, ""), position: r.position, score: SCORES[r.id] });
+    for (const r of cur.ratings.filter((r) => r.enabled)) {
+      const score = scoreOf(r.id, title);
+      if (title && !score) continue;
+      badges.push({ key: r.id, image: r.image || undefined, text: r.label.replace(/ \(.*\)$/, ""), position: r.position, score });
+    }
   }
+  const label = title ? (title.kind === "episode" && title.series ? title.series : title.title) + (title.year ? ` (${title.year})` : "") : "A poster in Silo";
   return (
     <section className="panel">
       <div className="phd">
@@ -330,7 +401,13 @@ function CurrentCard({ s }: { s: Status }) {
         <p className="muted" style={{ margin: 0 }}>Loading…</p>
       ) : (
         <div className="pnow">
-          <Poster badges={badges} level={cur.level} preset={cur.preset} width={200} title="A poster in Silo" />
+          <div className="pposter">
+            <Poster badges={badges} level={cur.level} preset={cur.preset} width={200} title={label} image={title?.image} />
+            <div className="pptitle">
+              <span title={label}>{label}</span>
+              <button className="btn ghost sm" onClick={() => shuffle(title?.title)} disabled={shuffling} title="Show another title from Silo"><Icon name="sync" />Shuffle</button>
+            </div>
+          </div>
           <div className="plist">
             {cur.badges.filter((b) => b.enabled || b.values.length).map((b) => (
               <div className="pbadge" key={b.id}>

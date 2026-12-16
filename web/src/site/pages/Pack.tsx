@@ -60,7 +60,7 @@ function PackView({ url, info, pack, collection }: { url: string; info: CatalogP
   const [custom, setCustom] = useState(customName);
   const [customPoster, setCustomPoster] = useState<string | undefined>();
   useEffect(() => {
-    if (loaded && !pick) setPick(silo[0]?.id || samples[0].id);
+    if (loaded && !pick) setPick(silo.length ? silo[Math.floor(Math.random() * silo.length)].id : samples[0].id);
   }, [loaded, pick, silo, samples]);
   const isCustom = pick === CUSTOM;
   const sel: PosterItem | undefined = isCustom ? undefined : all.find((p) => p.id === pick) || all[0];

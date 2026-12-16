@@ -22,8 +22,8 @@ import (
 
 // BadgARR sync (docs/connect.md §3): the plug-in checks its secret sync
 // link every few minutes and, when the profile changed, applies it to
-// Silo's Poster badges. The link comes from pairing (stored in instance
-// state).
+// Silo's Poster badges. The link is the BadgARR key in the settings, or
+// else the one pairing collected (stored in instance state).
 
 const (
 	defaultSyncEvery = 10 * time.Minute
@@ -31,8 +31,11 @@ const (
 	maxSyncBody      = 32 << 20
 )
 
-// sourcePaired is where the link comes from, as Status reports it.
-const sourcePaired = "paired"
+// Where the link comes from, as Status reports it.
+const (
+	sourceSettings = "settings" // the BadgARR key in the settings
+	sourcePaired   = "paired"
+)
 
 // SyncStatus is the last sync, kept in instance state across restarts.
 type SyncStatus struct {
@@ -121,7 +124,7 @@ func linkID(link string) string {
 func checkLink(link string) error {
 	u, err := url.Parse(link)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || !strings.Contains(u.Path, "/sync/"+badgekit.SyncTokenPrefix) {
-		return errors.New("the plug-in's link is not a BadgARR sync link; unpair, then pair with BadgARR again")
+		return errors.New("the BadgARR key or link is not one BadgARR made; copy the key again from BadgARR › Silo servers, or pair instead")
 	}
 	return nil
 }
@@ -162,39 +165,16 @@ func (s *Syncer) load(ctx context.Context) {
 
 // link is the sync link in use and where it comes from.
 func (s *Syncer) link(ctx context.Context) (string, string) {
+	if l := s.rt.settingsLink(); l != "" {
+		return l, sourceSettings
+	}
 	s.load(ctx)
-	s.adoptLegacy(ctx)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.paired != nil && s.paired.Link != "" {
 		return s.paired.Link, sourcePaired
 	}
 	return "", ""
-}
-
-// adoptLegacy turns a sync link an older version kept in the settings into
-// the paired link, once: after Unpair it is not taken back.
-func (s *Syncer) adoptLegacy(ctx context.Context) {
-	legacy := s.rt.legacyLink()
-	if legacy == "" || checkLink(legacy) != nil {
-		return
-	}
-	s.mu.Lock()
-	have := s.paired != nil && s.paired.Link != ""
-	s.mu.Unlock()
-	if have {
-		return
-	}
-	done, _, err := s.store.Read(ctx, legacyLinkKey)
-	if err != nil || string(done) == linkID(legacy) {
-		return
-	}
-	if err := s.store.Write(ctx, legacyLinkKey, []byte(linkID(legacy))); err != nil {
-		return
-	}
-	u, _ := url.Parse(legacy)
-	_ = s.SetPaired(ctx, pairedLink{Link: legacy, URL: u.Scheme + "://" + u.Host, Paired: time.Now()})
-	s.logger.Info("the sync link from the settings is now the paired link")
 }
 
 // SetPaired keeps the link pairing collected. It is kept in memory even
@@ -229,8 +209,14 @@ func (s *Syncer) savePaired(ctx context.Context) error {
 	return nil
 }
 
+// errLinkInSettings refuses to unpair while the BadgARR key is set.
+var errLinkInSettings = errors.New("this server uses the BadgARR key in the plug-in's settings; clear it there to disconnect")
+
 // Unlink forgets the paired link and the sync status that came with it.
 func (s *Syncer) Unlink(ctx context.Context) error {
+	if s.rt.settingsLink() != "" {
+		return errLinkInSettings
+	}
 	s.load(ctx)
 	s.mu.Lock()
 	s.paired = nil
@@ -434,6 +420,8 @@ func (s *Syncer) fetch(ctx context.Context, link, source, revision string) (*bad
 	switch {
 	case resp.StatusCode == http.StatusNotModified:
 		return nil, errNotModified
+	case resp.StatusCode == http.StatusNotFound && source == sourceSettings:
+		return nil, errors.New("BadgARR does not know the BadgARR key in the plug-in's settings (it was replaced or the server was removed). Copy the server's key again from BadgARR › Silo servers")
 	case resp.StatusCode == http.StatusNotFound:
 		return nil, errors.New("BadgARR no longer knows this plug-in's link (it was replaced or the server was removed on the website). Unpair, then pair again")
 	case resp.StatusCode == http.StatusTooManyRequests:

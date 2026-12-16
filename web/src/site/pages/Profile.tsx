@@ -59,7 +59,9 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
   // The preview uses a poster from your Silo when there is one; any other
   // can be picked under it.
   const [posterId, setPosterId] = useState("");
-  const sample = [...silo, ...samples].find((p) => p.id === posterId) || silo[0] || samples[0];
+  // Until one is picked, a random title from your Silo (fixed for the visit).
+  const [luck] = useState(() => Math.random());
+  const sample = [...silo, ...samples].find((p) => p.id === posterId) || silo[Math.floor(luck * silo.length)] || samples[0];
   const d = prof.data;
   const [name, setName] = useState(prof.name);
   const [assigned, setAssigned] = useState<Record<string, Assignment>>(() => Object.fromEntries(d.assignments.map((a) => [a.target, a])));

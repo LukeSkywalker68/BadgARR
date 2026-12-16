@@ -50,12 +50,17 @@ const (
 // answers quickly even when Silo is down (a var for tests).
 var statusBudget = 5 * time.Second
 
+// settings are what the admin set once in the plug-in's settings. With
+// both keys set the plug-in needs no sign-in and no pairing.
 type settings struct {
 	// ServerURL is Silo's address, when the host's own is not reachable.
 	ServerURL string
-	// legacyLink is a sync link an older version kept in the settings; it
-	// becomes the paired link once (Syncer.link).
-	legacyLink string
+	// APIKey is an administrator API key made in Silo; it replaces Connect
+	// to Silo.
+	APIKey string
+	// Link is the BadgARR key (a sync link) from the website; it replaces
+	// pairing.
+	Link string
 }
 
 type runtimeServer struct {
@@ -69,6 +74,8 @@ type runtimeServer struct {
 	pair     *pairer
 	// testCreds stand in for the sign-in in tests.
 	testCreds Credentials
+	// posters are recent titles for the page's preview.
+	posters posterPool
 
 	mu  sync.RWMutex
 	cfg settings
@@ -117,7 +124,7 @@ func (s *runtimeServer) settings() settings {
 	return s.cfg
 }
 
-func (s *runtimeServer) legacyLink() string { return s.settings().legacyLink }
+func (s *runtimeServer) settingsLink() string { return s.settings().Link }
 
 func (s *runtimeServer) GetManifest(context.Context, *pluginv1.GetManifestRequest) (*pluginv1.GetManifestResponse, error) {
 	return &pluginv1.GetManifestResponse{Manifest: s.manifest}, nil
@@ -132,12 +139,16 @@ func (s *runtimeServer) Configure(_ context.Context, req *pluginv1.ConfigureRequ
 			continue
 		}
 		fields := entry.GetValue().GetFields()
+		str := func(k string) string { return strings.TrimSpace(fields[k].GetStringValue()) }
 		switch entry.GetKey() {
-		case "silo":
-			cfg.ServerURL = strings.TrimRight(strings.TrimSpace(fields["server_url"].GetStringValue()), "/")
-		case "badgarr":
-			// The manual sync link of 0.3 and 0.4; pairing replaces it.
-			cfg.legacyLink = strings.TrimSpace(fields["link"].GetStringValue())
+		case "setup":
+			cfg.Link, cfg.APIKey = firstNonEmpty(str("badgarr_key"), cfg.Link), firstNonEmpty(str("silo_api_key"), cfg.APIKey)
+			cfg.ServerURL = firstNonEmpty(strings.TrimRight(str("server_url"), "/"), cfg.ServerURL)
+		case "silo": // 0.3 to 0.4
+			cfg.APIKey = firstNonEmpty(cfg.APIKey, str("api_key"))
+			cfg.ServerURL = firstNonEmpty(cfg.ServerURL, strings.TrimRight(str("server_url"), "/"))
+		case "badgarr": // 0.3 to 0.4
+			cfg.Link = firstNonEmpty(cfg.Link, str("link"))
 		}
 	}
 	s.mu.Lock()
@@ -195,6 +206,8 @@ func (s *runtimeServer) siloClient(ctx context.Context) *SiloClient {
 	switch {
 	case s.testCreds != nil:
 		c.Creds = s.testCreds
+	case cfg.APIKey != "":
+		c.Creds = APIKey(cfg.APIKey)
 	case s.auth.Connected(ctx):
 		c.Creds = s.auth
 	}
@@ -294,8 +307,14 @@ func checkSilo(ctx context.Context, client *SiloClient) (bool, string, int) {
 func siloProblem(err error, method string) string {
 	switch statusOf(err) {
 	case http.StatusUnauthorized:
+		if method == "apikey" {
+			return "Silo refused the Silo API key in the plug-in's settings. Check it, or clear it and press Connect to Silo."
+		}
 		return "Silo refused the plug-in's sign-in. Press Connect to Silo to sign in again."
 	case http.StatusForbidden:
+		if method == "apikey" {
+			return "Silo refused the Silo API key in the plug-in's settings: it must belong to an administrator."
+		}
 		return "Silo refused the plug-in: the account that approved the sign-in must be an administrator. Disconnect, then connect again and approve with an administrator account."
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
@@ -364,6 +383,18 @@ func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPReque
 		return jsonResponse(http.StatusOK, Status{Version: r.rt.manifest.GetVersion(), Silo: r.rt.siloStatus(ctx), Badgarr: b}), nil
 	case get && path == "/api/current":
 		return r.current(ctx), nil
+	case get && path == "/api/poster":
+		client := r.rt.siloClient(ctx)
+		if !client.HasCredentials() {
+			return errorResponse(http.StatusPreconditionFailed, errNotConnected), nil
+		}
+		cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		p, err := r.rt.posters.Random(cctx, client, req.GetQuery().GetFields()["skip"].GetStringValue())
+		if err != nil {
+			return errorResponse(http.StatusBadGateway, err), nil
+		}
+		return jsonResponse(http.StatusOK, p), nil
 	case get && strings.HasPrefix(path, "/api/badge-image/"):
 		return r.badgeImage(ctx, strings.TrimPrefix(path, "/api/badge-image/")), nil
 	case post && path == "/api/silo/connect":
@@ -399,13 +430,15 @@ func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPReque
 		r.pair.Cancel()
 		return jsonResponse(http.StatusOK, message("Pairing canceled.")), nil
 	case post && path == "/api/badgarr/unlink":
-		if err := r.sync.Unlink(ctx); err != nil {
+		if err := r.sync.Unlink(ctx); errors.Is(err, errLinkInSettings) {
+			return errorResponse(http.StatusConflict, err), nil
+		} else if err != nil {
 			return errorResponse(http.StatusBadGateway, err), nil
 		}
 		return jsonResponse(http.StatusOK, message("Unlinked from BadgARR. Silo keeps the badges it shows now.")), nil
 	case post && path == "/api/badgarr/sync":
 		if link, _ := r.sync.link(ctx); link == "" {
-			return errorResponse(http.StatusPreconditionFailed, errors.New("pair the plug-in with BadgARR first")), nil
+			return errorResponse(http.StatusPreconditionFailed, errors.New("pair the plug-in with BadgARR first, or set the BadgARR key in its settings")), nil
 		}
 		r.sync.Kick(true)
 		return jsonResponse(http.StatusAccepted, message("Checking BadgARR now…")), nil

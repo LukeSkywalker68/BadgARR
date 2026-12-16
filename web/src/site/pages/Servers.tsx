@@ -49,6 +49,7 @@ export function Servers() {
           )}
         </div>
         <aside className="sidecol">
+          <AddWithKey profiles={data.profiles} reload={reload} />
           <Connect />
         </aside>
       </div>
@@ -71,7 +72,7 @@ function Connect() {
   const digits = code.replace(/\D/g, "");
   return (
     <section className="panel">
-      <div className="phd"><h2>Connect a Silo server</h2></div>
+      <div className="phd"><h2>Or connect by pairing</h2></div>
       <ol className="steps big">
         <li>
           In Silo, open <b>Admin › Plugins › Repositories</b>, add this repository and install <b>BadgARR</b>:
@@ -94,6 +95,65 @@ function Connect() {
   );
 }
 
+/** AddWithKey makes a server and shows its BadgARR key: pasted once in the
+ * plug-in's settings (with a Silo API key), Silo needs no sign-in and no
+ * pairing. */
+function AddWithKey({ profiles, reload }: { profiles: ProfileSummary[]; reload: () => void }) {
+  const { toast } = useApp();
+  const [name, setName] = useState("");
+  const [profileId, setProfileId] = useState<string>(profiles[0] ? String(profiles[0].id) : "");
+  const [locked, setLocked] = useState(true);
+  const [key, setKey] = useState("");
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      setKey((await api.post<{ link: string }>("/api/servers", { name, profileId: profileId ? +profileId : null, locked })).link);
+    } catch (err) {
+      toast(errText(err));
+    }
+  };
+  return (
+    <section className="panel">
+      <div className="phd"><h2>Add a server with a key</h2><span className="tag hl">Set once</span></div>
+      {!key ? (
+        <>
+          <p className="muted small" style={{ margin: "0 0 12px" }}>
+            The quickest way: BadgARR makes a key for the server; paste it once in the plug-in's settings in Silo, together with a Silo API key. Silo then needs no sign-in and no pairing.
+          </p>
+          <form className="stack" onSubmit={add}>
+            <input className="field" placeholder="Name, such as Living room" maxLength={60} required value={name} onChange={(e) => setName(e.target.value)} />
+            <ProfileSelect profiles={profiles} value={profileId} onChange={setProfileId} />
+            <label className="toggle"><input type="checkbox" checked={locked} onChange={(e) => setLocked(e.target.checked)} /> Remove badge images Silo no longer uses</label>
+            <button className="btn primary" type="submit">Make a key</button>
+          </form>
+        </>
+      ) : (
+        <KeyBox value={key}>
+          <button className="btn sm" style={{ marginTop: 10 }} onClick={() => (setKey(""), setName(""), reload())}>Done</button>
+        </KeyBox>
+      )}
+    </section>
+  );
+}
+
+/** KeyBox shows a server's BadgARR key once, with where it goes. */
+function KeyBox({ value, children }: { value: string; children?: React.ReactNode }) {
+  return (
+    <div className="linkbox">
+      <b>BadgARR key</b>
+      <span className="muted small">Copy it now: BadgARR shows it only this once.</span>
+      <CopyBox value={value} label="BadgARR key" />
+      <ol className="steps">
+        <li>In Silo, make an API key for an administrator account.</li>
+        <li>Open <b>Admin › Plugins › BadgARR</b> settings (<b>Set up once</b>).</li>
+        <li>Paste this under <b>BadgARR key</b> and the Silo key under <b>Silo API key</b>, then save.</li>
+        <li>The plug-in syncs within a minute; this page then shows <b>Synced</b>.</li>
+      </ol>
+      {children}
+    </div>
+  );
+}
+
 export function ProfileSelect({ profiles, value, onChange }: { profiles: ProfileSummary[]; value: string; onChange: (v: string) => void }) {
   return (
     <select className="field" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Profile">
@@ -108,6 +168,7 @@ function ServerCard({ v, profiles, reload }: { v: Server; profiles: ProfileSumma
   const [name, setName] = useState(v.name);
   const [profileId, setProfileId] = useState(v.profileId ? String(v.profileId) : "");
   const [locked, setLocked] = useState(v.locked);
+  const [key, setKey] = useState("");
   const dirty = name !== v.name || profileId !== (v.profileId ? String(v.profileId) : "") || locked !== v.locked;
   const r = v.report;
   const save = async () => {
@@ -115,6 +176,14 @@ function ServerCard({ v, profiles, reload }: { v: Server; profiles: ProfileSumma
       await api.put("/api/servers/" + v.id, { name, profileId: profileId ? +profileId : null, locked });
       toast("Saved. Silo picks it up at its next check.");
       reload();
+    } catch (e) {
+      toast(errText(e));
+    }
+  };
+  const newKey = async () => {
+    if (!confirm("Make a new BadgARR key for this server? Its current key or pairing stops working, so paste the new key in the plug-in's settings.")) return;
+    try {
+      setKey((await api.post<{ link: string }>(`/api/servers/${v.id}/link`)).link);
     } catch (e) {
       toast(errText(e));
     }
@@ -142,7 +211,7 @@ function ServerCard({ v, profiles, reload }: { v: Server; profiles: ProfileSumma
         {!v.lastSeen ? (
           <>
             <span className="pill-s wait">Waiting for Silo</span>
-            <span className="muted small">The plug-in has not checked in yet. To connect it again, pair it from Silo and pick “Replace the link of {v.name}”.</span>
+            <span className="muted small">The plug-in has not checked in yet. Paste the server's BadgARR key in the plug-in's settings (New key makes one), or pair from Silo and pick “Replace the link of {v.name}”.</span>
           </>
         ) : (
           <>
@@ -154,8 +223,10 @@ function ServerCard({ v, profiles, reload }: { v: Server; profiles: ProfileSumma
       </div>
       <div className="sbtns">
         <button className="btn primary sm" onClick={save} disabled={!dirty}>Save</button>
+        <button className="btn sm" onClick={newKey}>New key</button>
         <button className="btn ghost sm" onClick={remove}>Remove</button>
       </div>
+      {key && <KeyBox value={key} />}
     </section>
   );
 }
