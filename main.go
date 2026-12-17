@@ -3,6 +3,7 @@
 package main
 
 import (
+	"container/list"
 	"context"
 	"crypto/sha256"
 	"embed"
@@ -15,6 +16,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"strings"
@@ -47,6 +49,8 @@ type App struct {
 	posters   *posterCache
 	art       *artCache
 	artLimit  *rateLimiter
+	// patterns limits the work of running pack patterns.
+	patterns *patternRunner
 }
 
 func main() {
@@ -134,6 +138,7 @@ func NewApp(cfg *Config, store *Store) *App {
 		pollLimit: newRateLimiter(400, 10*time.Minute),
 		art:       newArtCache(),
 		artLimit:  newRateLimiter(1500, 10*time.Minute),
+		patterns:  newPatternRunner(),
 		posters:   &posterCache{m: map[string]posterCacheEntry{}, http: &http.Client{Timeout: 15 * time.Second}, base: "https://api.themoviedb.org/3"},
 	}
 }
@@ -239,54 +244,135 @@ func readJSON(r *http.Request, v any) error {
 	return nil
 }
 
-// clientIP is the caller's address. Behind a proxy or Cloudflare Tunnel set
-// BADGARR_TRUST_PROXY=1 so the forwarded address is used.
-func clientIP(r *http.Request) string {
-	if os.Getenv("BADGARR_TRUST_PROXY") == "1" {
-		if ip := r.Header.Get("CF-Connecting-IP"); ip != "" {
+// clientIP is the caller's address, which the rate limits count by. Behind
+// a proxy or Cloudflare Tunnel set BADGARR_TRUST_PROXY=1 so the forwarded
+// address is used; it is believed only on connections from a trusted proxy,
+// so callers that reach Badgarr directly cannot pick their own address.
+func (a *App) clientIP(r *http.Request) string {
+	peer := r.RemoteAddr
+	if ap, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
+		peer = ap.Addr().Unmap().String()
+	} else if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		peer = host
+	}
+	if !a.cfg.TrustProxy || !a.trustedProxy(peer) {
+		return peer
+	}
+	if xff := r.Header.Values("X-Forwarded-For"); len(xff) > 0 {
+		// Proxies add the address they saw at the end, so the right end is
+		// the one a trusted proxy wrote; anything left of it came from the
+		// caller. With BADGARR_TRUSTED_PROXIES set, hops through proxies on
+		// that list (a CDN in front of nginx) are skipped too.
+		hops := strings.Split(strings.Join(xff, ","), ",")
+		for i := len(hops) - 1; i >= 0; i-- {
+			ip, ok := parseHop(hops[i])
+			if !ok {
+				return peer // unreadable: count the proxy, not a made-up value
+			}
+			if i > 0 && len(a.cfg.TrustedProxies) > 0 && a.trustedProxy(ip) {
+				continue
+			}
 			return ip
 		}
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			return strings.TrimSpace(strings.Split(xff, ",")[0])
-		}
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
+	if ip, ok := parseHop(r.Header.Get("CF-Connecting-IP")); ok {
+		return ip
 	}
-	return host
+	return peer
 }
 
-// rateLimiter allows n requests per window from one address.
+// trustedProxy says whether ip may set forwarding headers: an address in
+// BADGARR_TRUSTED_PROXIES, or by default a loopback or private address.
+func (a *App) trustedProxy(ip string) bool {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return false
+	}
+	addr = addr.Unmap()
+	if len(a.cfg.TrustedProxies) == 0 {
+		return addr.IsLoopback() || addr.IsPrivate()
+	}
+	for _, p := range a.cfg.TrustedProxies {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+// parseHop reads one forwarded address ("203.0.113.7", "[2001:db8::1]:443").
+func parseHop(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	if a, err := netip.ParseAddr(s); err == nil {
+		return a.Unmap().String(), true
+	}
+	if ap, err := netip.ParseAddrPort(s); err == nil {
+		return ap.Addr().Unmap().String(), true
+	}
+	return "", false
+}
+
+// limiterMaxKeys bounds how many addresses a rate limiter remembers.
+const limiterMaxKeys = 10000
+
+// rateLimiter allows n requests per window from one address. It remembers
+// at most max addresses: when full it forgets the one least recently seen
+// (callers whose window has passed go first), never everyone at once.
 type rateLimiter struct {
 	n      int
 	window time.Duration
+	max    int
 	mu     sync.Mutex
-	hits   map[string][]time.Time
+	keys   map[string]*list.Element
+	order  *list.List // of *limiterEntry, most recently seen first
+}
+
+type limiterEntry struct {
+	key  string
+	hits []time.Time
 }
 
 func newRateLimiter(n int, window time.Duration) *rateLimiter {
-	return &rateLimiter{n: n, window: window, hits: map[string][]time.Time{}}
+	return &rateLimiter{n: n, window: window, max: limiterMaxKeys, keys: map[string]*list.Element{}, order: list.New()}
 }
 
 func (l *rateLimiter) Allow(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := time.Now()
-	if len(l.hits) > 10000 { // forget everyone rather than grow without end
-		l.hits = map[string][]time.Time{}
+	// Forget callers whose last request is out of the window: they sit at
+	// the back, so this stops at the first one still counting.
+	for el := l.order.Back(); el != nil; el = l.order.Back() {
+		e := el.Value.(*limiterEntry)
+		if len(e.hits) > 0 && now.Sub(e.hits[len(e.hits)-1]) < l.window {
+			break
+		}
+		l.order.Remove(el)
+		delete(l.keys, e.key)
 	}
-	keep := l.hits[key][:0]
-	for _, t := range l.hits[key] {
+	el, ok := l.keys[key]
+	if !ok {
+		if l.order.Len() >= l.max {
+			old := l.order.Back()
+			l.order.Remove(old)
+			delete(l.keys, old.Value.(*limiterEntry).key)
+		}
+		el = l.order.PushFront(&limiterEntry{key: key})
+		l.keys[key] = el
+	}
+	l.order.MoveToFront(el)
+	e := el.Value.(*limiterEntry)
+	keep := e.hits[:0]
+	for _, t := range e.hits {
 		if now.Sub(t) < l.window {
 			keep = append(keep, t)
 		}
 	}
 	if len(keep) >= l.n {
-		l.hits[key] = keep
+		e.hits = keep
 		return false
 	}
-	l.hits[key] = append(keep, now)
+	e.hits = append(keep, now)
 	return true
 }
 

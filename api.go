@@ -49,7 +49,7 @@ func (a *App) mayOpen(r *http.Request, packURL string) error {
 	if err != nil {
 		return err
 	}
-	if a.catalog.Has(r.Context(), clean) || a.catalog.Has(r.Context(), packURL) {
+	if a.catalog.Has(r.Context(), clean, packURL) {
 		return nil
 	}
 	return errors.New("sign in to open packs that are not listed on nuviobadges.com")
@@ -106,13 +106,33 @@ func (a *App) testPack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := make([][]int, len(body.Names))
-	for i, n := range body.Names {
-		if len(n) > 400 {
-			n = n[:400]
+	if err := a.patterns.run(r.Context(), func(ctx context.Context) error {
+		for i, n := range body.Names {
+			if len(n) > 400 {
+				n = n[:400]
+			}
+			m, err := cp.Match(ctx, n)
+			if err != nil {
+				return err
+			}
+			out[i] = m
 		}
-		out[i] = cp.Match(n)
+		return nil
+	}); err != nil {
+		writePatternError(w, err)
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"matches": out})
+}
+
+// writePatternError answers a request whose pack patterns did not finish.
+func writePatternError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errPatternBudget) {
+		writeError(w, http.StatusUnprocessableEntity, err)
+		return
+	}
+	w.Header().Set("Retry-After", "10")
+	writeError(w, http.StatusServiceUnavailable, errPatternsBusy)
 }
 
 // GET /api/favorites

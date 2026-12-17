@@ -53,50 +53,127 @@ type catalogGroup struct {
 
 type CatalogCache struct {
 	fetch *Fetcher
-	mu    sync.Mutex
-	cur   *Catalog
+	site  string // nuvioSite; another address in tests
+
+	mu      sync.Mutex
+	cur     *Catalog
+	running chan struct{} // closed when the refresh under way ends; nil when none
+	retryAt time.Time     // after a failed refresh, no new try before this
+	lastErr error         // why the last refresh failed
 }
+
+const (
+	// catalogRetry: after a failed refresh the last good list is served
+	// this long before nuviobadges.com is asked again.
+	catalogRetry = 5 * time.Minute
+	// catalogFirstRetry is the same wait while there is no list at all yet.
+	catalogFirstRetry = 30 * time.Second
+	// catalogFetchTime bounds one refresh (the page and the pack list).
+	catalogFetchTime = 45 * time.Second
+)
 
 var packsScript = regexp.MustCompile(`src="(data/packs\.js[^"]*)"`)
 
-// Get returns the pack list, cached for an hour. On a failed refresh the
-// last good list is kept.
+// Get returns the pack list, cached for an hour. One refresh runs at a time,
+// in the background: while it runs, and for catalogRetry after it failed,
+// callers get the last good list without waiting. Only a caller with no
+// list yet, or an admin forcing a refresh, waits for it.
 func (c *CatalogCache) Get(ctx context.Context, refresh bool) (*Catalog, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if !refresh && c.cur != nil && time.Since(c.cur.FetchedAt) < catalogMaxAge {
-		return c.cur, nil
+	cur := c.cur
+	if !refresh && cur != nil && time.Since(cur.FetchedAt) < catalogMaxAge {
+		c.mu.Unlock()
+		return cur, nil
 	}
-	scriptURL := nuvioSite + "data/packs.js"
-	if home, err := c.fetch.Get(ctx, nuvioSite, 2<<20); err == nil {
+	if !refresh && c.running == nil && time.Now().Before(c.retryAt) {
+		err := c.lastErr
+		c.mu.Unlock()
+		if cur != nil {
+			return cur, nil
+		}
+		return nil, err
+	}
+	done := c.running
+	if done == nil {
+		done = make(chan struct{})
+		c.running = done
+		go c.refresh(done)
+	}
+	c.mu.Unlock()
+	if cur != nil && !refresh {
+		return cur, nil
+	}
+	select {
+	case <-done:
+	case <-ctx.Done():
+		if cur != nil {
+			return cur, nil
+		}
+		return nil, fmt.Errorf("cannot load the pack list from nuviobadges.com: %w", ctx.Err())
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.cur == nil {
+		return nil, c.lastErr
+	}
+	return c.cur, nil
+}
+
+// refresh downloads the pack list and publishes it, or records the failure.
+func (c *CatalogCache) refresh(done chan struct{}) {
+	ctx, cancel := context.WithTimeout(context.Background(), catalogFetchTime)
+	defer cancel()
+	cat, err := c.download(ctx)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err == nil {
+		c.cur, c.retryAt, c.lastErr = cat, time.Time{}, nil
+	} else {
+		wait := catalogRetry
+		if c.cur == nil {
+			wait = catalogFirstRetry
+		}
+		c.retryAt = time.Now().Add(wait)
+		c.lastErr = fmt.Errorf("cannot load the pack list from nuviobadges.com: %w", err)
+	}
+	c.running = nil
+	close(done)
+}
+
+func (c *CatalogCache) download(ctx context.Context) (*Catalog, error) {
+	site := c.site
+	if site == "" {
+		site = nuvioSite
+	}
+	scriptURL := site + "data/packs.js"
+	if home, err := c.fetch.Get(ctx, site, 2<<20); err == nil {
 		if m := packsScript.FindSubmatch(home); m != nil {
-			scriptURL = nuvioSite + string(m[1])
+			scriptURL = site + string(m[1])
 		}
 	}
 	data, err := c.fetch.Get(ctx, scriptURL, 16<<20)
-	if err == nil {
-		var cat *Catalog
-		if cat, err = parsePacksScript(data); err == nil {
-			cat.FetchedAt = time.Now()
-			c.cur = cat
-			return cat, nil
-		}
+	if err != nil {
+		return nil, err
 	}
-	if c.cur != nil {
-		return c.cur, nil
+	cat, err := parsePacksScript(data)
+	if err != nil {
+		return nil, err
 	}
-	return nil, fmt.Errorf("cannot load the pack list from nuviobadges.com: %w", err)
+	cat.FetchedAt = time.Now()
+	return cat, nil
 }
 
-// Has says whether a pack address is listed in the catalog.
-func (c *CatalogCache) Has(ctx context.Context, packURL string) bool {
+// Has says whether any of the pack addresses is listed in the catalog.
+func (c *CatalogCache) Has(ctx context.Context, packURLs ...string) bool {
 	cat, err := c.Get(ctx, false)
 	if err != nil {
 		return false
 	}
 	for _, p := range cat.Packs {
-		if p.URL == packURL {
-			return true
+		for _, u := range packURLs {
+			if p.URL == u {
+				return true
+			}
 		}
 	}
 	return false

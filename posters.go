@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -211,9 +213,19 @@ func (a *App) posterImage(w http.ResponseWriter, r *http.Request, u *User) {
 		writeError(w, http.StatusNotFound, errors.New("no such poster"))
 		return
 	}
+	// The browser keeps the image but asks every time, so a signed-out
+	// browser cannot show it and a new sample at the same index replaces
+	// it; an unchanged image costs a 304.
+	sum := sha256.Sum256(data)
+	etag := `"` + hex.EncodeToString(sum[:12]) + `"`
 	h := w.Header()
+	h.Set("Cache-Control", "private, no-cache")
+	h.Set("ETag", etag)
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
 	h.Set("Content-Type", ct)
-	h.Set("Cache-Control", "private, max-age=600")
 	h.Set("Content-Security-Policy", "sandbox; default-src 'none'")
 	w.Write(data)
 }

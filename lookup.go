@@ -40,7 +40,6 @@ type posterCacheEntry struct {
 
 var (
 	reEpisode = regexp.MustCompile(`(?i)^(.*?)[ ._-]+s(\d{1,2})e(\d{1,3})`)
-	reYear    = regexp.MustCompile(`[ ._(\[-]((?:19|20)\d{2})(?:[ ._)\]-]|$)`)
 	reQuality = regexp.MustCompile(`(?i)^(.+?)[ ._-]+(2160p|1080p|720p|480p|4k|uhd|bluray|blu-ray|web-?dl|webrip|hdtv|remux|x26[45]|h\.?26[45])`)
 	reExt     = regexp.MustCompile(`(?i)\.(mkv|mp4|avi|m4v|ts|mov)$`)
 )
@@ -51,13 +50,17 @@ func parseRelease(name string) (title string, year int, kind string) {
 	clean := func(s string) string {
 		return strings.Join(strings.Fields(strings.NewReplacer(".", " ", "_", " ").Replace(s)), " ")
 	}
-	// lastYear finds the last year in s ("Blade Runner 2049 (2017)" is 2017).
+	// lastYear finds the last year in s ("Blade Runner 2049 (2017)" is 2017)
+	// and the text before it. Each candidate is checked on its own, so two
+	// years in a row share the separator between them (Blade.Runner.2049.2017).
 	lastYear := func(s string) (string, int) {
-		all := reYear.FindAllStringSubmatchIndex(s, -1)
-		for i := len(all) - 1; i >= 0; i-- {
-			if m := all[i]; m[0] > 0 {
-				y, _ := strconv.Atoi(s[m[2]:m[3]])
-				return s[:m[0]], y
+		for i := len(s) - 4; i >= 2; i-- {
+			if !strings.ContainsRune(" ._([-", rune(s[i-1])) || (i+4 < len(s) && !strings.ContainsRune(" ._)]-", rune(s[i+4]))) {
+				continue
+			}
+			if c := s[i : i+4]; (c[:2] == "19" || c[:2] == "20") && c[2] >= '0' && c[2] <= '9' && c[3] >= '0' && c[3] <= '9' {
+				y, _ := strconv.Atoi(c)
+				return s[:i-1], y
 			}
 		}
 		return s, 0

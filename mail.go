@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"net/smtp"
 	"strconv"
 	"strings"
@@ -27,7 +29,25 @@ func (logMailer) SendCode(_ context.Context, to, code string) error {
 	return nil
 }
 
-type smtpMailer struct{ cfg *Config }
+type smtpMailer struct {
+	cfg *Config
+	// dial opens the plain connection (port 465 adds TLS on top); nil
+	// dials SMTP_HOST. Tests point it at a fake relay.
+	dial func(ctx context.Context, addr string) (net.Conn, error)
+}
+
+// errPlainSMTP: a code is a key to an account, so it never travels
+// unencrypted to a relay on another machine unless the owner allows it.
+var errPlainSMTP = errors.New("does not offer STARTTLS, so the sign-in code would travel unencrypted; use port 465, a relay with STARTTLS, or set SMTP_ALLOW_PLAINTEXT=1")
+
+// localHost says whether host is this machine.
+func localHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip, err := netip.ParseAddr(strings.Trim(host, "[]"))
+	return err == nil && ip.Unmap().IsLoopback()
+}
 
 func (m smtpMailer) SendCode(ctx context.Context, to, code string) error {
 	c := m.cfg
@@ -48,16 +68,23 @@ func (m smtpMailer) SendCode(ctx context.Context, to, code string) error {
 		"Badgarr — " + c.BaseURL.String(),
 	}, "\r\n")
 	addr := net.JoinHostPort(c.SMTPHost, strconv.Itoa(c.SMTPPort))
-	d := net.Dialer{Timeout: 15 * time.Second}
-	var conn net.Conn
-	var err error
-	if c.SMTPPort == 465 { // implicit TLS
-		conn, err = tls.DialWithDialer(&d, "tcp", addr, &tls.Config{ServerName: c.SMTPHost, MinVersion: tls.VersionTLS12})
-	} else {
-		conn, err = d.DialContext(ctx, "tcp", addr)
+	dial := m.dial
+	if dial == nil {
+		d := net.Dialer{Timeout: 15 * time.Second}
+		dial = func(ctx context.Context, addr string) (net.Conn, error) { return d.DialContext(ctx, "tcp", addr) }
 	}
+	conn, err := dial(ctx, addr)
 	if err != nil {
 		return fmt.Errorf("connecting to %s: %w", addr, err)
+	}
+	if c.SMTPPort == 465 { // implicit TLS
+		tc := tls.Client(conn, &tls.Config{ServerName: c.SMTPHost, MinVersion: tls.VersionTLS12})
+		tc.SetDeadline(time.Now().Add(15 * time.Second))
+		if err := tc.HandshakeContext(ctx); err != nil {
+			conn.Close()
+			return fmt.Errorf("connecting to %s: %w", addr, err)
+		}
+		conn = tc
 	}
 	conn.SetDeadline(time.Now().Add(30 * time.Second))
 	cl, err := smtp.NewClient(conn, c.SMTPHost)
@@ -71,6 +98,9 @@ func (m smtpMailer) SendCode(ctx context.Context, to, code string) error {
 			if err := cl.StartTLS(&tls.Config{ServerName: c.SMTPHost, MinVersion: tls.VersionTLS12}); err != nil {
 				return fmt.Errorf("STARTTLS: %w", err)
 			}
+		} else if !c.SMTPAllowPlaintext && !localHost(c.SMTPHost) {
+			// Before MAIL FROM: nothing of the message has been sent.
+			return fmt.Errorf("the mail server %s %w", addr, errPlainSMTP)
 		}
 	}
 	if c.SMTPUser != "" {

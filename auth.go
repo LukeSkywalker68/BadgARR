@@ -182,21 +182,28 @@ func (a *App) emailStart(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, errors.New("enter a valid email address"))
 		return
 	}
-	if !a.ipLimit.Allow(clientIP(r)) {
+	if !a.ipLimit.Allow(a.clientIP(r)) {
 		writeError(w, http.StatusTooManyRequests, errors.New("too many sign-in attempts; wait a few minutes"))
 		return
 	}
 	ctx := r.Context()
-	// The same answer whether or not the address has an account, so the
-	// form cannot be used to find out who uses this server.
+	// The same answers whether or not the address has an account, so the
+	// form cannot be used to find out who uses this server: every address
+	// has the same quota, and an address that cannot sign in records an
+	// unusable code instead of getting an email.
 	ok := map[string]string{"message": "If this address can sign in, a 6-digit code is on its way. It works for 10 minutes."}
-	_, err := a.store.UserByEmail(ctx, email)
-	if errors.Is(err, ErrNotFound) && !a.mayCreate(ctx, email) {
-		writeJSON(w, http.StatusOK, ok)
-		return
-	}
 	if n, err := a.store.RecentCodes(ctx, email, time.Now().Add(-codeWindow)); err != nil || n >= codesPerWindow {
 		writeError(w, http.StatusTooManyRequests, errors.New("a code was sent several times already; wait 15 minutes or use the last code"))
+		return
+	}
+	_, err := a.store.UserByEmail(ctx, email)
+	if errors.Is(err, ErrNotFound) && !a.mayCreate(ctx, email) {
+		// A real code hash is 64 hex digits; this one matches no code.
+		if err := a.store.AddCode(ctx, email, "none:"+randomToken(), codeTTL); err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, ok)
 		return
 	}
 	code := sixDigits()
@@ -227,7 +234,7 @@ func (a *App) emailVerify(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, errors.New("enter the 6-digit code from the email"))
 		return
 	}
-	if !a.ipLimit.Allow(clientIP(r)) {
+	if !a.ipLimit.Allow(a.clientIP(r)) {
 		writeError(w, http.StatusTooManyRequests, errors.New("too many sign-in attempts; wait a few minutes"))
 		return
 	}

@@ -92,16 +92,34 @@ type Server struct {
 	userID  int64
 }
 
-// SetServerProfile puts a profile on one of the user's servers.
-func (s *Store) SetServerProfile(ctx context.Context, userID, serverID, profileID int64) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE servers SET profile_id = ? WHERE id = ? AND user_id = ?`, profileID, serverID, userID)
+var errNoProfile = errors.New("no such profile")
+
+// SetServersProfile puts one of the user's profiles on some of the user's
+// servers, all of them or none: errNoProfile or ErrNotFound (a server)
+// leave every server as it was.
+func (s *Store) SetServersProfile(ctx context.Context, userID, profileID int64, serverIDs []int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
+	defer tx.Rollback()
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM profiles WHERE id = ? AND user_id = ?`, profileID, userID).Scan(&n); err != nil {
+		return err
 	}
-	return nil
+	if n != 1 {
+		return errNoProfile
+	}
+	for _, id := range serverIDs {
+		res, err := tx.ExecContext(ctx, `UPDATE servers SET profile_id = ? WHERE id = ? AND user_id = ?`, profileID, id, userID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+	}
+	return tx.Commit()
 }
 
 func unix(t int64) time.Time { return time.Unix(t, 0).UTC() }

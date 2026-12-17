@@ -4,6 +4,7 @@ package main
 // Badgarr Silo plug-in (nuvio.go) so both sides map packs the same way.
 
 import (
+	"context"
 	"fmt"
 	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 	"sort"
@@ -49,18 +50,19 @@ type filterInfo struct {
 const sampleTemplate = "Some.Movie.2024.%s-GRP"
 
 // matchSample runs a Nuvio pattern (Java-style regex: lookarounds, inline
-// flags) against one synthetic release name.
-func matchSample(re *regexp2.Regexp, token string) bool {
+// flags) against one synthetic release name. It stops with errPatternBudget
+// when ctx ends.
+func matchSample(ctx context.Context, re *regexp2.Regexp, token string) (bool, error) {
 	if re == nil {
-		return false
+		return false, nil
 	}
 	for _, s := range []string{fmt.Sprintf(sampleTemplate, token), "Some Movie 2024 " + strings.ReplaceAll(token, ".", " ") + " GRP"} {
-		ok, err := re.MatchString(s)
-		if err == nil && ok {
-			return true
+		ok, err := matchWithin(ctx, re, s)
+		if err != nil || ok {
+			return ok, err
 		}
 	}
-	return false
+	return false, nil
 }
 
 func compilePattern(pattern string) *regexp2.Regexp {
@@ -91,8 +93,9 @@ func normalizeName(s string) string {
 // value it picks the most specific Nuvio badge whose regex matches that
 // value's sample release names (fewest other matches first, then a matching
 // name, then pack order). Badges whose regex cannot run fall back to name
-// matching.
-func BuildMapping(pack *NuvioPack) []Row {
+// matching. All pattern matching shares ctx: when it ends, BuildMapping
+// stops and answers errPatternBudget.
+func BuildMapping(ctx context.Context, pack *NuvioPack) ([]Row, error) {
 	groupNames := map[string]string{}
 	for _, g := range pack.Groups {
 		groupNames[g.ID] = g.Name
@@ -122,7 +125,7 @@ func BuildMapping(pack *NuvioPack) []Row {
 		info.regexOK = re != nil
 		name := normalizeName(f.Name)
 		for _, tg := range Targets {
-			for _, a := range tg.Aliases {
+			for _, a := range targetAliases(tg) {
 				if name == a || (tg.RequireName && strings.Contains(name, a)) {
 					info.names[tg.ID()] = true
 				}
@@ -131,7 +134,11 @@ func BuildMapping(pack *NuvioPack) []Row {
 				continue
 			}
 			for _, s := range tg.Samples {
-				if matchSample(re, s) {
+				ok, err := matchSample(ctx, re, s)
+				if err != nil {
+					return nil, err
+				}
+				if ok {
 					info.matches[tg.ID()] = true
 					break
 				}
@@ -145,8 +152,13 @@ func BuildMapping(pack *NuvioPack) []Row {
 			}
 			hit := false
 			for _, s := range tg.Samples {
-				if matchSample(re, s) {
+				ok, err := matchSample(ctx, re, s)
+				if err != nil {
+					return nil, err
+				}
+				if ok {
 					hit = true
+					break
 				}
 			}
 			if !hit {
@@ -257,5 +269,15 @@ func BuildMapping(pack *NuvioPack) []Row {
 			row.Status = StatusUnmapped
 		}
 	}
-	return rows
+	return rows, nil
+}
+
+// targetAliases are the normalized badge names that mean tg. A combined
+// value ("DV HDR10") has no aliases of its own, so its name is used: a
+// badge called "DV HDR10" whose regex cannot run still finds it by name.
+func targetAliases(tg Target) []string {
+	if len(tg.Aliases) == 0 && len(tg.Parts) > 0 {
+		return []string{normalizeName(tg.Key)}
+	}
+	return tg.Aliases
 }

@@ -145,9 +145,60 @@ func (s *Store) DecidePairing(ctx context.Context, id, userID, serverID int64, s
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return errors.New("this code was already used, or it expired: start again in Silo")
+		return errPairingTaken
 	}
 	return nil
+}
+
+var (
+	errPairingTaken  = errors.New("this code was already used, or it expired: start again in Silo")
+	errTooManyServer = fmt.Errorf("you have %d Silo servers, the most BadgARR keeps", maxServers)
+)
+
+// ApprovePairing approves a pending request in one step with its server:
+// serverID > 0 updates that server of the user's, 0 creates one (its real
+// link is made when the plug-in collects). If the request was decided or
+// expired meanwhile (errPairingTaken), the server is not created or
+// changed. ErrNotFound: no such server.
+func (s *Store) ApprovePairing(ctx context.Context, pairingID, userID, serverID int64, b serverBody) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	if serverID > 0 {
+		res, err := tx.ExecContext(ctx, `UPDATE servers SET name = ?, profile_id = ?, locked = ? WHERE id = ? AND user_id = ?`,
+			b.Name, b.ProfileID, boolInt(b.Locked), serverID, userID)
+		if err != nil {
+			return 0, err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return 0, ErrNotFound
+		}
+	} else {
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM servers WHERE user_id = ?`, userID).Scan(&n); err != nil {
+			return 0, err
+		}
+		if n >= maxServers {
+			return 0, errTooManyServer
+		}
+		res, err := tx.ExecContext(ctx, `INSERT INTO servers (user_id, name, token_hash, profile_id, locked, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+			userID, b.Name, hashToken(randomToken()), b.ProfileID, boolInt(b.Locked), time.Now().Unix())
+		if err != nil {
+			return 0, err
+		}
+		serverID, _ = res.LastInsertId()
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE pairings SET status = ?, user_id = ?, server_id = ? WHERE id = ? AND status = ? AND expires_at > ?`,
+		badgekit.PairApproved, userID, serverID, pairingID, badgekit.PairPending, time.Now().Unix())
+	if err != nil {
+		return 0, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return 0, errPairingTaken
+	}
+	return serverID, tx.Commit()
 }
 
 // CollectPairing hands an approved request's server a new sync token, once.
@@ -207,7 +258,7 @@ func cleanText(s string, max int) string {
 
 // POST /pair/start
 func (a *App) pairStart(w http.ResponseWriter, r *http.Request) {
-	if !a.pairLimit.Allow(clientIP(r)) {
+	if !a.pairLimit.Allow(a.clientIP(r)) {
 		writeError(w, http.StatusTooManyRequests, errors.New("too many pairing requests; try again in a few minutes"))
 		return
 	}
@@ -227,7 +278,7 @@ func (a *App) pairStart(w http.ResponseWriter, r *http.Request) {
 	device := pairDevicePre + randomToken()
 	for range 5 {
 		code := eightDigits()
-		expires, err := a.store.StartPairing(r.Context(), hashToken(device), hashToken(code), name, cleanText(req.Plugin, 40), silo, clientIP(r))
+		expires, err := a.store.StartPairing(r.Context(), hashToken(device), hashToken(code), name, cleanText(req.Plugin, 40), silo, a.clientIP(r))
 		if err != nil && strings.Contains(err.Error(), "UNIQUE") {
 			continue // that code is taken; draw again
 		}
@@ -246,7 +297,7 @@ func (a *App) pairStart(w http.ResponseWriter, r *http.Request) {
 
 // POST /pair/poll
 func (a *App) pairPoll(w http.ResponseWriter, r *http.Request) {
-	if !a.pollLimit.Allow(clientIP(r)) {
+	if !a.pollLimit.Allow(a.clientIP(r)) {
 		writeError(w, http.StatusTooManyRequests, errors.New("polling too fast; slow down"))
 		return
 	}
@@ -295,7 +346,7 @@ func (a *App) pairPoll(w http.ResponseWriter, r *http.Request) {
 // ---------- the approval page (signed in)
 
 func (a *App) pairingFor(w http.ResponseWriter, r *http.Request, code string) *Pairing {
-	if !a.ipLimit.Allow("pair:" + clientIP(r)) {
+	if !a.ipLimit.Allow("pair:" + a.clientIP(r)) {
 		writeError(w, http.StatusTooManyRequests, errors.New("too many tries; wait a few minutes"))
 		return nil
 	}
@@ -343,6 +394,10 @@ func (a *App) approvePairing(w http.ResponseWriter, r *http.Request, u *User) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	if b.ServerID < 0 {
+		writeError(w, http.StatusBadRequest, errors.New("bad server id"))
+		return
+	}
 	p := a.pairingFor(w, r, b.Code)
 	if p == nil {
 		return
@@ -359,31 +414,23 @@ func (a *App) approvePairing(w http.ResponseWriter, r *http.Request, u *User) {
 		writeError(w, http.StatusUnprocessableEntity, err)
 		return
 	}
-	var v *Server
-	var err error
-	if b.ServerID > 0 {
-		if err = a.store.UpdateServer(r.Context(), u.ID, b.ServerID, sb.Name, sb.ProfileID, sb.Locked); err != nil {
-			writeError(w, http.StatusNotFound, errors.New("no such server"))
-			return
-		}
-		v, err = a.store.Server(r.Context(), u.ID, b.ServerID)
-	} else {
-		if n, cerr := a.store.CountServers(r.Context(), u.ID); cerr != nil || n >= maxServers {
-			writeError(w, http.StatusConflict, fmt.Errorf("you have %d Silo servers, the most BadgARR keeps", maxServers))
-			return
-		}
-		// The server's real link is made when the plug-in collects it.
-		v, err = a.store.CreateServer(r.Context(), u.ID, sb.Name, hashToken(randomToken()), sb.ProfileID, sb.Locked)
-	}
-	if err != nil {
+	// One transaction: a request denied or expired meanwhile leaves no new
+	// server behind and no changed one.
+	id, err := a.store.ApprovePairing(r.Context(), p.id, u.ID, b.ServerID, sb)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		writeError(w, http.StatusNotFound, errors.New("no such server"))
+		return
+	case errors.Is(err, errPairingTaken), errors.Is(err, errTooManyServer):
+		writeError(w, http.StatusConflict, err)
+		return
+	case err != nil:
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	if err := a.store.DecidePairing(r.Context(), p.id, u.ID, v.ID, badgekit.PairApproved); err != nil {
-		if b.ServerID == 0 {
-			_ = a.store.DeleteServer(r.Context(), u.ID, v.ID)
-		}
-		writeError(w, http.StatusConflict, err)
+	v, err := a.store.Server(r.Context(), u.ID, id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"server": v, "message": "Approved. Silo picks up the link within a few seconds."})

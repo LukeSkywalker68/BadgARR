@@ -113,8 +113,10 @@ func TestParseRelease(t *testing.T) {
 		"MobLand.S01E02.1080p.NF.WEB-DL.DDP5.1.Atmos.H.264-NTb":                            {"MobLand", 0, "tv"},
 		"Godzilla.Minus.One.2023.1080p.BluRay.x264.DTS-HD.MA.5.1-GROUP.mkv":                {"Godzilla Minus One", 2023, "movie"},
 		"Blade Runner 2049 (2017) 2160p":                                                   {"Blade Runner 2049", 2017, "movie"},
-		"Some Movie 1080p WEB-DL":                                                          {"Some Movie", 0, "movie"},
-		"The.Office.US.2005.S02E01.720p":                                                   {"The Office US", 0, "tv"},
+		"Blade.Runner.2049.2017.2160p.UHD.BluRay":                                          {"Blade Runner 2049", 2017, "movie"},
+		"1917.2019.1080p":                {"1917", 2019, "movie"},
+		"Some Movie 1080p WEB-DL":        {"Some Movie", 0, "movie"},
+		"The.Office.US.2005.S02E01.720p": {"The Office US", 0, "tv"},
 	}
 	for in, want := range cases {
 		title, year, kind := parseRelease(in)

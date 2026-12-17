@@ -5,12 +5,74 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/dlclark/regexp2"
 )
+
+// Pack patterns come from strangers, and a regex can take very long on one
+// release name. Each pattern has its own time limit, every request has one
+// budget shared by all the patterns it runs, and only a few requests run
+// patterns at the same time, so a hostile pack cannot keep the server busy.
+const (
+	// patternBudget is the total matching time of one request.
+	patternBudget = 10 * time.Second
+	// patternWait is how long a request waits for a free pattern slot.
+	patternWait = 10 * time.Second
+)
+
+var (
+	errPatternBudget = errors.New("this pack's rules take too long to test: one of its patterns is too complex")
+	errPatternsBusy  = errors.New("Badgarr is busy testing other packs; try again in a moment")
+)
+
+func init() {
+	// regexp2 checks its time limits on a clock that ticks every 100 ms by
+	// default, which would let each 25 ms limit run for up to 225 ms.
+	regexp2.SetTimeoutCheckPeriod(10 * time.Millisecond)
+}
+
+// patternRunner hands out the server's pattern slots.
+type patternRunner struct {
+	budget, wait time.Duration
+	slots        chan struct{}
+}
+
+// newPatternRunner leaves one core free for everything else.
+func newPatternRunner() *patternRunner {
+	return &patternRunner{budget: patternBudget, wait: patternWait, slots: make(chan struct{}, max(1, runtime.NumCPU()-1))}
+}
+
+// run calls f in a free slot with a context that ends when the budget is
+// spent or the request ends. f must check it before every match.
+func (p *patternRunner) run(ctx context.Context, f func(context.Context) error) error {
+	t := time.NewTimer(p.wait)
+	defer t.Stop()
+	select {
+	case p.slots <- struct{}{}:
+	case <-t.C:
+		return errPatternsBusy
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-p.slots }()
+	ctx, cancel := context.WithTimeout(ctx, p.budget)
+	defer cancel()
+	return f(ctx)
+}
+
+// matchWithin runs one match unless the request's budget is spent. A match
+// that hits its own time limit counts as no match.
+func matchWithin(ctx context.Context, re *regexp2.Regexp, s string) (bool, error) {
+	if ctx.Err() != nil {
+		return false, errPatternBudget
+	}
+	ok, err := re.MatchString(s)
+	return err == nil && ok, nil
+}
 
 // A Nuvio badge pack (https://nuviobadges.com/json-format.html): groups plus
 // filters, where every filter is one badge with a regex that is matched
@@ -86,18 +148,23 @@ func compilePack(p *NuvioPack) *compiledPack {
 }
 
 // Match lists the indexes of the enabled badges whose pattern matches name,
-// in pack order (the order Nuvio shows them).
-func (cp *compiledPack) Match(name string) []int {
+// in pack order (the order Nuvio shows them). It stops with
+// errPatternBudget when ctx ends.
+func (cp *compiledPack) Match(ctx context.Context, name string) ([]int, error) {
 	out := []int{}
 	for i, re := range cp.res {
 		if re == nil || !cp.Pack.Filters[i].Enabled() {
 			continue
 		}
-		if ok, err := re.MatchString(name); err == nil && ok {
+		ok, err := matchWithin(ctx, re, name)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
 			out = append(out, i)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // PackCache keeps recently opened packs, compiled, for an hour.

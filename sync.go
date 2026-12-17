@@ -60,7 +60,15 @@ func (a *App) mapping(w http.ResponseWriter, r *http.Request, u *User) {
 		writeError(w, http.StatusBadGateway, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"rows": BuildMapping(cp.Pack)})
+	var rows []Row
+	if err := a.patterns.run(r.Context(), func(ctx context.Context) (err error) {
+		rows, err = BuildMapping(ctx, cp.Pack)
+		return err
+	}); err != nil {
+		writePatternError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"rows": rows})
 }
 
 // GET /api/image?url=: a badge image, so the page can draw SVG badges to
@@ -313,14 +321,15 @@ func (a *App) listServers(w http.ResponseWriter, r *http.Request, u *User) {
 }
 
 // markPending flags servers whose plug-in has not applied their current
-// setup: the last report names another revision.
+// setup: the last report names another revision, or says applying the
+// current one failed (the plug-in tries it again).
 func (a *App) markPending(ctx context.Context, list []*Server) {
 	for _, v := range list {
 		if v.LastSeen == nil {
 			continue
 		}
 		p, err := a.buildPayload(ctx, v)
-		if err == nil && (v.Report == nil || v.Report.Revision != p.Revision) {
+		if err == nil && (v.Report == nil || v.Report.Revision != p.Revision || !v.Report.OK) {
 			v.Pending = true
 		}
 	}
@@ -345,24 +354,33 @@ func (a *App) applyProfile(w http.ResponseWriter, r *http.Request, u *User) {
 		writeError(w, http.StatusUnprocessableEntity, errors.New("pick at least one Silo server"))
 		return
 	}
-	if !a.store.ownsProfile(r.Context(), u.ID, &id) {
+	// All the servers or none: one that is gone (or not the user's) stops
+	// the whole change.
+	switch err := a.store.SetServersProfile(r.Context(), u.ID, id, b.ServerIDs); {
+	case errors.Is(err, errNoProfile):
 		writeError(w, http.StatusNotFound, errors.New("no such profile"))
 		return
-	}
-	var names []string
-	for _, sid := range b.ServerIDs {
-		if err := a.store.SetServerProfile(r.Context(), u.ID, sid, id); err != nil {
-			writeError(w, http.StatusNotFound, errors.New("no such server"))
-			return
-		}
-		if v, err := a.store.Server(r.Context(), u.ID, sid); err == nil {
-			names = append(names, v.Name)
-		}
+	case errors.Is(err, ErrNotFound):
+		writeError(w, http.StatusNotFound, errors.New("no such server; nothing was changed"))
+		return
+	case err != nil:
+		writeError(w, http.StatusInternalServerError, err)
+		return
 	}
 	list, err := a.store.Servers(r.Context(), u.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
+	}
+	picked := map[int64]bool{}
+	for _, sid := range b.ServerIDs {
+		picked[sid] = true
+	}
+	var names []string
+	for _, v := range list {
+		if picked[v.ID] {
+			names = append(names, v.Name)
+		}
 	}
 	a.markPending(r.Context(), list)
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -456,7 +474,7 @@ func (a *App) deleteServer(w http.ResponseWriter, r *http.Request, u *User) {
 // serverFor finds the server a sync link names. Every failure looks the
 // same, and each try counts against the caller's address.
 func (a *App) serverFor(w http.ResponseWriter, r *http.Request) *Server {
-	if !a.syncLimit.Allow(clientIP(r)) {
+	if !a.syncLimit.Allow(a.clientIP(r)) {
 		writeError(w, http.StatusTooManyRequests, errors.New("too many requests; try again in a few minutes"))
 		return nil
 	}
@@ -510,7 +528,7 @@ func (a *App) syncGet(w http.ResponseWriter, r *http.Request) {
 	if v == nil {
 		return
 	}
-	_ = a.store.TouchServer(r.Context(), v.ID, clientIP(r))
+	_ = a.store.TouchServer(r.Context(), v.ID, a.clientIP(r))
 	p, err := a.buildPayload(r.Context(), v)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
