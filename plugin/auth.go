@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -46,7 +48,15 @@ type SiloSession struct {
 	ProfileID    string    `json:"profileId,omitempty"`
 	Since        time.Time `json:"since,omitzero"`   // signed in
 	Renewed      time.Time `json:"renewed,omitzero"` // token pair issued
+	// Server is the Silo address the session was issued by. Its tokens go
+	// to that Silo only: after the address changes, the plug-in must sign
+	// in again. Empty in sessions older versions saved; such a session
+	// adopts the first address the plug-in is sure of (usableAt).
+	Server string `json:"server,omitempty"`
 }
+
+// errOtherSilo refuses to send a session to a Silo that did not issue it.
+var errOtherSilo = errors.New("the plug-in signed in to Silo at another address; press Connect to Silo to sign in again")
 
 // due says whether the access token should be renewed now: shortly before
 // it expires (a quarter of its lifetime, at most refreshMargin).
@@ -139,6 +149,87 @@ func (a *siloAuth) Connected(ctx context.Context) bool {
 	return a != nil && a.session(ctx) != nil
 }
 
+// usableAt says whether the stored session may be sent to the Silo at
+// base: the Silo that issued it. A session saved without its address (by
+// an older version) takes base as its address when adopt is set, so an
+// upgrade keeps the sign-in; without adopt it is used as before.
+func (a *siloAuth) usableAt(ctx context.Context, base string, adopt bool) bool {
+	if a == nil {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.loadLocked(ctx)
+	if a.sess == nil {
+		return false
+	}
+	if a.sess.Server != "" {
+		return sameSilo(a.sess.Server, base)
+	}
+	if adopt {
+		s := *a.sess
+		s.Server = base
+		a.sess = &s
+		if err := writeJSON(ctx, a.store, siloSessionKey, a.sess); err != nil {
+			a.logger.Warn("silo sign-in address not saved", "error", err)
+		}
+	}
+	return true
+}
+
+// signedInAt is the address of a stored session that belongs to another
+// Silo than base, or "".
+func (a *siloAuth) signedInAt(ctx context.Context, base string) string {
+	if s := a.session(ctx); s != nil && s.Server != "" && !sameSilo(s.Server, base) {
+		return s.Server
+	}
+	return ""
+}
+
+// sendableTo says whether s may go to c's Silo (see usableAt).
+func (s *SiloSession) sendableTo(c *SiloClient) bool {
+	return s.Server == "" || sameSilo(s.Server, c.BaseURL)
+}
+
+// sameSilo says whether two Silo addresses name the same server: the same
+// scheme, host, port and path. Two loopback hosts (127.0.0.1, localhost,
+// ::1) count as the same host, since both are this machine.
+func sameSilo(a, b string) bool {
+	ua, errA := url.Parse(strings.TrimSpace(a))
+	ub, errB := url.Parse(strings.TrimSpace(b))
+	if errA != nil || errB != nil || ua.Host == "" || ub.Host == "" {
+		return false
+	}
+	if !strings.EqualFold(ua.Scheme, ub.Scheme) || strings.TrimRight(ua.Path, "/") != strings.TrimRight(ub.Path, "/") {
+		return false
+	}
+	if portOf(ua) != portOf(ub) {
+		return false
+	}
+	ha, hb := strings.ToLower(ua.Hostname()), strings.ToLower(ub.Hostname())
+	return ha == hb || (isLoopbackHost(ha) && isLoopbackHost(hb))
+}
+
+func portOf(u *url.URL) string {
+	if p := u.Port(); p != "" {
+		return p
+	}
+	if strings.EqualFold(u.Scheme, "https") {
+		return "443"
+	}
+	return "80"
+}
+
+// isLoopbackHost says whether host (lower case, no brackets) is this
+// machine.
+func isLoopbackHost(host string) bool {
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && ip.Unmap().IsLoopback()
+}
+
 // Ended is why the last session ended, or "".
 func (a *siloAuth) Ended() string {
 	a.mu.Lock()
@@ -193,6 +284,9 @@ func (a *siloAuth) Token(ctx context.Context, c *SiloClient) (string, string, er
 			return "", "", errors.New(why)
 		}
 		return "", "", errNotConnected
+	}
+	if !s.sendableTo(c) {
+		return "", "", errOtherSilo
 	}
 	if s.due() {
 		if err := a.refresh(ctx, c, s.AccessToken); err != nil {
@@ -272,6 +366,9 @@ func (a *siloAuth) refreshNow(ctx context.Context, c *SiloClient, used string) e
 	}
 	if s.AccessToken != used {
 		return nil // renewed meanwhile
+	}
+	if !s.sendableTo(c) {
+		return errOtherSilo // never hand the refresh token to another Silo
 	}
 	if s.RefreshToken == "" {
 		a.end(ctx, sessionEnded)
@@ -560,7 +657,7 @@ func (a *siloAuth) poll(ctx context.Context, run *connectRun, interval time.Dura
 			s := &SiloSession{
 				AccessToken: p.Tokens.AccessToken, RefreshToken: p.Tokens.RefreshToken,
 				Expires: expiry(p.Tokens.ExpiresIn), Account: accountName(p.Tokens.User),
-				Since: time.Now(), Renewed: time.Now(),
+				Since: time.Now(), Renewed: time.Now(), Server: run.client.BaseURL,
 			}
 			a.signedIn(run, s)
 			return
@@ -621,10 +718,14 @@ func (a *siloAuth) Cancel(ctx context.Context) {
 }
 
 // Disconnect forgets the sign-in, signing out of Silo on the way when it
-// can.
+// can. The sign-out goes to the Silo that issued the session, never to
+// another address.
 func (a *siloAuth) Disconnect(ctx context.Context, c *SiloClient) {
 	a.Cancel(ctx)
 	if s := a.session(ctx); s != nil && c != nil {
+		if !s.sendableTo(c) {
+			c = &SiloClient{BaseURL: strings.TrimRight(s.Server, "/"), HTTP: c.HTTP}
+		}
 		lctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		// Silo's logout takes no body: the bearer names the session to end.
 		_, _, _ = c.raw(lctx, http.MethodPost, "/api/v2/auth/logout", nil, map[string]string{

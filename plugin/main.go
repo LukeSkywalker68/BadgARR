@@ -62,6 +62,9 @@ type settings struct {
 	// Link is the BadgARR key (a sync link) from the website; it replaces
 	// pairing.
 	Link string
+	// AllowPrivateImages lets badge images come from private network
+	// addresses (allowPrivateImages).
+	AllowPrivateImages bool
 }
 
 type runtimeServer struct {
@@ -89,6 +92,11 @@ type runtimeServer struct {
 
 	checkMu sync.Mutex
 	check   siloCheck
+
+	// warnedHTTP is the plain-http Silo address last logged, so each is
+	// logged once.
+	warnMu     sync.Mutex
+	warnedHTTP string
 }
 
 type siloCheck struct {
@@ -145,6 +153,7 @@ func (s *runtimeServer) Configure(_ context.Context, req *pluginv1.ConfigureRequ
 		case "setup":
 			cfg.Link, cfg.APIKey = firstNonEmpty(str("badgarr_key"), cfg.Link), firstNonEmpty(str("silo_api_key"), cfg.APIKey)
 			cfg.ServerURL = firstNonEmpty(strings.TrimRight(str("server_url"), "/"), cfg.ServerURL)
+			cfg.AllowPrivateImages = cfg.AllowPrivateImages || fields["allow_private_images"].GetBoolValue()
 		case "silo": // 0.3 to 0.4
 			cfg.APIKey = firstNonEmpty(cfg.APIKey, str("api_key"))
 			cfg.ServerURL = firstNonEmpty(cfg.ServerURL, strings.TrimRight(str("server_url"), "/"))
@@ -157,6 +166,7 @@ func (s *runtimeServer) Configure(_ context.Context, req *pluginv1.ConfigureRequ
 	s.cfg = cfg
 	syncer := s.syncer
 	s.mu.Unlock()
+	setAllowPrivateImages(cfg.AllowPrivateImages)
 	if changed {
 		s.invalidate()
 		if syncer != nil {
@@ -194,25 +204,65 @@ func (s *runtimeServer) hostInfo(ctx context.Context) *runtimehost.HostInfo {
 
 func (s *runtimeServer) siloClient(ctx context.Context) *SiloClient {
 	cfg := s.settings()
-	base := cfg.ServerURL
+	base, known := cfg.ServerURL, true
 	if base == "" {
 		if info := s.hostInfo(ctx); info != nil {
 			base = firstNonEmpty(info.InternalBaseURL, info.PublicBaseURL)
 		}
 	}
 	if base == "" {
-		base = defaultServerURL
+		// Only a guess until the host answers: a session saved without its
+		// address does not adopt it.
+		base, known = defaultServerURL, false
 	}
 	c := &SiloClient{BaseURL: strings.TrimRight(base, "/"), HTTP: s.siloHTTP}
+	s.logPlainHTTP(c.BaseURL)
 	switch {
 	case s.testCreds != nil:
 		c.Creds = s.testCreds
 	case cfg.APIKey != "":
 		c.Creds = APIKey(cfg.APIKey)
-	case s.auth.Connected(ctx):
+	case s.auth.usableAt(ctx, c.BaseURL, known):
 		c.Creds = s.auth
 	}
 	return c
+}
+
+// plainRemoteHTTP says whether base is a plain-http address on another
+// machine, where Silo credentials cross the network unencrypted.
+func plainRemoteHTTP(base string) bool {
+	u, err := url.Parse(base)
+	return err == nil && strings.EqualFold(u.Scheme, "http") && u.Host != "" && !isLoopbackHost(strings.ToLower(u.Hostname()))
+}
+
+// siloHTTPWarning is shown with the Silo status while plainRemoteHTTP.
+func siloHTTPWarning(base string) string {
+	return "Silo's address (" + base + ") uses plain http and is not on this machine, so the plug-in's Silo API key or sign-in travels unencrypted. Use an https address, or Silo's address on this machine (such as " + defaultServerURL + ")."
+}
+
+// logPlainHTTP logs siloHTTPWarning once per address.
+func (s *runtimeServer) logPlainHTTP(base string) {
+	if !plainRemoteHTTP(base) {
+		return
+	}
+	s.warnMu.Lock()
+	defer s.warnMu.Unlock()
+	if s.warnedHTTP == base {
+		return
+	}
+	s.warnedHTTP = base
+	s.logger.Warn("silo address uses plain http on another machine; credentials are sent unencrypted", "address", base)
+}
+
+// notConnectedMessage says why client has no credentials.
+func (s *runtimeServer) notConnectedMessage(ctx context.Context, client *SiloClient) string {
+	if at := s.auth.signedInAt(ctx, client.BaseURL); at != "" {
+		return "The plug-in signed in to Silo at " + at + ", but Silo's address is now " + client.BaseURL + ". Press Connect to Silo to sign in again."
+	}
+	if msg := s.auth.Ended(); msg != "" {
+		return msg
+	}
+	return notConnected
 }
 
 func firstNonEmpty(values ...string) string {
@@ -263,9 +313,10 @@ func (s *runtimeServer) siloStatus(ctx context.Context) SiloStatus {
 		}
 	}
 	if !client.HasCredentials() {
-		out.Message = s.auth.Ended()
-		if out.Message == "" {
-			out.Message = notConnected
+		out.Message = s.notConnectedMessage(ctx, client)
+		if plainRemoteHTTP(client.BaseURL) {
+			// First, so the page shows it next to Connect to Silo.
+			out.Message = siloHTTPWarning(client.BaseURL) + " " + out.Message
 		}
 		return out
 	}
@@ -284,6 +335,9 @@ func (s *runtimeServer) siloStatus(ctx context.Context) SiloStatus {
 	if out.Method == "session" && !s.auth.Connected(cctx) {
 		// Silo ended the sign-in during the check.
 		out.Method, out.Account, out.OK = "", "", false
+	}
+	if plainRemoteHTTP(client.BaseURL) {
+		out.Message = strings.TrimSpace(out.Message + " " + siloHTTPWarning(client.BaseURL))
 	}
 	return out
 }
@@ -492,11 +546,7 @@ func (r *routesServer) connected(ctx context.Context) (*SiloClient, *pluginv1.Ha
 	if client.HasCredentials() {
 		return client, nil
 	}
-	msg := r.rt.auth.Ended()
-	if msg == "" {
-		msg = notConnected
-	}
-	return nil, errorResponse(http.StatusPreconditionFailed, errors.New(msg))
+	return nil, errorResponse(http.StatusPreconditionFailed, errors.New(r.rt.notConnectedMessage(ctx, client)))
 }
 
 func (r *routesServer) current(ctx context.Context) *pluginv1.HandleHTTPResponse {

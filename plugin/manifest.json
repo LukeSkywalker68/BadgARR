@@ -146,7 +146,7 @@
       "key": "setup",
       "title": "Set up once",
       "description": "Paste both keys and the plug-in connects by itself: no sign-in and no pairing on its page. Leave them empty to use Connect to Silo and Pair with BadgARR on the BadgARR page instead.",
-      "json_schema": "{\"type\":\"object\",\"properties\":{\"badgarr_key\":{\"type\":\"string\"},\"silo_api_key\":{\"type\":\"string\"},\"server_url\":{\"type\":\"string\"}},\"additionalProperties\":false}",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"badgarr_key\":{\"type\":\"string\"},\"silo_api_key\":{\"type\":\"string\"},\"server_url\":{\"type\":\"string\"},\"allow_private_images\":{\"type\":\"boolean\"}},\"additionalProperties\":false}",
       "required": false,
       "admin_form": {
         "submit_label": "Save",
@@ -170,6 +170,13 @@
             "label": "Silo address (optional)",
             "description": "Leave empty: the plug-in finds Silo by itself. Example: http://127.0.0.1:8090",
             "control": "ADMIN_FORM_CONTROL_TEXT"
+          },
+          {
+            "key": "allow_private_images",
+            "label": "Allow badge images from private addresses",
+            "description": "Off: the plug-in downloads badge images only from public internet addresses, so a profile cannot make it reach machines on Silo's network. Turn on only if you host badge images on your own network (such as http://192.168.1.20/…).",
+            "control": "ADMIN_FORM_CONTROL_SWITCH",
+            "default_value": false
           }
         ]
       }

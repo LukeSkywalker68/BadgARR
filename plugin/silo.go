@@ -8,12 +8,18 @@ import (
 	"fmt"
 	"io"
 	"mime/multipart"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/textproto"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"time"
+
+	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 )
 
 const cardOverlaysKey = "defaults.card_overlays"
@@ -454,8 +460,77 @@ func (c *SiloClient) SaveCardOverlays(ctx context.Context, document, etag string
 	return nil
 }
 
-// fetchClient downloads badge images and rating logos from the internet.
-var fetchClient = &http.Client{Timeout: 30 * time.Second}
+// allowPrivateImages is the "allow_private_images" setting: badge images
+// may come from private network addresses, for packs hosted at home.
+var allowPrivateImages atomic.Bool
+
+// setAllowPrivateImages applies the setting; connections opened under the
+// old one are dropped.
+func setAllowPrivateImages(on bool) {
+	if allowPrivateImages.Swap(on) != on {
+		fetchClient.CloseIdleConnections()
+	}
+}
+
+var errPrivateAddress = errors.New(`that address is on a private network; turn on "Allow badge images from private addresses" in the plug-in's settings to use it`)
+
+// fetchClient downloads badge images, whose addresses come from a BadgARR
+// profile. Like the website's Fetcher (fetch.go, NewFetcher), it refuses to
+// connect to private, loopback, link-local, multicast and unspecified
+// addresses unless allowPrivateImages is on. The check runs when dialing,
+// on the address DNS gave, so it covers every redirect too.
+var fetchClient = newFetchClient(fetchDialControl)
+
+// logoClient downloads the rating logos from Kometa's fixed address
+// (badgekit.KometaRatingDir), which no profile chooses.
+var logoClient = newFetchClient(nil)
+
+func newFetchClient(control func(network, address string, c syscall.RawConn) error) *http.Client {
+	dialer := &net.Dialer{Timeout: 10 * time.Second, Control: control}
+	tr := &http.Transport{
+		DialContext:           dialer.DialContext,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: 20 * time.Second,
+		MaxIdleConns:          10,
+		IdleConnTimeout:       60 * time.Second,
+	}
+	return &http.Client{
+		Transport: tr,
+		Timeout:   30 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 {
+				return errors.New("too many redirects")
+			}
+			if req.URL.Scheme != "https" && req.URL.Scheme != "http" {
+				return errors.New("redirect to a non-web address")
+			}
+			return nil
+		},
+	}
+}
+
+func fetchDialControl(_, address string, _ syscall.RawConn) error {
+	if allowPrivateImages.Load() {
+		return nil
+	}
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	ip, err := netip.ParseAddr(host)
+	if err != nil || !publicIP(ip) {
+		return errPrivateAddress
+	}
+	return nil
+}
+
+// publicIP is a copy of the website's publicIP (fetch.go): keep them alike.
+func publicIP(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	return ip.IsValid() && ip.IsGlobalUnicast() && !ip.IsPrivate() && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() &&
+		!netip.MustParsePrefix("100.64.0.0/10").Contains(ip) && // carrier-grade NAT / Tailscale
+		!netip.MustParsePrefix("fc00::/7").Contains(ip)
+}
 
 // fetchURL downloads rawURL, refusing bodies larger than limit.
 func fetchURL(ctx context.Context, rawURL string, limit int64) ([]byte, error) {
@@ -469,7 +544,14 @@ func fetchURL(ctx context.Context, rawURL string, limit int64) ([]byte, error) {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", userAgent)
-	resp, err := fetchClient.Do(req)
+	client := fetchClient
+	if strings.HasPrefix(rawURL, badgekit.KometaRatingDir) {
+		client = logoClient
+	}
+	resp, err := client.Do(req)
+	if errors.Is(err, errPrivateAddress) {
+		return nil, fmt.Errorf("%s: %w", u.Hostname(), errPrivateAddress)
+	}
 	if err != nil {
 		return nil, err
 	}

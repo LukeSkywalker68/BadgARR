@@ -78,13 +78,16 @@ func TestCatalogManifestDecodesLikeSilo(t *testing.T) {
 		t.Fatalf("decoded manifest: id %q checksum %q", got.GetPluginId(), got.GetChecksum())
 	}
 	schema := got.GetGlobalConfigSchema()
-	// One optional form: the two keys (secrets) and the Silo address.
+	// One optional form: the two keys (secrets), the Silo address and the
+	// switch for badge images from private addresses (off).
 	if len(got.GetHttpRoutes()) != len(m.GetHttpRoutes()) || len(schema) != 1 || schema[0].GetKey() != "setup" || schema[0].GetRequired() {
 		t.Fatalf("routes or config schema lost in the catalog manifest")
 	}
 	fields := schema[0].GetAdminForm().GetFields()
-	if len(fields) != 3 || fields[0].GetKey() != "badgarr_key" || !fields[0].GetSecret() || fields[1].GetKey() != "silo_api_key" || !fields[1].GetSecret() ||
-		fields[2].GetKey() != "server_url" || fields[2].GetControl() != pluginv1.AdminFormControl_ADMIN_FORM_CONTROL_TEXT {
+	if len(fields) != 4 || fields[0].GetKey() != "badgarr_key" || !fields[0].GetSecret() || fields[1].GetKey() != "silo_api_key" || !fields[1].GetSecret() ||
+		fields[2].GetKey() != "server_url" || fields[2].GetControl() != pluginv1.AdminFormControl_ADMIN_FORM_CONTROL_TEXT ||
+		fields[3].GetKey() != "allow_private_images" || fields[3].GetControl() != pluginv1.AdminFormControl_ADMIN_FORM_CONTROL_SWITCH ||
+		fields[3].GetDefaultValue().GetBoolValue() {
 		t.Fatalf("settings fields: %v", fields)
 	}
 	if u := got.GetCapabilities()[0].GetIconUrl(); !strings.HasSuffix(u, "/BadgARR/main/plugin/assets/logo.png") {
