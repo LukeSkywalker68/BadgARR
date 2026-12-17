@@ -3,7 +3,7 @@
     {
       "manifest": {
         "plugin_id": "community.badgarr",
-        "version": "0.9.3",
+        "version": "0.9.4",
         "silo_api_version": "v1",
         "supported_platforms": [
           {
@@ -178,31 +178,31 @@
         }
       },
       "repo_url": "https://github.com/LukeSkywalker68/BadgARR",
-      "checksums_url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.3/checksums.txt",
-      "bundle_url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.3/plugin.sigstore.json",
+      "checksums_url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.4/checksums.txt",
+      "bundle_url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.4/plugin.sigstore.json",
       "binaries": {
         "darwin/arm64": {
-          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.3/plugin-darwin-arm64",
-          "checksum": "f1e9c4a3bf1e19c46ae677ea9b6315692b0f877a1e68c499b38a13988c155412"
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.4/plugin-darwin-arm64",
+          "checksum": "e690678b596a26167cebba233287d9fe70ba2b254f281a37dc4342ff1744757b"
         },
         "freebsd/amd64": {
-          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.3/plugin-freebsd-amd64",
-          "checksum": "e4ade7a439b2da386b94eb617bbb90da654f0a0529a960784c8d0c4fceb0875d"
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.4/plugin-freebsd-amd64",
+          "checksum": "af643a4849f2a2a2c9b63f6b7588e3d1ffb9a2a3ebecf58f0c69da1ee4ac6ac6"
         },
         "freebsd/arm64": {
-          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.3/plugin-freebsd-arm64",
-          "checksum": "a30775cdd0e159751c9e0be2e10d15c19b39b6fa5335244639101583b1b22471"
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.4/plugin-freebsd-arm64",
+          "checksum": "565913f2252df65ed2fb9c1d47e0314e804548aabd3de9678ea4dd1e8bfc0d15"
         },
         "linux/amd64": {
-          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.3/plugin-linux-amd64",
-          "checksum": "f6b3e2ad7548266edddade9718e5bf2c6d4431913fea81b7511fe10aaea5cff7"
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.4/plugin-linux-amd64",
+          "checksum": "976cb7acfb07e395aa2c8cb4cfee071c427963693d0e99f27a17586121c6ca95"
         },
         "linux/arm64": {
-          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.3/plugin-linux-arm64",
-          "checksum": "a0b6d52cd8106584bd42167336d42107ffb20475e1abf697c1fab17a597b1b6e"
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.4/plugin-linux-arm64",
+          "checksum": "5e05ea7f25de68627800ff852e50ca88e535d26632a8a00dbd3a374602718ae4"
         }
       },
-      "tag": "v0.9.3"
+      "tag": "v0.9.4"
     }
   ]
 }
