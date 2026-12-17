@@ -8,7 +8,9 @@
   <a href="https://github.com/LukeSkywalker68/BadgARR/releases/latest"><img src="https://img.shields.io/github/v/release/LukeSkywalker68/BadgARR?label=release" alt="Latest release"></a>
   <a href="https://github.com/LukeSkywalker68/BadgARR/pkgs/container/badgarr"><img src="https://img.shields.io/badge/docker-ghcr.io%2Flukeskywalker68%2Fbadgarr-2496ED?logo=docker&logoColor=white" alt="Docker image"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT licence"></a>
-  <a href="https://coderabbit.ai"><img src="https://img.shields.io/coderabbit/prs/github/LukeSkywalker68/BadgARR?labelColor=171717&amp;color=FF570A&amp;label=CodeRabbit+Reviews&amp;logo=coderabbit&amp;logoColor=FF570A" alt="CodeRabbit Reviews"></a>
+  <a href="go.mod"><img src="https://img.shields.io/badge/go-1.26%2B-00ADD8?logo=go&amp;logoColor=white" alt="Go 1.26+"></a>
+  <a href="web/package.json"><img src="https://img.shields.io/badge/react-19-61DAFB?logo=react&amp;logoColor=black" alt="React 19"></a>
+  <a href="https://github.com/LukeSkywalker68/BadgARR/pulls?q=is%3Apr+reviewed-by%3Acoderabbitai"><img src="https://img.shields.io/coderabbit/prs/github/LukeSkywalker68/BadgARR?labelColor=171717&amp;color=FF570A&amp;label=CodeRabbit+Reviews&amp;logo=coderabbit&amp;logoColor=FF570A" alt="CodeRabbit Reviews"></a>
   <a href="https://macroscope.com"><img src="https://img.shields.io/badge/Reviewed_by-Macroscope-171717" alt="Reviewed by Macroscope"></a>
   <a href="https://github.com/features/copilot"><img src="https://img.shields.io/badge/Reviewed_by-GitHub_Copilot-181717?logo=githubcopilot&amp;logoColor=white" alt="Reviewed by GitHub Copilot"></a>
 </p>
