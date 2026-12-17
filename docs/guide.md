@@ -7,6 +7,10 @@ You need:
 - A **Silo** server, and an administrator account on it.
 - A machine with **Docker** to run BadgARR: the Silo machine itself is fine.
 
+> [!WARNING]
+> BadgARR is beta software. Before you apply your first profile, note your badge settings in
+> Silo (**Admin › Server › Appearance › Poster badges**), so you can put them back.
+
 <p align="center"><img src="images/silo-posters.jpg" width="760" alt="Posters in Silo with badges from BadgARR"></p>
 
 **Contents**
@@ -81,6 +85,15 @@ volumes:
 ```
 
 </details>
+
+**Without Compose**, one command does the same:
+
+```bash
+docker run -d --name badgarr -p 7979:7979 \
+  -e BADGARR_BASE_URL=http://192.168.1.10:7979 \
+  -v badgarr-data:/data --restart unless-stopped \
+  ghcr.io/lukeskywalker68/badgarr:latest
+```
 
 **With Dockhand or Portainer**, create a stack from Git instead: repository
 `https://github.com/LukeSkywalker68/BadgARR`, branch `main`, compose file `compose.yaml`, and set
@@ -224,11 +237,13 @@ shape and border, then **Apply** it or **Customize first**.
 
 | What you see | What to do |
 | --- | --- |
+| BadgARR keeps restarting with a host folder as `/data` | The container runs as UID `65532`. Run `sudo chown 65532:65532` on the folder, or use a named volume. |
 | The sign-in code never arrives | Without the `SMTP_` settings, the code is in `docker logs badgarr`. |
 | **Connect to Silo: Silo … did not answer in time** on the plug-in page | Silo was busy (a library scan, for example) or the plug-in reached Silo the long way round, through its public address. In **Set up once**, set **Silo address** to Silo's local address, such as `http://127.0.0.1:8090`. |
 | The server stays **Waiting for Silo** in BadgARR | The plug-in hasn't checked in. Check its key in **Set up once**, and that Silo can reach `BADGARR_BASE_URL`. |
 | A pack hosted on your own network won't open | Set `BADGARR_ALLOW_PRIVATE_FETCH=1`. |
 | BadgARR is on the internet | Put it behind HTTPS first: sync links are secrets. See [On the internet](../README.md#on-the-internet). |
+| Something else | [Open an issue](https://github.com/LukeSkywalker68/BadgARR/issues). See [Bug Reports & Features](../README.md#bug-reports--features) for what to include. |
 
 ### Updating
 

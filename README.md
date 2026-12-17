@@ -2,10 +2,7 @@
 
 <h1 align="center">BadgARR</h1>
 
-<p align="center">
-  Poster badges for <a href="https://github.com/Silo-Server">Silo</a>, managed from one place.<br>
-  Named in the spirit of the *arr apps (Sonarr, Radarr…).
-</p>
+<p align="center">Poster badges for <a href="https://github.com/Silo-Server">Silo</a>, managed from one place.</p>
 
 <p align="center">
   <a href="https://github.com/LukeSkywalker68/BadgARR/releases/latest"><img src="https://img.shields.io/github/v/release/LukeSkywalker68/BadgARR?label=release" alt="Latest release"></a>
@@ -13,39 +10,77 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT licence"></a>
 </p>
 
+> [!WARNING]
+> **BadgARR is beta software.** It is still changing quickly: expect bugs, and possibly a
+> breaking change before 1.0. The plug-in only changes Silo's poster-badge settings and badge
+> images, never your media. Still, note your badge settings in Silo
+> (**Admin › Server › Appearance › Poster badges**) before you apply your first profile, and
+> back up the `badgarr-data` volume.
+
 <p align="center"><img src="docs/images/silo-posters.jpg" width="760" alt="Posters in Silo with badges from BadgARR"></p>
 
-BadgARR is self-hosted. It has two parts:
+## What is BadgARR?
 
-- **The website** (one Docker image, a Go backend with a React web UI): browse every Nuvio badge
-  pack, try packs on your own posters and build **profiles**. A profile holds the badge image
-  for each Silo poster-badge value, the badge size and the rating badges.
-- **The Silo plug-in** (in `plugin/`): connects Silo to the website and applies the profile you
-  picked, within a minute of any change.
+BadgARR is a self-hosted companion for Silo that puts badge packs on your posters: 4K, Dolby
+Vision, Atmos, ratings and the rest. You pick a pack, see it on your own posters, change what you
+like, and BadgARR keeps your Silo servers in step with it.
+
+It has two parts:
+
+- **The website**: one Docker image with a Go backend and a React web UI. Browse badge packs,
+  build **profiles** and make the badges a pack lacks.
+- **The Silo plug-in** (in [`plugin/`](plugin)): connects Silo to the website and applies the
+  profile you picked, within a minute of any change.
+
+BadgARR is an independent project, named in the spirit of the \*arr apps. It is not affiliated
+with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr projects.
 
 **New here? Follow the [step-by-step guide](docs/guide.md)**, with screenshots of every step.
 
-## What it does
+## Key Features
 
-- **Every Nuvio badge pack** that [nuviobadges.com](https://nuviobadges.com/) lists, as cards with
-  a preview, filters and search. **Apply** sends a pack to Silo in one click.
-- **Live preview** on real posters: your own Silo titles (the plug-in sends your newest ones) or
-  samples. The pack's own rules run on each file name, so you see exactly which badges light up.
-- **Profiles**: BadgARR maps each badge to the Silo value it means (4K → 2160p, Dolby Vision →
-  DV, …). Change any of them, set the **badge size** (45% to 200%), **rating badges** (IMDb,
-  TMDB, Rotten Tomatoes, with [Kometa's](https://github.com/Kometa-Team/Kometa) logos) and where
-  each badge sits on the poster. **Same size for every badge** redraws every badge at one size.
-- **Make and edit badges**, after the [FR Badges maker](https://farizmohd70.github.io/FR-Badges/make.html):
-  26 looks, 18 fonts, text effects and gradients, plus pictures from any pack, streaming logos,
-  1,500 [Phosphor](https://phosphoricons.com/) icons, [flags](https://github.com/lipis/flag-icons)
-  or your own image.
-- **Badges your pack lacks** (DV + HLG, say), in the pack's own style: join the pack's own
-  badges, or draw them with the creator's template. **Make the missing** does a whole section at
-  once, like FR Badges' style packs.
-- **Studio**: your own set from the [Kingsize](https://github.com/kingsizew/badges) template, in
-  seven styles you can recolour.
-- **Silo plug-in**: paste two keys once and it syncs by itself every minute. It uploads the
-  images, sets the badge size and rating badges, and removes images it no longer uses.
+### Badge packs
+
+- **Every Nuvio badge pack** that [nuviobadges.com](https://nuviobadges.com/) lists, from Xperience,
+  FR Badges, Badge Kit, Badger, Weebzone, Master System and the community, with filters and search.
+- **Live preview** on real posters: your own newest Silo titles, samples, or any file name you
+  type. The pack's own rules run on the file name, so you see exactly which badges light up.
+- **One-click Apply**: send a pack to your Silo servers straight from its card.
+
+### Profiles
+
+- **Value mapping**: each badge is matched to the Silo value it means (4K → 2160p, Dolby Vision →
+  DV, …), and you can change any of them.
+- **Badge size** from 45% to 200%, and **Same size for every badge** to redraw a whole pack at one
+  size.
+- **Rating badges** for IMDb, TMDB and Rotten Tomatoes, with
+  [Kometa's](https://github.com/Kometa-Team/Kometa) logos.
+- **Placement**: put each group of badges in a corner or on an edge of the poster.
+
+### Making badges
+
+- **Badge maker**, after the [FR Badges maker](https://farizmohd70.github.io/FR-Badges/make.html):
+  26 looks, 18 fonts, text effects and gradients.
+- **Pictures** on any badge: a badge from another pack, a streaming logo, 1,500
+  [Phosphor](https://phosphoricons.com/) icons, [flags](https://github.com/lipis/flag-icons) or your
+  own image.
+- **Missing badges in the pack's style**: join the pack's own badges (Dolby Vision + HLG), or draw
+  them with the creator's template. **Make the missing** fills a whole section at once.
+- **Studio**: a set of your own from the [Kingsize](https://github.com/kingsizew/badges) template,
+  in seven styles you can recolour.
+
+### Silo plug-in
+
+- **Set up once**: paste a BadgARR key and a Silo API key, and you are never asked again.
+- **Syncs by itself** every minute: uploads the images, sets the badge size and rating badges,
+  and removes images it no longer uses.
+- **No keys? Pair instead** with two short codes, using Silo's own device sign-in.
+- **Silo calls BadgARR**, never the other way round, so BadgARR needs no access to your Silo.
+
+### Accounts
+
+- Sign in with an **email code**, **GitHub** or **Google**.
+- The first account is the admin. Invite friends; each account keeps its own profiles and servers.
 
 ## Screenshots
 
@@ -57,11 +92,80 @@ BadgARR is self-hosted. It has two parts:
 
 More in the [guide](docs/guide.md).
 
-## Install
+## Roadmap
+
+No dates, and priorities can change. Feature requests and votes on
+[GitHub issues](https://github.com/LukeSkywalker68/BadgARR/issues) help decide what comes next.
+
+**In progress**
+
+- Testing on real Silo servers on the way to 1.0
+
+**Planned**
+
+- More creators' templates for **Make the missing**, starting with Badge Kit's looks
+
+## Getting Started
+
+Docker is the supported way to run the website. The image is built for `linux/amd64` and
+`linux/arm64`, so it runs on most servers, NAS boxes and a Raspberry Pi. The Silo plug-in installs
+from Silo itself (see [Connect Silo](#connect-silo)).
+
+### Docker
+
+Pull the image:
+
+```bash
+docker pull ghcr.io/lukeskywalker68/badgarr:latest
+```
+
+Image tags:
+
+| Tag | What it is |
+| --- | --- |
+| `latest` | The newest release. |
+| `0.9` | The newest `0.9.x` release. |
+| `0.9.3` | One exact release. |
+| `edge` | Built from every change on `main`, before it is released. For testing. |
+
+Run it:
+
+```bash
+docker run -d \
+  --name badgarr \
+  -p 7979:7979 \
+  -e BADGARR_BASE_URL=http://192.168.1.10:7979 \
+  -v badgarr-data:/data \
+  --restart unless-stopped \
+  ghcr.io/lukeskywalker68/badgarr:latest
+```
+
+Set `BADGARR_BASE_URL` to the address you will open BadgARR at.
+
+> [!NOTE]
+> The image runs as a non-root user (UID `65532`) and has no shell. A named volume such as
+> `badgarr-data` works as it is. To keep the data in a host folder instead, make the folder first
+> and give it to that user, or BadgARR cannot write to it:
+>
+> ```bash
+> mkdir -p /path/to/badgarr-data && sudo chown 65532:65532 /path/to/badgarr-data
+> ```
+>
+> Then use `-v /path/to/badgarr-data:/data`. `docker ps` shows the container as `healthy` once
+> it is ready.
 
 ### Docker Compose
 
-This is the whole [`compose.yaml`](compose.yaml):
+```bash
+mkdir badgarr && cd badgarr
+curl -fsSLO https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/main/compose.yaml
+curl -fsSL -o .env https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/main/.env.example
+nano .env    # set BADGARR_BASE_URL, e.g. http://192.168.1.10:7979
+docker compose up -d
+```
+
+<details>
+<summary>The whole <code>compose.yaml</code></summary>
 
 ```yaml
 services:
@@ -95,25 +199,7 @@ volumes:
   badgarr-data:
 ```
 
-On the machine that runs Silo, or any Linux box with Docker:
-
-```bash
-mkdir badgarr && cd badgarr
-curl -fsSLO https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/main/compose.yaml
-curl -fsSL -o .env https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/main/.env.example
-nano .env    # set BADGARR_BASE_URL to the address you will open, e.g. http://192.168.1.10:7979
-docker compose up -d
-```
-
-Open that address and sign in with your email. Until you set up email, the 6-digit code is in the
-log:
-
-```bash
-docker logs badgarr
-```
-
-The first account becomes the admin, and sign-ups then close. Let friends in with
-`BADGARR_ALLOWED_EMAILS=a@x.com,b@y.com`, or open sign-ups with `BADGARR_SIGNUPS=open`.
+</details>
 
 ### Dockhand or Portainer
 
@@ -126,24 +212,35 @@ Create a stack from Git:
 In the stack's environment variables, set at least `BADGARR_BASE_URL`. Mark
 `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_SECRET` and `SMTP_PASSWORD` as secrets.
 
+### First sign-in
+
+Open your `BADGARR_BASE_URL` and sign in with your email address. Until you set up email (the
+`SMTP_` settings), the 6-digit code is written to the log:
+
+```bash
+docker logs badgarr
+```
+
+The first account becomes the admin, and sign-ups then close. Let friends in with
+`BADGARR_ALLOWED_EMAILS=a@x.com,b@y.com`, or open sign-ups with `BADGARR_SIGNUPS=open`.
+
 ### Connect Silo
 
-1. **Install the plug-in.** In Silo go to **Admin › Plugins › Repositories › Add repository**,
+1. **Install the plug-in.** In Silo, go to **Admin › Plugins › Repositories › Add repository**,
    add this address, then install **BadgARR** from the catalog:
 
    ```
    https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/main/repository.json
    ```
 
-   Each release updates it. The release's own copy,
+   Every release updates it. The release's own copy,
    `https://github.com/LukeSkywalker68/BadgARR/releases/latest/download/repository.json`, works
    too. Add only one of them.
-2. **Set it up once.** On BadgARR's **Silo servers** page press **Add a server with a key**, pick
+2. **Set it up once.** On BadgARR's **Silo servers** page, press **Add a server with a key**, pick
    a profile and copy the **BadgARR key**. In Silo, make an API key for an administrator account.
    Paste both in the plug-in's settings (**Admin › Plugins › BadgARR › Set up once**) and save.
 
-The plug-in applies the profile within seconds, then checks every minute. Silo always calls
-BadgARR, never the other way round, so BadgARR needs no access to Silo.
+The plug-in applies the profile within seconds, then checks every minute.
 
 **No keys?** Open **BadgARR** in Silo's admin menu, press **Connect to Silo** and approve the code,
 then **Pair with BadgARR**: enter your BadgARR address and approve the code on the website.
@@ -154,12 +251,12 @@ then **Pair with BadgARR**: enter your BadgARR address and approve the code on t
 docker compose pull && docker compose up -d
 ```
 
-In Dockhand, redeploy the stack. Update the plug-in from Silo's plug-in catalog. Your accounts,
+In Dockhand, redeploy the stack. Update the plug-in from Silo's plug-in catalog. Accounts,
 profiles and servers live in the `badgarr-data` volume and are kept.
 
-## Settings
+### Settings
 
-Only `BADGARR_BASE_URL` is required. All of these go in `.env` (or the stack's variables); see
+Only `BADGARR_BASE_URL` is required. The rest go in `.env` (or the stack's variables); see
 [`.env.example`](.env.example).
 
 | Variable | Meaning |
@@ -174,20 +271,43 @@ Only `BADGARR_BASE_URL` is required. All of these go in `.env` (or the stack's v
 | `BADGARR_ALLOW_PRIVATE_FETCH` | `1` to allow packs hosted on your private network. Off by default. |
 | `TMDB_API_KEY` | Optional [TMDB](https://www.themoviedb.org/settings/api) key: posters for the sample releases. Posters from your own Silo need no key. |
 | `BADGARR_PORT` | The port on the host (default `7979`). |
-| `BADGARR_TAG` | The image tag: `latest` (default), a minor version such as `0.9`, or an exact one such as `0.9.2`. |
+| `BADGARR_TAG` | The image tag (default `latest`); see the image tags under [Docker](#docker). |
 | `BADGARR_NETWORK_MODE` | The Docker network (default `bridge`). |
 
-## On the internet
+### On the internet
 
-BadgARR is built to be public. Sessions are HttpOnly cookies, every change needs the site's own
-request header, and sign-in and pairing codes are rate-limited and expire. The server refuses to
-download packs from private network addresses, and checks an image's size before decoding it.
-
-Sync links are secrets, so use HTTPS before BadgARR is on the internet. A simple way is a
-[Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
+BadgARR is built to be public, but sync links are secrets, so put it behind HTTPS first. A simple
+way is a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
 to `http://badgarr:7979`, with `BADGARR_BASE_URL=https://your.domain` and `BADGARR_TRUST_PROXY=1`.
+Any reverse proxy works the same way.
 
-## Development
+## Building from Source
+
+You need [Go 1.26](https://go.dev/dl/) and [Node.js 22](https://nodejs.org/) with npm.
+
+```bash
+# Get the code
+git clone https://github.com/LukeSkywalker68/BadgARR.git
+cd BadgARR
+
+# Build the web UI (the website's and the plug-in page's)
+cd web && npm ci && npm run build && cd ..
+
+# Test and build the website
+go test ./...
+go build -o badgarr .
+
+# Run it on :7979
+BADGARR_DATA=./data BADGARR_BASE_URL=http://localhost:7979 ./badgarr
+```
+
+More commands:
+
+```bash
+docker build -t badgarr .                   # the Docker image
+cd web && npm run dev                       # the UI with hot reload on :5173, using the API on :7979
+make -C plugin dist VERSION=0.0.0-dev       # the plug-in for every platform Silo supports
+```
 
 | Path | What |
 | --- | --- |
@@ -195,29 +315,100 @@ to `http://badgarr:7979`, with `BADGARR_BASE_URL=https://your.domain` and `BADGA
 | `web/` | The React + TypeScript web UI (Vite): `src/site` the website, `src/plugin` the plug-in page, `src/shared` both. |
 | `plugin/` | The Silo plug-in (Go, [Silo plugin SDK](https://github.com/Silo-Server/silo-plugin-sdk)). |
 | `internal/badgekit` | What both share: Silo's badge values, rating badges, sizes, image rendering and the sync formats. |
-| `docs/connect.md` | How the plug-in, Silo and the website talk. |
+| `docs/` | The guide, and [how the plug-in, Silo and the website talk](docs/connect.md). |
+
+A tag `vX.Y.Z` publishes the Docker image and a GitHub release with the plug-in and its Silo
+repository index.
+
+## Documentation
+
+- **Guide**: [docs/guide.md](docs/guide.md), step by step with screenshots.
+- **How the parts talk**: [docs/connect.md](docs/connect.md).
+- **The plug-in**: [plugin/README.md](plugin/README.md).
+- **Web UI**: `http://localhost:7979`, or your `BADGARR_BASE_URL`.
+- **Username and password**: none. Sign in with your email; the first account is the admin.
+
+## Contributing
+
+BadgARR is a community project, and pull requests are welcome. Please run the same checks as the
+CI before you open one:
 
 ```bash
-cd web && npm ci && npm run build && cd ..   # builds web/dist and plugin/ui
-go test ./...
-BADGARR_DATA=./data go run .                 # the website on :7979
-cd web && npm run dev                        # the UI with hot reload on :5173, using the API on :7979
-make -C plugin dist VERSION=0.0.0-dev        # the plug-in for every platform Silo supports
+gofmt -l .
+go vet ./...
+go test -race ./...
+cd web && npx tsc -b && npm run build
 ```
 
-A tag `vX.Y.Z` publishes the Docker image (`ghcr.io/lukeskywalker68/badgarr`) and a GitHub
-release with the plug-in and its Silo repository index.
+## Bug Reports & Features
 
-## Credits
+Found a bug or have an idea? [Open an issue](https://github.com/LukeSkywalker68/BadgARR/issues)
+with:
 
-Badge images belong to their creators. BadgARR links to them on the creators' own hosts and does
-not re-host them.
+- What you did, what you expected and what happened instead.
+- Your BadgARR version (at the bottom of the website's menu), the plug-in's version and Silo's.
+- Logs, if any: `docker logs badgarr`, and the plug-in's lines from Silo's log.
+
+Remove keys, sync links, email addresses and server addresses from logs and screenshots before
+you post them.
+
+## Security
+
+- **Secrets are stored as hashes.** Sessions, sign-in codes, BadgARR keys and pairing codes are
+  random, and the database keeps only their SHA-256 hashes.
+- **Cookies** are HttpOnly and SameSite, and Secure when `BADGARR_BASE_URL` is HTTPS.
+- **Cross-site protection**: every change needs the site's own `X-Badgarr` request header, which a
+  form or link on another site cannot send.
+- **Sign-in limits**: codes expire after 10 minutes and allow 5 tries. Sign-in and pairing are
+  rate-limited per IP address. GitHub and Google sign-in check the state and use PKCE.
+- **Security headers**: a Content Security Policy that blocks framing, `X-Content-Type-Options`
+  and `Referrer-Policy: no-referrer`. Uploaded and made images are served sandboxed.
+- **Safe downloads**: the server refuses to fetch from private network addresses (unless you
+  allow it), and checks an image's size before decoding it.
+- **Small image**: the Docker image is distroless, runs as a non-root user, and has no shell or
+  package manager.
+- **Signed plug-in builds**: every release lists SHA-256 checksums and a build-provenance
+  attestation, which Silo shows as verified.
+- **No analytics**, crash reporting or update checks.
+
+The `badgarr-data` volume holds the accounts and profiles. Keys in it are hashed, but treat its
+backups as private. Sign-in secrets (`GITHUB_`, `GOOGLE_`, `SMTP_`) live in your `.env` or stack
+variables, not in the volume.
+
+Please don't post security problems in a public issue. Open an issue that asks for a private
+contact, without the details.
+
+## Privacy
+
+BadgARR sends nothing to its developers. What it does contact:
+
+- **nuviobadges.com**, for the list of packs.
+- **The badge creators' own hosts** (GitHub and others), for a pack's files and images, when you
+  open, preview or apply it. Your browser loads pack images from them too.
+- **TMDB**, only if you set `TMDB_API_KEY`: the title and year of a sample or a file name you
+  preview, to find its poster.
+- **GitHub or Google**, only when you sign in with them. BadgARR reads your account's email
+  address.
+- **Your SMTP server**, to send sign-in codes.
+
+The Silo plug-in talks only to your Silo, your BadgARR and the hosts of the badge images your
+profile uses. For the live preview it sends your BadgARR up to 12 of your newest titles: name,
+year, file name, badge values, ratings and a small poster.
+
+## Acknowledgments
+
+BadgARR is built for [Silo](https://github.com/Silo-Server) and its plug-in SDK, and it lists the
+packs that [nuviobadges.com](https://nuviobadges.com/) gathers. Thank you to the badge creators
+whose packs it shows: Xperience, FR Badges, Badge Kit, Badger, Weebzone, Master System, Kingsize
+and the community. Badge images belong to them; BadgARR loads them from the creators' own hosts
+and does not re-host them.
 
 - The badge maker's drawing code is ported from [FR Badges](https://github.com/farizmohd70/FR-Badges)
   by farizmohd70 (MIT; its notice is in `web/src/site/maker/draw.ts`).
 - The pack templates in `web/src/site/maker/templates.ts` are ported from
   [Master System](https://github.com/jayedanik/nuvio-master-badge-system) by jayedanik (MIT, as
   its README states).
+- Studio is based on the [Kingsize Fusion Badges](https://github.com/kingsizew/badges) template.
 - Fonts: Inter, Poppins, Montserrat, Rubik, Space Grotesk, Oswald, Barlow Condensed, Bebas Neue,
   Anton, Playfair Display, Roboto Mono, Geist, Archivo, Noto Sans, Archivo Black, Orbitron,
   Press Start 2P and Rubik Mono One, under the SIL Open Font License 1.1, bundled from
@@ -228,4 +419,22 @@ not re-host them.
 - Pack badges and FR's streaming logos are not bundled: the one you pick is downloaded from its
   creator's site into your badge.
 
-MIT licensed.
+## Disclaimer
+
+BadgARR is an independent, community-run project. It is not affiliated with, endorsed by or
+supported by the Silo project, nuviobadges.com, Nuvio, the badge creators, or the \*arr projects
+(Sonarr, Radarr and others). Please bring BadgARR questions here, not to them.
+
+BadgARR is provided under the MIT License, with no warranty (see [License](#license)).
+
+## AI Development Disclosure
+
+BadgARR is developed and maintained with the help of AI tools.
+
+## License
+
+- [MIT](LICENSE)
+- Copyright © 2026 LukeSkywalker68
+
+Ported and bundled parts keep their own licences, listed under
+[Acknowledgments](#acknowledgments).
