@@ -53,7 +53,11 @@ func (a *App) provider(name string) *oauthProvider {
 	return nil
 }
 
-func (a *App) callbackURL(p string) string { return a.cfg.URL("/auth/" + p + "/callback") }
+// callbackURL is where GitHub or Google send the browser back to. It must
+// be the same on the way out and back, and registered with the provider.
+func (a *App) callbackURL(r *http.Request, p string) string {
+	return a.link(r, "/auth/"+p+"/callback")
+}
 
 // GET /auth/{provider}/start
 func (a *App) oauthStart(w http.ResponseWriter, r *http.Request) {
@@ -65,12 +69,12 @@ func (a *App) oauthStart(w http.ResponseWriter, r *http.Request) {
 	state, verifier := randomToken(), randomToken()
 	http.SetCookie(w, &http.Cookie{
 		Name: stateCookie, Value: p.name + "." + state + "." + verifier, Path: "/auth/", HttpOnly: true,
-		Secure: a.cfg.Secure(), SameSite: http.SameSiteLaxMode, MaxAge: 600,
+		Secure: a.secure(r), SameSite: http.SameSiteLaxMode, MaxAge: 600,
 	})
 	sum := sha256.Sum256([]byte(verifier))
 	q := url.Values{
 		"client_id":             {p.clientID},
-		"redirect_uri":          {a.callbackURL(p.name)},
+		"redirect_uri":          {a.callbackURL(r, p.name)},
 		"scope":                 {p.scope},
 		"state":                 {state},
 		"response_type":         {"code"},
@@ -94,7 +98,7 @@ func (a *App) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := r.Cookie(stateCookie)
-	http.SetCookie(w, &http.Cookie{Name: stateCookie, Value: "", Path: "/auth/", MaxAge: -1, HttpOnly: true, Secure: a.cfg.Secure(), SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: stateCookie, Value: "", Path: "/auth/", MaxAge: -1, HttpOnly: true, Secure: a.secure(r), SameSite: http.SameSiteLaxMode})
 	if err != nil {
 		fail("the sign-in took too long or cookies are blocked; try again")
 		return
@@ -115,7 +119,7 @@ func (a *App) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	token, err := exchangeCode(ctx, p, code, parts[2], a.callbackURL(p.name))
+	token, err := exchangeCode(ctx, p, code, parts[2], a.callbackURL(r, p.name))
 	if err != nil {
 		slog.Warn("oauth exchange", "provider", p.name, "err", err)
 		fail("the sign-in could not be completed; try again")

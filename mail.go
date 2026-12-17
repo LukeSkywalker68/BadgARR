@@ -49,6 +49,17 @@ func localHost(host string) bool {
 	return err == nil && ip.Unmap().IsLoopback()
 }
 
+// signature ends the email. It names Badgarr's address only if
+// BADGARR_BASE_URL fixes one: the address a request came in on is made up
+// by whoever asks for a code, and could point someone else's code at a
+// look-alike site.
+func signature(c *Config) string {
+	if c.BaseURL == nil {
+		return "Badgarr"
+	}
+	return "Badgarr — " + c.BaseURL.String()
+}
+
 func (m smtpMailer) SendCode(ctx context.Context, to, code string) error {
 	c := m.cfg
 	msg := strings.Join([]string{
@@ -65,7 +76,7 @@ func (m smtpMailer) SendCode(ctx context.Context, to, code string) error {
 		"",
 		"It works for 10 minutes. If you did not ask for it, ignore this email.",
 		"",
-		"Badgarr — " + c.BaseURL.String(),
+		signature(c),
 	}, "\r\n")
 	addr := net.JoinHostPort(c.SMTPHost, strconv.Itoa(c.SMTPPort))
 	dial := m.dial

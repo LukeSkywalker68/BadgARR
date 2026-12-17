@@ -14,7 +14,6 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/netip"
 	"os"
@@ -111,7 +110,11 @@ func run() error {
 	if cfg.HasGoogle() {
 		signIn = append(signIn, "Google")
 	}
-	slog.Info("Badgarr is running", "version", version, "listen", cfg.Listen, "address", cfg.BaseURL.String(), "signIn", strings.Join(signIn, ", "), "signups", cfg.Signups, "email", map[bool]string{true: "SMTP", false: "codes go to this log"}[cfg.HasSMTP()])
+	address := "the one each browser uses (BADGARR_BASE_URL not set)"
+	if cfg.BaseURL != nil {
+		address = cfg.BaseURL.String()
+	}
+	slog.Info("Badgarr is running", "version", version, "listen", cfg.Listen, "address", address, "signIn", strings.Join(signIn, ", "), "signups", cfg.Signups, "email", map[bool]string{true: "SMTP", false: "codes go to this log"}[cfg.HasSMTP()])
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	select {
@@ -252,12 +255,7 @@ func readJSON(r *http.Request, v any) error {
 // address is used; it is believed only on connections from a trusted proxy,
 // so callers that reach Badgarr directly cannot pick their own address.
 func (a *App) clientIP(r *http.Request) string {
-	peer := r.RemoteAddr
-	if ap, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
-		peer = ap.Addr().Unmap().String()
-	} else if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
-		peer = host
-	}
+	peer := peerIP(r)
 	if !a.cfg.TrustProxy || !a.trustedProxy(peer) {
 		return peer
 	}

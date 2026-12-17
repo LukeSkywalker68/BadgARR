@@ -11,9 +11,12 @@ import (
 
 // Config comes from environment variables (see .env.example).
 type Config struct {
-	Listen  string   // BADGARR_LISTEN, default ":7979"
-	BaseURL *url.URL // BADGARR_BASE_URL, the address people open, e.g. http://192.168.1.10:7979
-	DataDir string   // BADGARR_DATA, default "/data" (database lives here)
+	Listen string // BADGARR_LISTEN, default ":7979"
+	// BaseURL (BADGARR_BASE_URL, optional) is a fixed address people open,
+	// such as https://badges.example.com. nil: links use the address each
+	// request came in on (see App.base).
+	BaseURL *url.URL
+	DataDir string // BADGARR_DATA, default "/data" (database lives here)
 
 	// Who may create an account. "closed" (default): only the first account
 	// and the addresses in AllowedEmails. "open": anyone.
@@ -73,17 +76,18 @@ func LoadConfig() (*Config, error) {
 		AllowPrivateFetch:  env("BADGARR_ALLOW_PRIVATE_FETCH", "") == "1",
 		TMDBKey:            env("TMDB_API_KEY", ""),
 	}
-	base := strings.TrimRight(env("BADGARR_BASE_URL", "http://localhost:7979"), "/")
-	u, err := url.Parse(base)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, fmt.Errorf("BADGARR_BASE_URL must be a full address like http://192.168.1.10:7979, got %q", base)
+	if base := strings.TrimRight(env("BADGARR_BASE_URL", ""), "/"); base != "" {
+		u, err := url.Parse(base)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return nil, fmt.Errorf("BADGARR_BASE_URL must be a full address like https://badges.example.com (or left out), got %q", base)
+		}
+		if strings.ContainsAny(base, "?#") {
+			// Links are made by adding a path to the address; after a ? or #
+			// that path would never reach Badgarr.
+			return nil, fmt.Errorf("BADGARR_BASE_URL must not contain ? or #: use only the address, like https://badges.example.com, got %q", base)
+		}
+		c.BaseURL = u
 	}
-	if strings.ContainsAny(base, "?#") {
-		// Links are made by adding a path to the address; after a ? or #
-		// that path would never reach Badgarr.
-		return nil, fmt.Errorf("BADGARR_BASE_URL must not contain ? or #: use only the address, like https://badges.example.com, got %q", base)
-	}
-	c.BaseURL = u
 	for _, s := range strings.Split(env("BADGARR_TRUSTED_PROXIES", ""), ",") {
 		if s = strings.TrimSpace(s); s == "" {
 			continue
@@ -116,10 +120,6 @@ func LoadConfig() (*Config, error) {
 	}
 	return c, nil
 }
-
-func (c *Config) Secure() bool { return c.BaseURL.Scheme == "https" }
-
-func (c *Config) URL(path string) string { return c.BaseURL.String() + path }
 
 func (c *Config) HasGitHub() bool { return c.GitHubID != "" && c.GitHubSecret != "" }
 func (c *Config) HasGoogle() bool { return c.GoogleID != "" && c.GoogleSecret != "" }

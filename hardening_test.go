@@ -522,7 +522,7 @@ func TestConfigChecks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !c.TrustProxy || !c.SMTPAllowPlaintext || fmt.Sprint(c.TrustedProxies) != "[172.16.0.0/12 10.1.2.3/32 fd00::/8]" || c.URL("/sync/x") != "https://badges.example.com/sync/x" {
+	if !c.TrustProxy || !c.SMTPAllowPlaintext || fmt.Sprint(c.TrustedProxies) != "[172.16.0.0/12 10.1.2.3/32 fd00::/8]" || c.BaseURL.String() != "https://badges.example.com" {
 		t.Fatalf("config = %+v", c)
 	}
 	t.Setenv("BADGARR_TRUSTED_PROXIES", "proxy.local")

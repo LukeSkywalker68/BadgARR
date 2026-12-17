@@ -340,7 +340,7 @@ func (a *App) pairStart(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusCreated, badgekit.PairStart{
-			DeviceCode: device, UserCode: showCode(code), VerifyURL: a.cfg.URL("/#/pair?code=" + code),
+			DeviceCode: device, UserCode: showCode(code), VerifyURL: a.link(r, "/#/pair?code="+code),
 			ExpiresAt: expires.UTC(), Interval: pairInterval,
 		})
 		return
@@ -410,7 +410,7 @@ func (a *App) recollect(ctx context.Context, deviceHash, token string, p *Pairin
 // pairAnswer hands the plug-in its link, with the server's and profile's
 // names.
 func (a *App) pairAnswer(w http.ResponseWriter, r *http.Request, p *Pairing, token string) {
-	out := badgekit.PairPoll{Status: badgekit.PairApproved, Link: a.syncLink(token)}
+	out := badgekit.PairPoll{Status: badgekit.PairApproved, Link: a.syncLink(r, token)}
 	if v, err := a.store.Server(r.Context(), p.userID, p.serverID); err == nil {
 		out.Server = v.Name
 		if v.ProfileID != nil {

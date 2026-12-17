@@ -317,7 +317,9 @@ func (a *App) checkServerBody(r *http.Request, u *User, b *serverBody) error {
 	return nil
 }
 
-func (a *App) syncLink(token string) string { return a.cfg.URL("/sync/" + token) }
+// syncLink is the link the plug-in syncs through, on the address this
+// request came in on (or BADGARR_BASE_URL).
+func (a *App) syncLink(r *http.Request, token string) string { return a.link(r, "/sync/"+token) }
 
 func (a *App) listServers(w http.ResponseWriter, r *http.Request, u *User) {
 	list, err := a.store.Servers(r.Context(), u.ID)
@@ -326,7 +328,7 @@ func (a *App) listServers(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	a.markPending(r.Context(), list)
-	writeJSON(w, http.StatusOK, map[string]any{"servers": list, "checkSeconds": syncCheckSeconds, "secure": a.cfg.Secure()})
+	writeJSON(w, http.StatusOK, map[string]any{"servers": list, "checkSeconds": syncCheckSeconds, "secure": a.secure(r)})
 }
 
 // markPending flags servers whose plug-in has not applied their current
@@ -424,7 +426,7 @@ func (a *App) createServer(w http.ResponseWriter, r *http.Request, u *User) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"server": v, "link": a.syncLink(token)})
+	writeJSON(w, http.StatusOK, map[string]any{"server": v, "link": a.syncLink(r, token)})
 }
 
 func (a *App) updateServer(w http.ResponseWriter, r *http.Request, u *User) {
@@ -466,7 +468,7 @@ func (a *App) newServerLink(w http.ResponseWriter, r *http.Request, u *User) {
 		writeError(w, http.StatusNotFound, errors.New("no such server"))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"link": a.syncLink(token)})
+	writeJSON(w, http.StatusOK, map[string]any{"link": a.syncLink(r, token)})
 }
 
 func (a *App) deleteServer(w http.ResponseWriter, r *http.Request, u *User) {
@@ -507,7 +509,7 @@ func (a *App) serverFor(w http.ResponseWriter, r *http.Request) *Server {
 var errLinkInvalid = errors.New("this sync link is not valid: make a new one in Badgarr")
 
 func (a *App) buildPayload(ctx context.Context, v *Server) (*SyncPayload, error) {
-	out := &SyncPayload{Format: badgekit.SyncFormat, Badgarr: version, URL: a.cfg.BaseURL.String(), Server: v.Name, Locked: v.Locked, CheckSeconds: syncCheckSeconds}
+	out := &SyncPayload{Format: badgekit.SyncFormat, Badgarr: version, Server: v.Name, Locked: v.Locked, CheckSeconds: syncCheckSeconds}
 	if v.ProfileID != nil {
 		p, err := a.store.Profile(ctx, v.userID, *v.ProfileID)
 		if err != nil && !errors.Is(err, ErrNotFound) {
@@ -551,6 +553,9 @@ func (a *App) syncGet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	// The website's address as the plug-in reached it. It is not part of
+	// the revision, so reaching Badgarr another way applies nothing again.
+	p.URL = a.base(r)
 	etag := `"` + p.Revision + `"`
 	w.Header().Set("ETag", etag)
 	if r.Header.Get("If-None-Match") == etag {
