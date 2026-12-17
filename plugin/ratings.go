@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 )
@@ -58,15 +59,15 @@ func SaveRatings(ctx context.Context, client *SiloClient, want []badgekit.Rating
 		}
 		data, err := fetchURL(ctx, badgekit.LogoURL(logo.Key), maxImageBytes)
 		if err != nil {
-			return "", fmt.Errorf("cannot download the %s logo from Kometa: %w", logo.Name, err)
+			return "", fmt.Errorf("cannot download the %s from Kometa: %w", logoLabel(logo.Name), err)
 		}
 		trimmed, err := normalizeBadge(data)
 		if err != nil {
-			return "", fmt.Errorf("the %s logo: %w", logo.Name, err)
+			return "", fmt.Errorf("the %s: %w", logoLabel(logo.Name), err)
 		}
 		ref, err := client.UploadImage(ctx, imageNamePrefix+badgekit.RatingsPack+": "+logo.Key, logo.Key+".png", "image/png", trimmed)
 		if err != nil {
-			return "", fmt.Errorf("uploading the %s logo: %w", logo.Name, err)
+			return "", fmt.Errorf("uploading the %s: %w", logoLabel(logo.Name), err)
 		}
 		logoRefs[st.Logo] = ref
 	}
@@ -145,4 +146,14 @@ func joinList(items []string) string {
 		}
 	}
 	return out
+}
+
+// logoLabel names a rating logo in messages: "Tomato logo", "Star logo".
+// Some names already end in "logo" ("IMDb logo"); those are kept as they
+// are, so a message never says "logo logo".
+func logoLabel(name string) string {
+	if strings.EqualFold(name, "logo") || strings.HasSuffix(strings.ToLower(name), " logo") {
+		return name
+	}
+	return name + " logo"
 }

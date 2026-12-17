@@ -1172,8 +1172,13 @@ func TestPairStartAnswers(t *testing.T) {
 	ctx := context.Background()
 	rt, _ := newTestRuntime(t, "")
 	html := ppServe(t, func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "<html>") })
-	if _, err := rt.pair.Start(ctx, html.URL); ppErr(err) != html.URL+" did not answer like a BadgARR website; check the address" {
+	if _, err := rt.pair.Start(ctx, html.URL); ppErr(err) != "the website at "+html.URL+" did not answer like BadgARR; check the address" {
 		t.Fatalf("not a BadgARR answer: %v", err)
+	}
+	// On the page the address keeps its lower-case "http://".
+	if resp, out := call(t, rt, http.MethodPost, "/api/badgarr/pair", map[string]string{"url": html.URL}); resp.GetStatusCode() != http.StatusBadGateway ||
+		out["error"] != "The website at "+html.URL+" did not answer like BadgARR; check the address." {
+		t.Fatalf("not a BadgARR answer on the page: %d %s", resp.GetStatusCode(), resp.GetBody())
 	}
 	gone := ppClosedURL()
 	if resp, out := call(t, rt, http.MethodPost, "/api/badgarr/pair", map[string]string{"url": gone}); resp.GetStatusCode() != http.StatusBadGateway ||
@@ -2203,6 +2208,14 @@ func TestSyncApplyProblems(t *testing.T) {
 		if failed, _, _ := failedState(rt); failed != "r1" {
 			t.Fatalf("failed revision %q", failed)
 		}
+		// The message promises a retry in a minute: the next check must
+		// come then, not after the website's usual interval.
+		rt.syncer.mu.Lock()
+		next, every := rt.syncer.st.NextCheck, rt.syncer.st.Every
+		rt.syncer.mu.Unlock()
+		if wait := time.Until(next); wait < 50*time.Second || wait > 70*time.Second {
+			t.Fatalf("next check in %v (usual interval %ds), want about a minute", wait.Round(time.Second), every)
+		}
 	})
 	t.Run("no image could be uploaded", func(t *testing.T) {
 		rt, _, _, _, site := setup(t, map[string]any{"packName": "Prism", "assignments": []badgekit.Assignment{
@@ -2233,8 +2246,7 @@ func TestSyncApplyProblems(t *testing.T) {
 		rt, _, silo, _, _ := setup(t, apply)
 		rt.syncer.SyncOnce(ctx, false)
 		st := rt.syncer.Status(ctx)
-		if st.OK || !strings.HasPrefix(st.Message, "The badge images were applied, but saving the rating badges failed: cannot download the IMDb logo") ||
-			!strings.Contains(st.Message, "from Kometa") {
+		if st.OK || !strings.HasPrefix(st.Message, "The badge images were applied, but saving the rating badges failed: cannot download the IMDb logo from Kometa: ") {
 			t.Fatalf("status: %q", st.Message)
 		}
 		if vi := silo.doc(t)["items"].(map[string]any)["resolution"].(map[string]any)["valueImages"].(map[string]any); vi["2160p"] == nil {
@@ -2517,7 +2529,7 @@ func TestSaveRatingsFailures(t *testing.T) {
 	}{
 		{"logo missing", "", []badgekit.RatingSetting{{ID: "rating_rt", Enabled: true, Logo: "RT-Crit-Fresh"}}, "cannot download the Tomato logo from Kometa: ", 0},
 		{"logo not an image", "", []badgekit.RatingSetting{{ID: "rating_imdb", Enabled: true, Logo: "Star"}}, "the Star logo: unreadable image", 0},
-		{"upload refused", "POST /api/v2/admin/overlay-images", imdb, "uploading the IMDb logo", 500},
+		{"upload refused", "POST /api/v2/admin/overlay-images", imdb, "uploading the IMDb logo: ", 500},
 		{"settings refused", "GET /api/v2/admin/settings", off, "Silo answered 500", 500},
 		{"save refused", "PUT /api/v2/admin/settings/", off, "Silo answered 500", 500},
 		{"too many", "", []badgekit.RatingSetting{{ID: "rating_imdb"}, {ID: "rating_tmdb"}, {ID: "rating_rt"}, {ID: "rating_rt_audience"}, {ID: "x"}}, "too many rating badges", 0},
@@ -2644,6 +2656,26 @@ func TestServeAssetTypes(t *testing.T) {
 	for name, want := range map[string]string{"guide.pdf": "application/pdf", "blob.qqq": "application/octet-stream"} {
 		if resp := serveAsset(fsys, "ui/assets", name); resp.GetStatusCode() != http.StatusOK || resp.GetHeaders()["Content-Type"] != want {
 			t.Errorf("%s: %d %v", name, resp.GetStatusCode(), resp.GetHeaders())
+		}
+	}
+}
+
+// Every rating logo is named once in messages: "IMDb logo", never
+// "IMDb logo logo".
+func TestLogoLabel(t *testing.T) {
+	for in, want := range map[string]string{
+		"IMDb logo": "IMDb logo", "TMDB logo": "TMDB logo", "Logo": "Logo",
+		"Star": "Star logo", "Tomato with RT": "Tomato with RT logo", "Popcorn": "Popcorn logo",
+	} {
+		if got := logoLabel(in); got != want {
+			t.Errorf("logoLabel(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for _, b := range badgekit.RatingBadges {
+		for _, l := range b.Logos {
+			if got := logoLabel(l.Name); strings.Contains(strings.ToLower(got), "logo logo") {
+				t.Errorf("%s: %q", b.ID, got)
+			}
 		}
 	}
 }

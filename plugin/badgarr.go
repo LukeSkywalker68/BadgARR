@@ -524,14 +524,16 @@ func (s *Syncer) SyncOnce(ctx context.Context, force bool) {
 	}) {
 		return
 	}
-	finish := func(ok bool, msg string) {
+	// finishIn ends the check; the next one comes after wait.
+	finishIn := func(ok bool, msg string, wait time.Duration) {
 		if s.updateFor(f, func(st *SyncStatus) {
 			st.OK, st.Message, st.Running, st.LastCheck = ok, msg, false, time.Now()
-			st.NextCheck = time.Now().Add(every)
+			st.NextCheck = time.Now().Add(wait)
 		}) {
 			s.save(ctx)
 		}
 	}
+	finish := func(ok bool, msg string) { finishIn(ok, msg, every) }
 	if err := checkLink(link); err != nil {
 		finish(false, err.Error())
 		return
@@ -635,7 +637,13 @@ func (s *Syncer) SyncOnce(ctx context.Context, force bool) {
 			st.Failed, st.Retries, st.RetryAt = p.Revision, 0, time.Time{}
 		}
 	})
-	finish(out.ok, out.msg)
+	// An apply that asked to be tried again soon (another badge job was
+	// running) gets its next check then, not after the usual interval.
+	wait := every
+	if out.retryIn > 0 && out.retryIn < wait {
+		wait = out.retryIn
+	}
+	finishIn(out.ok, out.msg, wait)
 	s.report(rctx, f, out.ok, out.msg, p.Revision, out.applied)
 }
 
@@ -704,6 +712,9 @@ type applyOutcome struct {
 	// backoff: badge images could not be uploaded, so the retry waits
 	// (retryDelay) instead of uploading the whole profile at every check.
 	backoff bool
+	// retryIn, when set, brings the next check forward to that long from
+	// now (it never pushes it later than the usual interval).
+	retryIn time.Duration
 }
 
 // retryNote ends the message of an apply that will be retried.
@@ -722,8 +733,7 @@ func (s *Syncer) apply(ctx context.Context, p *badgekit.SyncPayload, f fence) ap
 		return applyOutcome{msg: "The plug-in is not connected to Silo, so it cannot change Silo's badges. Press Connect to Silo on the plug-in page."}
 	}
 	if s.jobs.running() {
-		s.updateFor(f, func(st *SyncStatus) { st.NextCheck = time.Now().Add(time.Minute) })
-		return applyOutcome{msg: "Another badge job is running; the plug-in tries again in a minute."}
+		return applyOutcome{msg: "Another badge job is running; the plug-in tries again in a minute.", retryIn: time.Minute}
 	}
 	req := ApplyRequest{Apply: *p.Apply}
 	if strings.TrimSpace(req.PackName) == "" {

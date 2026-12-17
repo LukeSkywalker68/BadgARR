@@ -198,7 +198,9 @@ func (p *pairer) Start(ctx context.Context, rawURL string) (PairState, error) {
 	}
 	var start badgekit.PairStart
 	if err := json.Unmarshal(data, &start); err != nil || start.DeviceCode == "" || start.UserCode == "" {
-		return PairState{}, fmt.Errorf("%s did not answer like a BadgARR website; check the address", base)
+		// The message starts with words, not the address: the page capitalizes
+		// its first letter, which would turn "http://" into "Http://".
+		return PairState{}, fmt.Errorf("the website at %s did not answer like BadgARR; check the address", base)
 	}
 	verify := verifyURLFor(base, start.VerifyURL, start.UserCode)
 	expires := start.ExpiresAt
