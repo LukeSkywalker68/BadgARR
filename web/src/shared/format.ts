@@ -33,8 +33,8 @@ export function nuvioColor(c?: string): string {
   if (!c || c[0] !== "#") return "";
   const h = c.slice(1);
   if (h.length === 8) {
-    const a = parseInt(h.slice(0, 2), 16) / 255;
-    const r = parseInt(h.slice(2, 4), 16), g = parseInt(h.slice(4, 6), 16), b = parseInt(h.slice(6, 8), 16);
+    const a = Number.parseInt(h.slice(0, 2), 16) / 255;
+    const r = Number.parseInt(h.slice(2, 4), 16), g = Number.parseInt(h.slice(4, 6), 16), b = Number.parseInt(h.slice(6, 8), 16);
     return `rgba(${r},${g},${b},${a.toFixed(3)})`;
   }
   return /^[0-9a-f]{6}$/i.test(h) ? "#" + h : "";

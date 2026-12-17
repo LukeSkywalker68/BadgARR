@@ -96,7 +96,7 @@ function Connect() {
           Enter the code Silo shows:
           <form className="codeform" onSubmit={(e) => (e.preventDefault(), digits.length === 8 && (location.hash = "#/pair?code=" + digits))}>
             <input className="field code sm" inputMode="numeric" placeholder="1234-5678" maxLength={9} value={code} onChange={(e) => setCode(e.target.value)} aria-label="Code from Silo" />
-            <button className="btn primary" disabled={digits.length !== 8}>Continue</button>
+            <button className="btn primary" type="submit" disabled={digits.length !== 8}>Continue</button>
           </form>
         </li>
       </ol>
@@ -172,9 +172,9 @@ function KeyBox({ value, children }: { value: string; children?: React.ReactNode
   );
 }
 
-export function ProfileSelect({ profiles, value, onChange }: { profiles: ProfileSummary[]; value: string; onChange: (v: string) => void }) {
+export function ProfileSelect({ profiles, value, onChange, id }: { profiles: ProfileSummary[]; value: string; onChange: (v: string) => void; id?: string }) {
   return (
-    <select className="field" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Profile">
+    <select className="field" id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-label="Profile">
       <option value="">No profile (change nothing)</option>
       {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
     </select>

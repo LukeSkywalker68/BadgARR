@@ -150,7 +150,7 @@ async function toCanvas(b: Uint8Array): Promise<HTMLCanvasElement> {
     if (!tag) throw new Error("This is not a picture BadgARR can use (PNG, JPG, WebP, GIF, AVIF or SVG).");
     type = "image/svg+xml";
     // Attributes in double or single quotes.
-    const num = (k: string) => parseFloat(new RegExp(`\\s${k}=["']([\\d.]+)(px)?["']`).exec(tag)?.[1] || "");
+    const num = (k: string) => Number.parseFloat(new RegExp(`\\s${k}=["']([\\d.]+)(px)?["']`).exec(tag)?.[1] || "");
     const vb = /viewBox=["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(tag);
     w = num("width") || (vb ? +vb[1] : 0);
     h = num("height") || (vb ? +vb[2] : 0);
@@ -242,7 +242,7 @@ export function adjustPicture(base: HTMLCanvasElement, d: Pick<Design, "psh" | "
   ctx.drawImage(base, sx, sy, w, h, 0, 0, w, h);
   if (d.ptn || d.pbr !== 100) {
     const px = ctx.getImageData(0, 0, w, h), a = px.data, k = d.pbr / 100;
-    const t = /^#[0-9a-f]{6}$/i.test(d.ptc) ? [1, 3, 5].map((i) => parseInt(d.ptc.slice(i, i + 2), 16)) : [255, 255, 255];
+    const t = /^#[0-9a-f]{6}$/i.test(d.ptc) ? [1, 3, 5].map((i) => Number.parseInt(d.ptc.slice(i, i + 2), 16)) : [255, 255, 255];
     for (let i = 0; i < a.length; i += 4) {
       if (!a[i + 3]) continue;
       for (let c = 0; c < 3; c++) a[i + c] = Math.min(255, (d.ptn ? t[c] : a[i + c]) * k);

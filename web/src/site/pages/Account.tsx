@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../shared/icons";
 import { errText } from "../../shared/api";
 import { api, useApp } from "../state";
@@ -11,6 +11,11 @@ export function SignIn({ error }: { error: string }) {
   const [code, setCode] = useState("");
   const [msg, setMsg] = useState<{ text: string; cls: string } | null>(error ? { text: error, cls: "bad" } : null);
   const [busy, setBusy] = useState(false);
+  // The code field appears once the email is sent: move there.
+  const codeField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (step === "code") codeField.current?.focus();
+  }, [step]);
   if (me.user) {
     // Signed in: the app goes back to where sign-in started (or home).
     if (!sessionStorage.getItem("badgarr.next")) location.hash = "#/";
@@ -72,7 +77,7 @@ export function SignIn({ error }: { error: string }) {
         ) : (
           <form onSubmit={verify}>
             <label htmlFor="code">6-digit code</label>
-            <input type="text" id="code" className="field code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required autoFocus value={code} onChange={(e) => setCode(e.target.value)} />
+            <input type="text" id="code" className="field code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required ref={codeField} value={code} onChange={(e) => setCode(e.target.value)} />
             <button className="btn primary" type="submit" disabled={busy}>Sign in</button>
             <button type="button" className="btn ghost" onClick={() => (setStep("email"), setMsg(null), setCode(""))}>Use another email</button>
           </form>

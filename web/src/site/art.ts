@@ -64,7 +64,7 @@ function madeArt(data: string, plate: Plate | undefined, look: Look): string {
     method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Badgarr": "1" },
     body: JSON.stringify({ image: data, plate, look }),
   })
-    .then((r) => (r.ok ? r.blob() : Promise.reject()))
+    .then((r) => (r.ok ? r.blob() : Promise.reject(new Error("badge art: HTTP " + r.status))))
     .then((b) => {
       made.set(key, URL.createObjectURL(b));
       failedAt.delete(key);

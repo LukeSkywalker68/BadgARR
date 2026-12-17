@@ -104,15 +104,15 @@ function Approve({ code }: { code: string }) {
 
         {open && (
           <div className="stack" style={{ textAlign: "left" }}>
-            <label className="lbl">Connect as</label>
-            <select className="field" value={target} onChange={(e) => (setTarget(e.target.value), setName(null), setProfileId(null), setLocked(null))} aria-label="Server">
+            <label className="lbl" htmlFor="pair-target">Connect as</label>
+            <select className="field" id="pair-target" value={target} onChange={(e) => (setTarget(e.target.value), setName(null), setProfileId(null), setLocked(null))} aria-label="Server">
               <option value="new">A new server</option>
               {servers.map((s) => <option key={s.id} value={s.id}>Replace the link of “{s.name}”</option>)}
             </select>
-            <label className="lbl">Name</label>
-            <input className="field" value={nm} maxLength={60} onChange={(e) => setName(e.target.value)} aria-label="Server name" />
-            <label className="lbl">Profile</label>
-            <ProfileSelect profiles={profiles} value={pid} onChange={setProfileId} />
+            <label className="lbl" htmlFor="pair-name">Name</label>
+            <input className="field" id="pair-name" value={nm} maxLength={60} onChange={(e) => setName(e.target.value)} aria-label="Server name" />
+            <label className="lbl" htmlFor="pair-profile">Profile</label>
+            <ProfileSelect id="pair-profile" profiles={profiles} value={pid} onChange={setProfileId} />
             {!profiles.length && <p className="muted small" style={{ margin: 0 }}>You have no profile yet: connect now and pick one later, or <a href="#/">make one from a pack</a> first.</p>}
             <label className="toggle"><input type="checkbox" checked={locked} onChange={(e) => setLocked(e.target.checked)} /> Remove badge images Silo no longer uses</label>
             <div className="pairbtns">

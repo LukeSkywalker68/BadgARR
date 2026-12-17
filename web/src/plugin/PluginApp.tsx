@@ -205,7 +205,7 @@ function SiloCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
   const openSilo = (path: string) => act("open", async () => openApprove(new URL(path, location.origin).toString()));
   const start = () => {
     preopenApprove();
-    act("connect", async () => {
+    void act("connect", async () => {
       try {
         const r = await api.post<{ activatePath: string }>("api/silo/connect");
         sendApprove(new URL(r.activatePath, location.origin).toString());
@@ -256,6 +256,18 @@ function SiloCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
 
 const URL_KEY = "badgarr.url";
 
+/** webAddress answers s when it is an http(s) address, else "": only such an
+ * address is kept in the browser for next time, or taken from it. */
+function webAddress(s: string | null): string {
+  if (!s) return "";
+  try {
+    const u = new URL(s);
+    return u.protocol === "http:" || u.protocol === "https:" ? s : "";
+  } catch {
+    return "";
+  }
+}
+
 /** SetOnceHint points at the settings: two keys there replace both steps. */
 function SetOnceHint() {
   return (
@@ -269,13 +281,14 @@ function BadgarrCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
   const b = s.badgarr;
   const p = b.pair;
   const pending = !!p && p.state === "pending";
-  const [url, setUrl] = useState(() => localStorage.getItem(URL_KEY) || "");
+  const [url, setUrl] = useState(() => webAddress(localStorage.getItem(URL_KEY)));
   const job = useJob(b.running ? b.job : "");
   const pair = (e: React.FormEvent) => {
     e.preventDefault();
-    localStorage.setItem(URL_KEY, url.trim());
+    const typed = webAddress(url.trim());
+    if (typed) localStorage.setItem(URL_KEY, typed);
     preopenApprove();
-    act("pair", async () => {
+    void act("pair", async () => {
       try {
         const r = await api.post<{ verifyUrl: string }>("api/badgarr/pair", { url: url.trim() });
         sendApprove(r.verifyUrl);
@@ -323,7 +336,7 @@ function BadgarrCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
           {p && <div className="rmsg bad">{p.message || (p.state === "denied" ? "The request was denied on BadgARR." : "The code expired before it was approved.")}</div>}
           <form className="pform" onSubmit={pair}>
             <input className="field" type="url" required placeholder="https://badgarr.example.com" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="BadgARR address" />
-            <button className="btn primary" disabled={busy === "pair"}>{busy === "pair" ? "Asking…" : "Pair"}</button>
+            <button className="btn primary" type="submit" disabled={busy === "pair"}>{busy === "pair" ? "Asking…" : "Pair"}</button>
           </form>
           <SetOnceHint />
         </>
@@ -342,7 +355,7 @@ function useJob(id?: string) {
       return;
     }
     const load = () => api.get<Job>("api/jobs/" + id).then((j) => live.current === id && setJob(j), () => {});
-    load();
+    void load();
     const t = window.setInterval(load, 1200);
     return () => window.clearInterval(t);
   }, [id]);

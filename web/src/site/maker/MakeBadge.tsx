@@ -112,7 +112,7 @@ export function MakeBadge({ label, text, design, neon, current, parts, packUrl, 
   // Draw the badge, and the looks with this badge's text.
   useEffect(() => {
     let live = true;
-    ready(d).then(() => {
+    void ready(d).then(() => {
       if (!live || !canvas.current) return;
       setWidth(paint(canvas.current, d, img));
       if (tab === "looks")

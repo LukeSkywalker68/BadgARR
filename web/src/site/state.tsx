@@ -24,8 +24,15 @@ export function go(hash: string) {
 
 /** NEXT keeps where to return after signing in, across OAuth redirects. */
 const NEXT = "badgarr.next";
+
+/** appHash answers h when it is a page of this app ("#/pack/…"), else "". */
+function appHash(h: string | null): string {
+  return h && h.length <= 2000 && /^#\/[^\s]*$/.test(h) ? h : "";
+}
+
 export function rememberNext(hash: string) {
-  sessionStorage.setItem(NEXT, hash);
+  const h = appHash(hash);
+  if (h) sessionStorage.setItem(NEXT, h);
 }
 
 export function AppProvider({ me: initial, children }: { me: Me; children: ReactNode }) {
@@ -69,9 +76,9 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
       )
       .catch(() => {});
     const next = sessionStorage.getItem(NEXT);
-    if (next) {
+    if (next !== null) {
       sessionStorage.removeItem(NEXT);
-      go(next);
+      if (appHash(next)) go(next);
     }
   }, [me.user]);
 

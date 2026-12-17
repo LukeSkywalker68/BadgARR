@@ -43,8 +43,8 @@ export async function svgToPng(url: string): Promise<string> {
   const svg = doc.documentElement;
   if (!svg || svg.nodeName.toLowerCase() !== "svg") throw new Error("not a readable SVG image");
   const vb = (svg.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
-  const w = parseFloat(svg.getAttribute("width") || "") || vb[2] || 300;
-  const h = parseFloat(svg.getAttribute("height") || "") || vb[3] || 100;
+  const w = Number.parseFloat(svg.getAttribute("width") || "") || vb[2] || 300;
+  const h = Number.parseFloat(svg.getAttribute("height") || "") || vb[3] || 100;
   if (!svg.getAttribute("viewBox")) svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
   const scale = Math.min(MAX_W / w, MAX_H / h);
   const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));

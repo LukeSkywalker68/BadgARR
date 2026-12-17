@@ -53,7 +53,7 @@ export function usePosters() {
         () => live && setLoaded(true),
       );
     if (me.user && me.posterLookup)
-      Promise.all(SAMPLES.map(async (s) => (s.image ? s : { ...s, image: (await lookupPoster(s.fileName)) || undefined }))).then((l) => live && setSamples(l));
+      void Promise.all(SAMPLES.map(async (s) => (s.image ? s : { ...s, image: (await lookupPoster(s.fileName)) || undefined }))).then((l) => live && setSamples(l));
     return () => {
       live = false;
     };

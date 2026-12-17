@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../shared/icons";
 import { copyText } from "../../shared/format";
 import { errText } from "../../shared/api";
@@ -86,6 +86,11 @@ function PackView({ url, info, pack, collection }: { url: string; info: CatalogP
   const [opened, setOpened] = useState(-1);
   const [making, setMaking] = useState(false);
   const [asSilo, setAsSilo] = useState(showAsSilo);
+  // Choosing your own release name opens its field: move there.
+  const customField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (isCustom) customField.current?.focus();
+  }, [isCustom]);
   const look = asSilo ? STANDARD : null;
 
   useEffect(() => {
@@ -110,7 +115,7 @@ function PackView({ url, info, pack, collection }: { url: string; info: CatalogP
   useEffect(() => {
     let live = true;
     setCustomPoster(undefined);
-    if (isCustom && custom && me.posterLookup) lookupPoster(custom).then((img) => live && setCustomPoster(img || undefined));
+    if (isCustom && custom && me.posterLookup) void lookupPoster(custom).then((img) => live && setCustomPoster(img || undefined));
     return () => {
       live = false;
     };
@@ -178,7 +183,7 @@ function PackView({ url, info, pack, collection }: { url: string; info: CatalogP
                 </div>
                 {isCustom && (
                   <form className="custom" onSubmit={(e) => (e.preventDefault(), (customName = customInput.trim()), setCustom(customInput.trim()))}>
-                    <input className="field" type="text" autoFocus value={customInput} onChange={(e) => setCustomInput(e.target.value)} placeholder="Paste a release or file name…" aria-label="Release name" />
+                    <input ref={customField} className="field" type="text" value={customInput} onChange={(e) => setCustomInput(e.target.value)} placeholder="Paste a release or file name…" aria-label="Release name" />
                     <button className="btn primary" type="submit">Test</button>
                   </form>
                 )}
