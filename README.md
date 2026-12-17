@@ -126,7 +126,8 @@ Image tags:
 | `latest` | The newest release. |
 | `0.9` | The newest `0.9.x` release. |
 | `0.9.3` | One exact release. |
-| `edge` | Built from every change on `main`, before it is released. For testing. |
+| `develop` | Built from the `develop` branch: the next release while it is being worked on. For testing. |
+| `edge` | Built from every change on `main`, before it is tagged. |
 
 Run it:
 
@@ -330,8 +331,9 @@ repository index.
 
 ## Contributing
 
-BadgARR is a community project, and pull requests are welcome. Please run the same checks as the
-CI before you open one:
+BadgARR is a community project, and pull requests are welcome. `main` holds what is released;
+new work goes to the `develop` branch, so please open pull requests against `develop`. Run the
+same checks as the CI before you open one:
 
 ```bash
 gofmt -l .
