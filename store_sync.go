@@ -1,0 +1,335 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
+	"time"
+)
+
+// Profiles (a badge setup for Silo) and servers (a Silo server that pulls a
+// profile through its secret sync link).
+
+const syncSchema = `
+CREATE TABLE IF NOT EXISTS profiles (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  pack_url TEXT NOT NULL DEFAULT '',
+  pack_name TEXT NOT NULL DEFAULT '',
+  data TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS profiles_user ON profiles(user_id);
+CREATE TABLE IF NOT EXISTS servers (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  profile_id INTEGER REFERENCES profiles(id) ON DELETE SET NULL,
+  locked INTEGER NOT NULL DEFAULT 1,
+  last_seen_at INTEGER NOT NULL DEFAULT 0,
+  last_ip TEXT NOT NULL DEFAULT '',
+  report TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS servers_user ON servers(user_id);
+`
+
+// ProfileData is what a profile sends to Silo.
+type ProfileData struct {
+	Assignments     []Assignment `json:"assignments"`
+	EnableBadges    bool         `json:"enableBadges"`
+	ReplaceExisting bool         `json:"replaceExisting"`
+	FillCombined    bool         `json:"fillCombined"`
+	// BadgeSize is the size level for Silo (0.45 to 2); 0 leaves Silo's
+	// badge size as it is.
+	BadgeSize float64 `json:"badgeSize"`
+	// ManageRatings makes Ratings Silo's rating badges; off leaves them.
+	ManageRatings bool            `json:"manageRatings"`
+	Ratings       []RatingSetting `json:"ratings"`
+	// Positions moves badges (badge id -> top-left, left-edge, …).
+	Positions map[string]string `json:"positions,omitempty"`
+	// Look draws every badge image the standard way (FR Glass size, plates
+	// behind bare logos); nil sends images as they are.
+	Look *badgekit.Look `json:"look,omitempty"`
+}
+
+type Profile struct {
+	ID       int64       `json:"id"`
+	Name     string      `json:"name"`
+	PackURL  string      `json:"packUrl"`
+	PackName string      `json:"packName"`
+	Data     ProfileData `json:"data"`
+	Updated  time.Time   `json:"updated"`
+	Created  time.Time   `json:"created"`
+}
+
+// ProfileSummary is a profile as lists show it.
+type ProfileSummary struct {
+	ID       int64     `json:"id"`
+	Name     string    `json:"name"`
+	PackURL  string    `json:"packUrl"`
+	PackName string    `json:"packName"`
+	Badges   int       `json:"badges"`
+	Servers  int       `json:"servers"`
+	Updated  time.Time `json:"updated"`
+}
+
+type Server struct {
+	ID        int64       `json:"id"`
+	Name      string      `json:"name"`
+	ProfileID *int64      `json:"profileId"`
+	Locked    bool        `json:"locked"`
+	LastSeen  *time.Time  `json:"lastSeen,omitempty"`
+	Report    *SyncReport `json:"report,omitempty"`
+	Created   time.Time   `json:"created"`
+	// Pending says Silo has not applied the server's current setup yet.
+	Pending bool `json:"pending"`
+	userID  int64
+}
+
+// SetServerProfile puts a profile on one of the user's servers.
+func (s *Store) SetServerProfile(ctx context.Context, userID, serverID, profileID int64) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE servers SET profile_id = ? WHERE id = ? AND user_id = ?`, profileID, serverID, userID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func unix(t int64) time.Time { return time.Unix(t, 0).UTC() }
+
+func (s *Store) Profiles(ctx context.Context, userID int64) ([]ProfileSummary, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT p.id, p.name, p.pack_url, p.pack_name, p.data, p.updated_at,
+		(SELECT COUNT(*) FROM servers v WHERE v.profile_id = p.id)
+		FROM profiles p WHERE p.user_id = ? ORDER BY p.updated_at DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []ProfileSummary{}
+	for rows.Next() {
+		var p ProfileSummary
+		var data string
+		var updated int64
+		if err := rows.Scan(&p.ID, &p.Name, &p.PackURL, &p.PackName, &data, &updated, &p.Servers); err != nil {
+			return nil, err
+		}
+		var d ProfileData
+		_ = json.Unmarshal([]byte(data), &d)
+		p.Badges = len(d.Assignments)
+		p.Updated = unix(updated)
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) Profile(ctx context.Context, userID, id int64) (*Profile, error) {
+	var p Profile
+	var data string
+	var updated, created int64
+	err := s.db.QueryRowContext(ctx, `SELECT id, name, pack_url, pack_name, data, updated_at, created_at FROM profiles WHERE id = ? AND user_id = ?`, id, userID).
+		Scan(&p.ID, &p.Name, &p.PackURL, &p.PackName, &data, &updated, &created)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal([]byte(data), &p.Data); err != nil {
+		return nil, err
+	}
+	p.Updated, p.Created = unix(updated), unix(created)
+	return &p, nil
+}
+
+func (s *Store) CountProfiles(ctx context.Context, userID int64) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM profiles WHERE user_id = ?`, userID).Scan(&n)
+	return n, err
+}
+
+func (s *Store) SaveProfile(ctx context.Context, userID int64, p *Profile) error {
+	data, err := json.Marshal(p.Data)
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	if p.ID == 0 {
+		res, err := s.db.ExecContext(ctx, `INSERT INTO profiles (user_id, name, pack_url, pack_name, data, updated_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			userID, p.Name, p.PackURL, p.PackName, string(data), now.Unix(), now.Unix())
+		if err != nil {
+			return err
+		}
+		p.ID, _ = res.LastInsertId()
+		p.Created = unix(now.Unix())
+	} else {
+		res, err := s.db.ExecContext(ctx, `UPDATE profiles SET name = ?, pack_url = ?, pack_name = ?, data = ?, updated_at = ? WHERE id = ? AND user_id = ?`,
+			p.Name, p.PackURL, p.PackName, string(data), now.Unix(), p.ID, userID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+	}
+	p.Updated = unix(now.Unix())
+	return nil
+}
+
+func (s *Store) DeleteProfile(ctx context.Context, userID, id int64) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM profiles WHERE id = ? AND user_id = ?`, id, userID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+const serverCols = `id, user_id, name, profile_id, locked, last_seen_at, report, created_at`
+
+func scanServer(row interface{ Scan(...any) error }) (*Server, error) {
+	var v Server
+	var profile sql.NullInt64
+	var locked int
+	var seen, created int64
+	var report string
+	if err := row.Scan(&v.ID, &v.userID, &v.Name, &profile, &locked, &seen, &report, &created); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	if profile.Valid {
+		id := profile.Int64
+		v.ProfileID = &id
+	}
+	v.Locked = locked == 1
+	if seen > 0 {
+		t := unix(seen)
+		v.LastSeen = &t
+	}
+	if report != "" {
+		var r SyncReport
+		if json.Unmarshal([]byte(report), &r) == nil {
+			v.Report = &r
+		}
+	}
+	v.Created = unix(created)
+	return &v, nil
+}
+
+func (s *Store) Servers(ctx context.Context, userID int64) ([]*Server, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+serverCols+` FROM servers WHERE user_id = ? ORDER BY created_at`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []*Server{}
+	for rows.Next() {
+		v, err := scanServer(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) Server(ctx context.Context, userID, id int64) (*Server, error) {
+	return scanServer(s.db.QueryRowContext(ctx, `SELECT `+serverCols+` FROM servers WHERE id = ? AND user_id = ?`, id, userID))
+}
+
+func (s *Store) ServerByToken(ctx context.Context, tokenHash string) (*Server, error) {
+	return scanServer(s.db.QueryRowContext(ctx, `SELECT `+serverCols+` FROM servers WHERE token_hash = ?`, tokenHash))
+}
+
+func (s *Store) CountServers(ctx context.Context, userID int64) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM servers WHERE user_id = ?`, userID).Scan(&n)
+	return n, err
+}
+
+// ownsProfile is true when id is nil or one of the user's profiles.
+func (s *Store) ownsProfile(ctx context.Context, userID int64, id *int64) bool {
+	if id == nil {
+		return true
+	}
+	var n int
+	_ = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM profiles WHERE id = ? AND user_id = ?`, *id, userID).Scan(&n)
+	return n == 1
+}
+
+func (s *Store) CreateServer(ctx context.Context, userID int64, name, tokenHash string, profileID *int64, locked bool) (*Server, error) {
+	res, err := s.db.ExecContext(ctx, `INSERT INTO servers (user_id, name, token_hash, profile_id, locked, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		userID, name, tokenHash, profileID, boolInt(locked), time.Now().Unix())
+	if err != nil {
+		return nil, err
+	}
+	id, _ := res.LastInsertId()
+	return s.Server(ctx, userID, id)
+}
+
+func (s *Store) UpdateServer(ctx context.Context, userID, id int64, name string, profileID *int64, locked bool) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE servers SET name = ?, profile_id = ?, locked = ? WHERE id = ? AND user_id = ?`,
+		name, profileID, boolInt(locked), id, userID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) SetServerToken(ctx context.Context, userID, id int64, tokenHash string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE servers SET token_hash = ?, last_seen_at = 0, report = '' WHERE id = ? AND user_id = ?`, tokenHash, id, userID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) DeleteServer(ctx context.Context, userID, id int64) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM servers WHERE id = ? AND user_id = ?`, id, userID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) TouchServer(ctx context.Context, id int64, ip string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE servers SET last_seen_at = ?, last_ip = ? WHERE id = ?`, time.Now().Unix(), ip, id)
+	return err
+}
+
+func (s *Store) SetServerReport(ctx context.Context, id int64, r SyncReport) error {
+	data, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `UPDATE servers SET report = ?, last_seen_at = ? WHERE id = ?`, string(data), time.Now().Unix(), id)
+	return err
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}

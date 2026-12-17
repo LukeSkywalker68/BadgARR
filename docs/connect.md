@@ -1,0 +1,187 @@
+# How BadgARR and Silo connect
+
+BadgARR has two parts that live in this repository:
+
+- **The website** (Go backend, React web UI, Docker): packs, profiles, badge size, rating badges
+  and your Silo servers. Everything you choose is made here.
+- **The Silo plug-in** (`plugin/`): installed in Silo. It shows the badges Silo shows now and
+  applies what the website chose.
+
+The plug-in always calls out; nothing ever calls in. The website needs no access to Silo, and
+Silo needs no open port for BadgARR.
+
+```
+Silo admin ──approve──▶ Silo          (1) the plug-in signs in to Silo
+BadgARR    ──approve──▶ BadgARR site  (2) the plug-in pairs with the website
+plug-in ──GET /sync/{token}──▶ site   (3) every minute (a 304 while nothing changed)
+plug-in ──POST /sync/{token}/report─▶ (4) how it went
+plug-in ──POST /sync/{token}/samples▶ (5) a few posters from Silo, for the live preview
+```
+
+## 1. The plug-in signs in to Silo
+
+The plug-in needs Silo's admin API to upload badge images and save the Poster badges. It signs
+in the way Silo's TV apps do ([Silo device sign-in](https://github.com/Silo-Server/silo-server/blob/main/docs/architecture/device-login.md)):
+
+1. The admin presses **Connect to Silo** on the plug-in page.
+2. The plug-in calls `POST /api/v2/auth/device/start` on its own Silo and shows the eight-digit
+   code. The page opens Silo's `/activate?code=…` in a new tab, where the admin, already signed
+   in, presses **Approve**.
+3. The plug-in polls `POST /api/v2/auth/device/poll` and keeps the token pair in its private
+   instance state. It refreshes the pair with `POST /api/v2/auth/refresh`.
+
+Admin routes act as the account's primary profile. If Silo refuses a request without a profile,
+the plug-in reads `GET /api/v2/profiles`, picks the primary profile and sends `X-Profile-Id`. A
+primary profile with a PIN cannot be used this way: remove the PIN first.
+
+## 2. The plug-in pairs with the website
+
+Pairing gives the plug-in its secret sync link without copying it by hand.
+
+| Call | Who | Body | Answer |
+| --- | --- | --- | --- |
+| `POST /pair/start` | plug-in | `{"name","plugin","silo"}` | 201 `{"deviceCode","userCode":"1234-5678","verifyUrl","expiresAt","interval":5}` |
+| `POST /pair/poll` | plug-in | `{"deviceCode"}` | `{"status":"pending"}`; once approved `{"status":"approved","link","server","profile"}` (the link only once; later polls answer `consumed`); `denied`, `expired`; 404 for an unknown code |
+| `GET /api/pair?code=12345678` | signed-in browser | | the request: `code`, `name`, `plugin`, `silo`, `ip`, `requested`, `expires`, `status` |
+| `POST /api/pair/approve` | signed-in browser | `{"code","serverId"?,"name","profileId","locked"}` | `{"server"}`: a new server, or `serverId`'s with a new link |
+| `POST /api/pair/deny` | signed-in browser | `{"code"}` | `{}` |
+
+`verifyUrl` is `<website>/#/pair?code=12345678`. A request lives 15 minutes. Codes and device
+codes are stored only as hashes. `/pair/start` and `/pair/poll` are rate-limited per address.
+
+## 3. The sync link
+
+`GET /sync/{token}` answers a `SyncPayload` (`internal/badgekit/protocol.go`) with an `ETag`
+of its revision; the plug-in sends `If-None-Match` and gets 304 while nothing changed.
+
+`apply` carries the profile: badge images per Silo value (`assignments`), `badgeSize` (0.45 to
+2; absent leaves Silo's size as it is), `ratings` (absent leaves Silo's rating badges as they
+are) and `positions` (badge id to `top-left`, `bottom-left`, `bottom-right`, `left-edge` or
+`right-edge`; badges not named keep their place) and `look`. `checkSeconds` is 60, so a change made on the
+website (**Apply**, **Sync now**) reaches Silo within a minute. `locked` asks the plug-in to
+delete the badge images it imported that no badge shows any more, so Silo's 256-image library
+does not fill up.
+
+`look` (`{"standard": true, "plate", "border", "shape"}`) asks the plug-in to redraw each badge
+image before uploading it: 160 px tall, the FR Glass baseline. An image that is mostly opaque
+has its own plate and is only scaled; a transparent logo is drawn at 58% of the height on a
+plate. `plate` is `pack` (the badge's own `plate` colours from the pack: Nuvio's `tagColor`,
+`borderColor`, `tagStyle`), `glass`, `black`, `white` or `none`; `border` is `pack`, `none`,
+`subtle` or `strong`; `shape` is `rounded`, `pill` or `square`. Each assignment may carry
+`plate`, so one logo on two plates gives two images. The renderer is
+`internal/badgekit/render.go`, shared by the plug-in and the website, so the website's previews
+(`GET /api/badge-art?u=&f=&b=&s=&plate=&border=&shape=`, PNG, cached) match Silo exactly.
+
+A badge made on the website (**Make a badge**) has a PNG `data:` URI as its `imageURL` (up to
+2 MiB, and at most 8192 pixels on a side and 16 million in all) and its maker settings in `design`, which the plug-in ignores. A picture from a pack, a
+logo or a flag is kept in `design` as its address (`pic`), so **Edit** can load it again; an
+uploaded picture is not kept. A badge joined from the pack's own badges keeps
+`join:<gap>:<address> <address>` there, and one drawn with a creator's template keeps the
+template's id in `tpl`. The plug-in uploads it like
+any other image, so plug-ins from 0.6 on take it. The editor previews it with
+`POST /api/badge-art {"image", "plate", "look"}` (signed in).
+
+On the website, `POST /api/profiles/{id}/apply {"serverIds"}` puts a profile on servers; the
+server list's `pending` says a server has not reported the current revision yet.
+
+## 4. Posters from Silo
+
+After a good check the plug-in reads Silo's newest movies and episodes
+(`GET /api/v2/catalog?type=movie|episode&sort=-added_at&image_size=small`), each title's file
+name (`GET /api/v2/catalog/items/{id}/versions`; when Silo does not show it, a name is made from
+the title's badge values) and its poster, and posts up to 12 as `SamplesReport`
+(`internal/badgekit/samples.go`) to `POST /sync/{token}/samples`. It does so at most every 12
+hours, and on **Sync now**. The website keeps the latest set per server and lists them for the
+signed-in owner at `GET /api/posters` (images at `GET /api/posters/{server}/{index}`): the live
+preview picks from them.
+
+Without them, the preview offers sample releases (with them, only samples that have a picture). With `TMDB_API_KEY` set, the website also finds
+posters for the samples and for typed file names (`GET /api/poster-lookup?q=`).
+
+## The plug-in page's API
+
+All routes are `access: admin` and relative to the plug-in's page.
+
+| Route | Answer |
+| --- | --- |
+| `GET /` | the page (`plugin/ui/plugin.html`, built from `web/`) |
+| `GET /assets/*` | the page's scripts, styles and images |
+| `GET /api/status` | `Status`, below |
+| `GET /api/current` | `Current`, below; 412 `{"error"}` while the plug-in cannot reach Silo |
+| `GET /api/badge-image/{ref}` | one image of Silo's badge library |
+| `POST /api/silo/connect` | starts Silo sign-in: `{"userCode","code","activatePath","expiresAt"}` |
+| `POST /api/silo/cancel` | stops a sign-in that is waiting |
+| `POST /api/silo/disconnect` | forgets the sign-in |
+| `POST /api/badgarr/pair` | `{"url"}` → `{"userCode","verifyUrl","expiresAt"}` |
+| `POST /api/badgarr/pair/cancel` | stops a pairing that is waiting |
+| `POST /api/badgarr/unlink` | forgets the paired link |
+| `POST /api/badgarr/sync` | 202: check the website now and apply |
+| `GET /api/jobs/{id}` | progress of a running sync: `state`, `total`, `uploaded`, `log`, `summary`, `error` |
+
+Errors answer `{"error": "…"}` in plain words.
+
+`Status`:
+
+```json
+{
+  "version": "0.3.0",
+  "silo": {
+    "method": "session",
+    "ok": true,
+    "account": "admin",
+    "server": "http://127.0.0.1:8090",
+    "message": "",
+    "images": 24,
+    "imageLimit": 256,
+    "connect": {"userCode": "1234-5678", "code": "12345678", "activatePath": "/activate?code=12345678",
+                "expiresAt": "…", "state": "pending", "message": ""}
+  },
+  "badgarr": {
+    "linked": true, "source": "paired", "server": "Living room", "profile": "Xperience Prism",
+    "locked": true, "badgarrUrl": "https://badgarr.example", "revision": "…",
+    "lastCheck": "…", "lastApplied": "…", "nextCheck": "…", "ok": true, "message": "Up to date.",
+    "running": false, "job": "", "every": 600,
+    "pair": {"badgarrUrl": "https://badgarr.example", "userCode": "1234-5678",
+             "verifyUrl": "https://badgarr.example/#/pair?code=12345678", "expiresAt": "…",
+             "state": "pending", "message": ""}
+  }
+}
+```
+
+- `silo.method`: `session` (signed in), `apikey` (Silo API key in the settings) or `""`.
+- `silo.connect` and `badgarr.pair` are `null` unless a sign-in or pairing is waiting or just
+  failed. `state` is `pending`, `opened` (Silo only: someone opened the code), `denied`,
+  `expired` or `failed`.
+- `badgarr.source`: `paired`, `settings` (BadgARR key in the settings) or `""`.
+
+**Set up once instead:** the plug-in's settings (one form, *Set up once*) take a **BadgARR key**
+(the server's sync link, made on the website's Silo servers page) and a **Silo API key** (an
+administrator's). With them the plug-in needs neither the sign-in nor pairing, and they take
+precedence over both; `silo.method` is then `apikey` and `badgarr.source` `settings`. The form
+also has an optional Silo address, for when the address Silo gives the plug-in is not reachable.
+The settings of 0.3 and 0.4 (`silo.api_key`, `badgarr.link`) are still read.
+
+`GET /api/poster` (`?skip=<title>`) answers a random recent title from Silo with a poster
+(`title`, `year`, `kind`, `image`, `badges`, `ratings`); the page's preview shows it with that
+title's own badge values and scores.
+
+`Current`:
+
+```json
+{
+  "preset": "classic", "level": 1, "size": 1, "imageScale": 1,
+  "metrics": {"fontSize": 10, "paddingBlock": 2},
+  "badges": [
+    {"id": "resolution", "label": "Resolution", "enabled": true, "position": "top-left",
+     "values": [{"key": "2160p", "image": "api/badge-image/abc.webp"}]}
+  ],
+  "ratings": [
+    {"id": "rating_imdb", "label": "IMDb", "enabled": true, "position": "left-edge",
+     "image": "api/badge-image/def.webp"}
+  ],
+  "images": 24, "imageLimit": 256
+}
+```
+
+`badges` lists every badge of `internal/badgekit` (`BadgeOrder` first), enabled or not, with the
+values that have an image. `image` paths are relative to the page.

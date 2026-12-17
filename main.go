@@ -1,0 +1,326 @@
+// Command badgarr is the BadgARR website: browse and test Nuvio badge packs,
+// build badge profiles, and serve them to the BadgARR plug-in in Silo.
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+// version is set at build time: -ldflags "-X main.version=1.2.3".
+var version = "dev"
+
+// webFS is the React web UI, built into web/dist by `npm run build` in web/.
+//
+//go:embed all:web/dist
+var webFS embed.FS
+
+type App struct {
+	cfg     *Config
+	store   *Store
+	mailer  Mailer
+	fetch   *Fetcher
+	catalog *CatalogCache
+	packs   *PackCache
+	ipLimit *rateLimiter
+	// syncLimit counts sync-link calls per address, wrong links included.
+	syncLimit *rateLimiter
+	// pairLimit and pollLimit count pairing calls from plug-ins per address.
+	pairLimit *rateLimiter
+	pollLimit *rateLimiter
+	posters   *posterCache
+	art       *artCache
+	artLimit  *rateLimiter
+}
+
+func main() {
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, nil)))
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(healthcheck())
+	}
+	if len(os.Args) > 1 && os.Args[1] == "version" {
+		fmt.Println(version)
+		return
+	}
+	if err := run(); err != nil {
+		slog.Error("badgarr stopped", "err", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := LoadConfig()
+	if err != nil {
+		return err
+	}
+	store, err := OpenStore(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	app := NewApp(cfg, store)
+
+	srv := &http.Server{
+		Addr:              cfg.Listen,
+		Handler:           app.Routes(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      90 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go func() {
+		t := time.NewTicker(time.Hour)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				store.Cleanup(ctx)
+			}
+		}
+	}()
+	signIn := []string{"email code"}
+	if cfg.HasGitHub() {
+		signIn = append(signIn, "GitHub")
+	}
+	if cfg.HasGoogle() {
+		signIn = append(signIn, "Google")
+	}
+	slog.Info("Badgarr is running", "version", version, "listen", cfg.Listen, "address", cfg.BaseURL.String(), "signIn", strings.Join(signIn, ", "), "signups", cfg.Signups, "email", map[bool]string{true: "SMTP", false: "codes go to this log"}[cfg.HasSMTP()])
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ListenAndServe() }()
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		return srv.Shutdown(sctx)
+	}
+}
+
+func NewApp(cfg *Config, store *Store) *App {
+	f := NewFetcher(cfg.AllowPrivateFetch)
+	var m Mailer = logMailer{}
+	if cfg.HasSMTP() {
+		m = smtpMailer{cfg: cfg}
+	}
+	return &App{
+		cfg: cfg, store: store, mailer: m, fetch: f,
+		catalog:   &CatalogCache{fetch: f},
+		packs:     &PackCache{fetch: f},
+		ipLimit:   newRateLimiter(20, 10*time.Minute),
+		syncLimit: newRateLimiter(150, 10*time.Minute),
+		pairLimit: newRateLimiter(10, 10*time.Minute),
+		pollLimit: newRateLimiter(400, 10*time.Minute),
+		art:       newArtCache(),
+		artLimit:  newRateLimiter(1500, 10*time.Minute),
+		posters:   &posterCache{m: map[string]posterCacheEntry{}, http: &http.Client{Timeout: 15 * time.Second}, base: "https://api.themoviedb.org/3"},
+	}
+}
+
+func (a *App) Routes() http.Handler {
+	mux := http.NewServeMux()
+	static, _ := fs.Sub(webFS, "web/dist")
+	files := http.FileServerFS(static)
+	tags := assetTags(static)
+	mux.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/assets/") {
+			// Built files carry a content hash in their name.
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			// Browsers check every time and get a 304 while the file is
+			// unchanged, so a new release never runs old scripts.
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		name := strings.TrimPrefix(r.URL.Path, "/")
+		if name == "" {
+			name = "index.html"
+		}
+		if tag, ok := tags[name]; ok {
+			w.Header().Set("ETag", tag)
+		}
+		files.ServeHTTP(w, r)
+	}))
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") })
+
+	mux.HandleFunc("GET /auth/{provider}/start", a.oauthStart)
+	mux.HandleFunc("GET /auth/{provider}/callback", a.oauthCallback)
+	mux.HandleFunc("POST /auth/email/start", a.emailStart)
+	mux.HandleFunc("POST /auth/email/verify", a.emailVerify)
+	mux.HandleFunc("POST /auth/logout", a.logout)
+
+	mux.HandleFunc("GET /api/me", a.me)
+	mux.HandleFunc("GET /api/packs", a.listPacks)
+	mux.HandleFunc("GET /api/pack", a.getPack)
+	mux.HandleFunc("POST /api/test", a.testPack)
+	mux.HandleFunc("GET /api/favorites", requireUser(a.getFavorites))
+	mux.HandleFunc("POST /api/favorites", requireUser(a.setFavorite))
+
+	mux.HandleFunc("GET /api/targets", a.getTargets)
+	mux.HandleFunc("POST /api/mapping", requireUser(a.mapping))
+	mux.HandleFunc("GET /api/image", requireUser(a.image))
+	mux.HandleFunc("GET /api/badge-art", a.badgeArt)
+	mux.HandleFunc("POST /api/badge-art", requireUser(a.madeArt))
+	mux.HandleFunc("GET /api/profiles", requireUser(a.listProfiles))
+	mux.HandleFunc("POST /api/profiles", requireUser(a.saveProfile))
+	mux.HandleFunc("GET /api/profiles/{id}", requireUser(a.getProfile))
+	mux.HandleFunc("PUT /api/profiles/{id}", requireUser(a.saveProfile))
+	mux.HandleFunc("DELETE /api/profiles/{id}", requireUser(a.deleteProfile))
+	mux.HandleFunc("GET /api/servers", requireUser(a.listServers))
+	mux.HandleFunc("POST /api/servers", requireUser(a.createServer))
+	mux.HandleFunc("PUT /api/servers/{id}", requireUser(a.updateServer))
+	mux.HandleFunc("POST /api/servers/{id}/link", requireUser(a.newServerLink))
+	mux.HandleFunc("DELETE /api/servers/{id}", requireUser(a.deleteServer))
+	mux.HandleFunc("GET /api/pair", requireUser(a.getPairing))
+	mux.HandleFunc("GET /api/posters", requireUser(a.listPosters))
+	mux.HandleFunc("GET /api/poster-lookup", requireUser(a.posterLookup))
+	mux.HandleFunc("GET /api/posters/{server}/{index}", requireUser(a.posterImage))
+	mux.HandleFunc("POST /api/profiles/{id}/apply", requireUser(a.applyProfile))
+	mux.HandleFunc("POST /api/pair/approve", requireUser(a.approvePairing))
+	mux.HandleFunc("POST /api/pair/deny", requireUser(a.denyPairing))
+
+	// The Badgarr plug-in in Silo: the secret link is the only credential.
+	mux.HandleFunc("GET /sync/{token}", a.syncGet)
+	mux.HandleFunc("POST /sync/{token}/report", a.syncReport)
+	mux.HandleFunc("POST /sync/{token}/samples", a.syncSamples)
+	mux.HandleFunc("POST /pair/start", a.pairStart)
+	mux.HandleFunc("POST /pair/poll", a.pairPoll)
+	return securityHeaders(csrf(a.withUser(mux)))
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		// Pack images live on their creators' hosts, so images may come
+		// from anywhere; everything else stays on this site.
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src * data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+func writeError(w http.ResponseWriter, status int, err error) {
+	writeJSON(w, status, map[string]string{"error": err.Error()})
+}
+
+func readJSON(r *http.Request, v any) error {
+	dec := json.NewDecoder(io.LimitReader(r.Body, 64<<10))
+	if err := dec.Decode(v); err != nil {
+		return errors.New("bad request")
+	}
+	return nil
+}
+
+// clientIP is the caller's address. Behind a proxy or Cloudflare Tunnel set
+// BADGARR_TRUST_PROXY=1 so the forwarded address is used.
+func clientIP(r *http.Request) string {
+	if os.Getenv("BADGARR_TRUST_PROXY") == "1" {
+		if ip := r.Header.Get("CF-Connecting-IP"); ip != "" {
+			return ip
+		}
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			return strings.TrimSpace(strings.Split(xff, ",")[0])
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// rateLimiter allows n requests per window from one address.
+type rateLimiter struct {
+	n      int
+	window time.Duration
+	mu     sync.Mutex
+	hits   map[string][]time.Time
+}
+
+func newRateLimiter(n int, window time.Duration) *rateLimiter {
+	return &rateLimiter{n: n, window: window, hits: map[string][]time.Time{}}
+}
+
+func (l *rateLimiter) Allow(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := time.Now()
+	if len(l.hits) > 10000 { // forget everyone rather than grow without end
+		l.hits = map[string][]time.Time{}
+	}
+	keep := l.hits[key][:0]
+	for _, t := range l.hits[key] {
+		if now.Sub(t) < l.window {
+			keep = append(keep, t)
+		}
+	}
+	if len(keep) >= l.n {
+		l.hits[key] = keep
+		return false
+	}
+	l.hits[key] = append(keep, now)
+	return true
+}
+
+func healthcheck() int {
+	addr := env("BADGARR_LISTEN", ":7979")
+	if strings.HasPrefix(addr, ":") {
+		addr = "127.0.0.1" + addr
+	}
+	c := http.Client{Timeout: 3 * time.Second}
+	resp, err := c.Get("http://" + addr + "/healthz")
+	if err != nil {
+		return 1
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 1
+	}
+	return 0
+}
+
+// assetTags gives each embedded web file an ETag made from its content.
+func assetTags(fsys fs.FS) map[string]string {
+	tags := map[string]string{}
+	fs.WalkDir(fsys, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		b, err := fs.ReadFile(fsys, path)
+		if err != nil {
+			return nil
+		}
+		sum := sha256.Sum256(b)
+		tags[path] = `"` + hex.EncodeToString(sum[:8]) + `"`
+		return nil
+	})
+	return tags
+}

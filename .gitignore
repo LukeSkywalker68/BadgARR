@@ -1,0 +1,9 @@
+/badgarr
+/data/
+.env
+/web/node_modules/
+/web/dist/
+/plugin/ui/
+/plugin/dist/
+/web/*.tsbuildinfo
+/plugin/plugin
