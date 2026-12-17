@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ApiError } from "../shared/api";
 import { api, useApp } from "./state";
 import type { PosterItem } from "./types";
 
@@ -14,19 +15,27 @@ export const SAMPLES: PosterItem[] = [
 export const posterLabel = (p: PosterItem) =>
   p.kind === "episode" && p.series ? `${p.series}${p.season ? ` S${String(p.season).padStart(2, "0")}E${String(p.episode || 0).padStart(2, "0")}` : ""}` : `${p.title}${p.year ? ` (${p.year})` : ""}`;
 
-const looked: Record<string, string | null> = {};
+// Looked-up posters: an answer (a poster, or none) is kept for the visit; a
+// failure that may pass (too many lookups, server or network trouble) only
+// for a short while.
+const looked = new Map<string, { image: string | null; until: number }>();
+const RETRY_AFTER = 60_000;
+// No poster found, no title in the name, no poster service: asking again gives the same answer.
+const settled = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 422 || e.status === 501);
 
 /** lookupPoster finds a poster for a file name when the server has a poster
  * service; null when it has none or found nothing. */
 export async function lookupPoster(fileName: string): Promise<string | null> {
-  if (fileName in looked) return looked[fileName];
+  const hit = looked.get(fileName);
+  if (hit && Date.now() < hit.until) return hit.image;
+  let image: string | null = null, until = Infinity;
   try {
-    const r = await api.get<{ image: string }>("/api/poster-lookup?q=" + encodeURIComponent(fileName));
-    looked[fileName] = r.image;
-  } catch {
-    looked[fileName] = null;
+    image = (await api.get<{ image: string }>("/api/poster-lookup?q=" + encodeURIComponent(fileName))).image || null;
+  } catch (e) {
+    if (!settled(e)) until = Date.now() + RETRY_AFTER;
   }
-  return looked[fileName];
+  looked.set(fileName, { image, until });
+  return image;
 }
 
 /** usePosters lists the posters the user's Silo servers sent, then the

@@ -86,11 +86,22 @@ export function PluginApp() {
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
 
+  // Status requests can overlap (a poll and the refresh after an action), and
+  // an older one can answer last: it must not bring back an earlier state.
+  // Every answer still counts while nothing newer has answered, so slow
+  // answers never leave the page stuck.
+  const started = useRef(0), shown = useRef(0);
   const refresh = useCallback(async () => {
+    const mine = ++started.current;
     try {
-      setStatus(await api.get<Status>("api/status"));
+      const st = await api.get<Status>("api/status");
+      if (mine < shown.current) return;
+      shown.current = mine;
+      setStatus(st);
       setError("");
     } catch (e) {
+      if (mine < shown.current) return;
+      shown.current = mine;
       setError(errText(e));
     }
   }, []);
@@ -441,7 +452,7 @@ function CurrentCard({ s }: { s: Status }) {
     for (const r of cur.ratings.filter((r) => r.enabled)) {
       const score = scoreOf(r.id, title);
       if (title && !score) continue;
-      badges.push({ key: r.id, image: r.image || undefined, text: r.label.replace(/ \(.*\)$/, ""), position: r.position, score });
+      badges.push({ key: r.id, image: r.image || undefined, text: r.label.replace(/ \(.*\)$/, ""), position: r.position, score, rating: true });
     }
   }
   const label = title ? (title.kind === "episode" && title.series ? title.series : title.title) + (title.year ? ` (${title.year})` : "") : "A poster in Silo";

@@ -36,6 +36,10 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
   const catalogRef = useRef<Promise<Catalog> | null>(null);
   const [cachedCatalog, setCachedCatalog] = useState<Catalog | null>(null);
   const kitRef = useRef<Promise<Kit> | null>(null);
+  // Favorite changes can overlap, and their answers come back in any order:
+  // each answer only sets its own pack, and only the latest change of that
+  // pack counts. favSeq numbers each pack's changes made on this page.
+  const favSeq = useRef(new Map<string, number>());
 
   const toast = useCallback((text: string) => {
     setToastText(text);
@@ -52,7 +56,18 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
       setFavorites(new Set());
       return;
     }
-    api.get<{ favorites: string[] }>("/api/favorites").then((r) => setFavorites(new Set(r.favorites))).catch(() => {});
+    favSeq.current.clear();
+    api
+      .get<{ favorites: string[] }>("/api/favorites")
+      .then((r) =>
+        setFavorites((cur) => {
+          // Packs changed here meanwhile keep what their own answers said.
+          const next = new Set(r.favorites);
+          for (const u of favSeq.current.keys()) (cur.has(u) ? next.add(u) : next.delete(u));
+          return next;
+        }),
+      )
+      .catch(() => {});
     const next = sessionStorage.getItem(NEXT);
     if (next) {
       sessionStorage.removeItem(NEXT);
@@ -69,10 +84,19 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
         return false;
       }
       const on = !favorites.has(url);
+      const seq = (favSeq.current.get(url) || 0) + 1;
+      favSeq.current.set(url, seq);
       try {
         const r = await api.post<{ favorites: string[] }>("/api/favorites", { pack: url, on });
-        setFavorites(new Set(r.favorites));
-        return r.favorites.includes(url);
+        const now = r.favorites.includes(url);
+        if (favSeq.current.get(url) === seq)
+          setFavorites((cur) => {
+            const next = new Set(cur);
+            if (now) next.add(url);
+            else next.delete(url);
+            return next;
+          });
+        return now;
       } catch (e) {
         toast(e instanceof Error ? e.message : String(e));
         return !on;
@@ -127,7 +151,11 @@ export function useHash() {
   return hash;
 }
 
-/** useLoad runs an async loader and tracks its result. */
+/** useLoad runs an async loader and tracks its result. While a new load
+ * runs, the last result stays (a reload does not blank the page, and Studio
+ * keeps its preview while another style loads); a page that must never show
+ * another resource's data keys its component by that resource instead (packs,
+ * pairing codes, profiles). */
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [state, setState] = useState<{ data?: T; error?: Error & { status?: number }; loading: boolean }>({ loading: true });
   const [tick, setTick] = useState(0);

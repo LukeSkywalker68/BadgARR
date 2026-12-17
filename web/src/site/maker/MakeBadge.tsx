@@ -14,6 +14,12 @@ const TABS: [Tab, string][] = [["pack", "Pack style"], ["looks", "Looks"], ["tex
 const GRADS: [Grad, string][] = [["none", "None (one colour)"], ["h", "Left to right"], ["v", "Top to bottom"], ["d", "Diagonal"]];
 const QUICK = ["#ffffff", "#000000", "#14161b", "#e6e9f0", "#ffd500", "#ff7300", "#e64141", "#ff4fd8", "#7f00ff", "#2563eb", "#00c6ff", "#2eb853", "#39ff88", "#c58f1d"];
 const MAX_DATA = 2 << 20;
+// The sliders' names for screen readers (the row titles are plain text).
+const RANGE_LABELS: Partial<Record<keyof Design, string>> = {
+  s2: "Second line size", sz: "Text size", ls: "Letter spacing", tow: "Outline width", shs: "Shadow strength", gw: "Glow size",
+  imz: "Picture size", pbr: "Picture brightness", bgo: "Background opacity", bw: "Border width", rd: "Corner roundness",
+  px: "Space left and right", mg: "Outside margin",
+};
 
 /** MakeBadge is the badge maker (after FR Badges' maker): looks, text, a
  * picture (a pack's badge, a logo, an icon, a flag or your own image),
@@ -65,7 +71,12 @@ export function MakeBadge({ label, text, design, neon, current, parts, packUrl, 
   }, []);
 
   const set = (patch: Partial<Design>) => {
-    if ("pic" in patch && patch.pic !== d.pic) picks.current++;
+    if ("pic" in patch && patch.pic !== d.pic) {
+      picks.current++;
+      // Another picture replaces your upload for good: clearing that picture
+      // later (a template, a look) must not bring the upload back. Undo does.
+      if (patch.pic) setUpload(null);
+    }
     setPast((p) => [...p.slice(-49), { d, upload }]);
     setD((cur) => ({ ...cur, ...patch }));
   };
@@ -168,7 +179,7 @@ export function MakeBadge({ label, text, design, neon, current, parts, packUrl, 
 
   const range = (k: keyof Design, min: number, max: number, unit = "") => (
     <span className="mk-range">
-      <input type="range" min={min} max={max} value={d[k] as number} onChange={(e) => set({ [k]: +e.target.value } as Partial<Design>)} />
+      <input type="range" min={min} max={max} value={d[k] as number} aria-label={RANGE_LABELS[k] || String(k)} onChange={(e) => set({ [k]: +e.target.value } as Partial<Design>)} />
       <output>{d[k] as number}{unit}</output>
     </span>
   );
@@ -231,12 +242,12 @@ export function MakeBadge({ label, text, design, neon, current, parts, packUrl, 
 
           {tab === "text" && (
             <>
-              {row("Text", <input className="field" value={d.txt} maxLength={40} onChange={(e) => set({ txt: e.target.value })} />)}
-              {row("Second line", <input className="field" value={d.t2} maxLength={40} placeholder="Optional, goes under the text" onChange={(e) => set({ t2: e.target.value })} />)}
+              {row("Text", <input className="field" value={d.txt} maxLength={40} aria-label="Text" onChange={(e) => set({ txt: e.target.value })} />)}
+              {row("Second line", <input className="field" value={d.t2} maxLength={40} placeholder="Optional, goes under the text" aria-label="Second line" onChange={(e) => set({ t2: e.target.value })} />)}
               {d.t2.trim() && row("Second line size", range("s2", 40, 110, "%"))}
-              {row("Symbol before", <input className="field mk-sym" value={d.sym} maxLength={3} placeholder="Optional" onChange={(e) => set({ sym: e.target.value })} />)}
+              {row("Symbol before", <input className="field mk-sym" value={d.sym} maxLength={3} placeholder="Optional" aria-label="Symbol before" onChange={(e) => set({ sym: e.target.value })} />)}
               {row("Font", (
-                <select className="field" value={d.font} onChange={(e) => set({ font: e.target.value })}>
+                <select className="field" value={d.font} aria-label="Font" onChange={(e) => set({ font: e.target.value })}>
                   {FONTS.map((f) => <option key={f} value={f}>{f}</option>)}
                 </select>
               ))}

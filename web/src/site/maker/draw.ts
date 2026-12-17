@@ -154,14 +154,15 @@ export function draw(cv: HTMLCanvasElement, o: Design, img?: CanvasImageSource &
   const fnt = (s: number) => `${o.wt} ${s}px ${fam}`;
   const cap = (s: number) => { ctx.font = fnt(s); ls(); return ctx.measureText("H").actualBoundingBoxAscent || s * 0.7; };
   const tww = (t: string, s: number) => { ctx.font = fnt(s); ls(); return ctx.measureText(t).width - (o.ls || 0); };
-  const lay = (sz: number) => {
+  // picMost, when given, is the widest the picture may be.
+  const lay = (sz: number, picMost = Infinity) => {
     const s1 = two ? sz * 0.62 : sz, s2 = two ? (s1 * o.s2) / 100 : 0, w1 = hasT ? tww(t1, s1) : 0, w2 = two ? tww(t2, s2) : 0, tw = Math.max(w1, w2);
     const c1 = cap(s1), c2 = two ? cap(s2) : 0, gap = two ? s1 * 0.26 : 0, bh = two ? c1 + gap + c2 : c1, LH = two ? (s1 + s2) * 0.8 : sz * 0.95;
     const L: Part[] = [];
     if (img) {
       // The picture keeps its shape: a wide one is made lower rather than narrower.
       let h = (H * o.imz) / 100, w = (h * img.width) / img.height;
-      const most = Math.max(H, H * MAXR - 2 * (padX + mg));
+      const most = Math.min(Math.max(H, H * MAXR - 2 * (padX + mg)), picMost);
       if (w > most) [w, h] = [most, (most * img.height) / img.width];
       L.push({ k: "img", w, h });
     }
@@ -179,6 +180,15 @@ export function draw(cv: HTMLCanvasElement, o: Design, img?: CanvasImageSource &
     if (f >= 1) break;
     size = Math.floor(size * f);
     m = lay(size);
+  }
+  // A very wide picture beside text can leave the text no room, however small
+  // it gets: rather than cut the badge off, the picture gives way, keeping its
+  // shape. A badge that already fits is not changed.
+  const room = Math.floor(H * MAXR) - 2 * mg;
+  if (img && m.w > room) {
+    const pic = m.L.find((l) => l.k === "img");
+    const picMost = pic ? room - (m.w - pic.w) - 1 : 0;
+    if (picMost > 0) m = lay(size, picMost);
   }
   const W = Math.min(Math.max(m.w, Math.round(H * MINR)), Math.floor(H * MAXR) - 2 * mg);
   const Wf = W + 2 * mg;
@@ -271,7 +281,8 @@ export function draw(cv: HTMLCanvasElement, o: Design, img?: CanvasImageSource &
 /** fontsReady waits for the design's font, so the first drawing is right. */
 export async function fontsReady(o: Design) {
   try {
-    await Promise.all([document.fonts.load(`${o.wt} 40px "${o.font}"`, o.txt || "A"), document.fonts.load(`400 40px "${o.font}"`, o.sym || "A")]);
+    // Both lines' text: a font split by script (Noto Sans) loads each script's face for the text that needs it.
+    await Promise.all([document.fonts.load(`${o.wt} 40px "${o.font}"`, (o.txt || "") + (o.t2 || "") || "A"), document.fonts.load(`400 40px "${o.font}"`, o.sym || "A")]);
   } catch {
     /* the fallback font is used */
   }

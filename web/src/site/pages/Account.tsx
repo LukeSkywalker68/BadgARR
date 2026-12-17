@@ -34,11 +34,18 @@ export function SignIn({ error }: { error: string }) {
     setBusy(true);
     try {
       await api.post("/auth/email/verify", { email: email.trim(), code: code.trim() });
-      toast("Signed in.");
-      if (!sessionStorage.getItem("badgarr.next")) location.hash = "#/";
-      await reloadMe();
     } catch (err) {
       setMsg({ text: errText(err), cls: "bad" });
+      setBusy(false);
+      return;
+    }
+    // Signed in: load the account before leaving, so a failure shows here.
+    // Once it is loaded, this page sends you on (see me.user above).
+    try {
+      await reloadMe();
+      toast("Signed in.");
+    } catch (err) {
+      setMsg({ text: `You are signed in, but your account could not be loaded (${errText(err)}). Reload the page to continue.`, cls: "bad" });
       setBusy(false);
     }
   };

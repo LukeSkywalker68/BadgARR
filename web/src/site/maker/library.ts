@@ -149,8 +149,9 @@ async function toCanvas(b: Uint8Array): Promise<HTMLCanvasElement> {
     const tag = /<svg\b[^>]*>/i.exec(text)?.[0];
     if (!tag) throw new Error("This is not a picture BadgARR can use (PNG, JPG, WebP, GIF, AVIF or SVG).");
     type = "image/svg+xml";
-    const num = (k: string) => parseFloat(new RegExp(`\\s${k}="([\\d.]+)(px)?"`).exec(tag)?.[1] || "");
-    const vb = /viewBox="\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(tag);
+    // Attributes in double or single quotes.
+    const num = (k: string) => parseFloat(new RegExp(`\\s${k}=["']([\\d.]+)(px)?["']`).exec(tag)?.[1] || "");
+    const vb = /viewBox=["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(tag);
     w = num("width") || (vb ? +vb[1] : 0);
     h = num("height") || (vb ? +vb[2] : 0);
     if (!w || !h) [w, h] = [300, 150];

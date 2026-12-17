@@ -187,7 +187,7 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
     for (const r of ratings.filter((r) => r.enabled)) {
       const b = kit.ratings.find((x) => x.id === r.id)!;
       const logo = b.logos.find((l) => l.key === r.logo);
-      posterBadges.push({ key: r.id, image: logo?.url, text: b.label.replace(/ \(.*\)$/, ""), position: r.position || b.defaultPosition, score: scoreOf(r.id, sample?.ratings) });
+      posterBadges.push({ key: r.id, image: logo?.url, text: b.label.replace(/ \(.*\)$/, ""), position: r.position || b.defaultPosition, score: scoreOf(r.id, sample?.ratings), rating: true });
     }
 
   const save = async (): Promise<boolean> => {

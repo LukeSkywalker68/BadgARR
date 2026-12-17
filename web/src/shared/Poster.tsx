@@ -17,6 +17,7 @@ export type PosterBadge = {
   text?: string; // text badge, or the label of an image badge
   position?: string; // top-left, bottom-left, bottom-right, left-edge, right-edge
   score?: string; // rating badges show a score beside their logo
+  rating?: boolean; // a rating logo: Silo shows it at full size, as the size setting shrinks only badge artwork
 };
 
 const METRICS: Record<string, [number, number]> = {
@@ -61,7 +62,7 @@ export function Poster({
         {by[spot].map((b) => (
           <span key={b.key} className="pc-badge" style={{ height: boxH }}>
             {b.image ? (
-              <img src={b.image} alt={b.text || b.key} title={b.text || b.key} style={{ height: boxH * artScale, maxWidth: width * 0.6 }} />
+              <img src={b.image} alt={b.text || b.key} title={b.text || b.key} style={{ height: boxH * (b.rating ? 1 : artScale), maxWidth: width * 0.6 }} />
             ) : (
               <span className="pc-text" style={{ fontSize: fontPx, padding: `0 ${fontPx * 0.45}px`, height: boxH * 0.86 }}>{b.text || b.key}</span>
             )}

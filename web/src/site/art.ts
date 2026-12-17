@@ -22,14 +22,13 @@ export function artURL(imageURL: string, plate: Plate | undefined, look: Look | 
   return "/api/badge-art?" + q.toString();
 }
 
-/** fallback swaps a drawn badge for its own image when drawing failed. */
+/** fallback swaps a drawn badge for its own image when drawing failed. It
+ * checks the address that failed, not a flag on the element: an element
+ * reused for another look falls back again, and raw failing stops there. */
 export function fallback(raw: string) {
   return (e: React.SyntheticEvent<HTMLImageElement>) => {
     const img = e.currentTarget;
-    if (img.dataset.raw !== "1") {
-      img.dataset.raw = "1";
-      img.src = raw;
-    }
+    if (img.getAttribute("src") !== raw) img.src = raw;
   };
 }
 

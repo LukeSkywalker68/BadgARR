@@ -105,7 +105,8 @@ export function MakeMany({ title, items, neon, packUrl, packName, onDone, onClos
 
         <label className="mk-how">
           <span className="mk-l">Make them with</span>
-          <select className="field" value={how} onChange={(e) => setHow(e.target.value)}>
+          {/* Nothing changes while the badges are being made: they use what was set when Make was pressed. */}
+          <select className="field" value={how} disabled={busy} onChange={(e) => setHow(e.target.value)}>
             <option value="best">The best match for each{anyJoin ? " (joined where the pack has the parts)" : ""}</option>
             {anyJoin && <option value="join">The pack's own badges, joined</option>}
             <optgroup label="Creator templates">
@@ -123,15 +124,15 @@ export function MakeMany({ title, items, neon, packUrl, packName, onDone, onClos
             const joined = d.pic.startsWith("join:");
             return (
               <div key={i.id} className={"mk-item" + (on[i.id] ? "" : " off")}>
-                <label className="mk-check"><input type="checkbox" checked={!!on[i.id]} onChange={(e) => setOn({ ...on, [i.id]: e.target.checked })} /> <b>{i.label}</b></label>
+                <label className="mk-check"><input type="checkbox" checked={!!on[i.id]} disabled={busy} onChange={(e) => setOn({ ...on, [i.id]: e.target.checked })} /> <b>{i.label}</b></label>
                 <Preview d={d} />
                 <div className="mk-itemwords">
                   {joined ? (
                     <span className="muted small">{i.parts!.map((p) => p.name).join(" + ")}, joined</span>
                   ) : (
                     <>
-                      <input className="field" value={words[i.id].main} maxLength={40} aria-label={i.label + " text"} onChange={(e) => setWords({ ...words, [i.id]: { ...words[i.id], main: e.target.value } })} />
-                      <input className="field" value={words[i.id].sub} maxLength={40} placeholder="Second text" aria-label={i.label + " second text"} onChange={(e) => setWords({ ...words, [i.id]: { ...words[i.id], sub: e.target.value } })} />
+                      <input className="field" value={words[i.id].main} maxLength={40} disabled={busy} aria-label={i.label + " text"} onChange={(e) => setWords({ ...words, [i.id]: { ...words[i.id], main: e.target.value } })} />
+                      <input className="field" value={words[i.id].sub} maxLength={40} placeholder="Second text" disabled={busy} aria-label={i.label + " second text"} onChange={(e) => setWords({ ...words, [i.id]: { ...words[i.id], sub: e.target.value } })} />
                     </>
                   )}
                   {!joined && <span className="muted small">With the {way}</span>}
