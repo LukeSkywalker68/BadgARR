@@ -59,7 +59,7 @@ func (a *App) startSession(w http.ResponseWriter, r *http.Request, u *User) erro
 	if err := a.store.CreateSession(r.Context(), hashToken(token), u.ID, sessionTTL); err != nil {
 		return err
 	}
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ // NOSONAR: Secure follows the address in use (a.secure); BadgARR also runs on plain http at home
 		Name: sessionCookie, Value: token, Path: "/", HttpOnly: true, Secure: a.secure(r),
 		SameSite: http.SameSiteLaxMode, MaxAge: int(sessionTTL.Seconds()),
 	})
@@ -268,6 +268,6 @@ func (a *App) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		a.store.DeleteSession(r.Context(), hashToken(c.Value))
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: a.secure(r), SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: a.secure(r), SameSite: http.SameSiteLaxMode}) // NOSONAR: Secure follows the address in use (a.secure); BadgARR also runs on plain http at home
 	writeJSON(w, http.StatusOK, map[string]string{"message": "Signed out."})
 }

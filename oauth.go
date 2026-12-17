@@ -67,7 +67,7 @@ func (a *App) oauthStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	state, verifier := randomToken(), randomToken()
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ // NOSONAR: Secure follows the address in use (a.secure); BadgARR also runs on plain http at home
 		Name: stateCookie, Value: p.name + "." + state + "." + verifier, Path: "/auth/", HttpOnly: true,
 		Secure: a.secure(r), SameSite: http.SameSiteLaxMode, MaxAge: 600,
 	})
@@ -98,7 +98,7 @@ func (a *App) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := r.Cookie(stateCookie)
-	http.SetCookie(w, &http.Cookie{Name: stateCookie, Value: "", Path: "/auth/", MaxAge: -1, HttpOnly: true, Secure: a.secure(r), SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: stateCookie, Value: "", Path: "/auth/", MaxAge: -1, HttpOnly: true, Secure: a.secure(r), SameSite: http.SameSiteLaxMode}) // NOSONAR: Secure follows the address in use (a.secure); BadgARR also runs on plain http at home
 	if err != nil {
 		fail("the sign-in took too long or cookies are blocked; try again")
 		return

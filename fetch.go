@@ -62,10 +62,14 @@ func NewFetcher(allowPrivate bool) *Fetcher {
 
 func publicIP(ip netip.Addr) bool {
 	ip = ip.Unmap()
+	// IsPrivate covers 10/8, 172.16/12, 192.168/16 and IPv6 fc00::/7.
 	return ip.IsValid() && ip.IsGlobalUnicast() && !ip.IsPrivate() && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() &&
-		!netip.MustParsePrefix("100.64.0.0/10").Contains(ip) && // carrier-grade NAT / Tailscale
-		!netip.MustParsePrefix("fc00::/7").Contains(ip)
+		!sharedAddressSpace.Contains(ip)
 }
+
+// sharedAddressSpace (100.64.0.0/10) is carrier-grade NAT and Tailscale:
+// not the public internet, and not covered by IsPrivate. It is blocked.
+var sharedAddressSpace = netip.MustParsePrefix("100.64.0.0/10") // NOSONAR: a range that is blocked, not an address that is used
 
 // Get downloads rawURL, at most limit bytes.
 func (f *Fetcher) Get(ctx context.Context, rawURL string, limit int64) ([]byte, error) {

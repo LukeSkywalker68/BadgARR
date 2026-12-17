@@ -205,7 +205,9 @@ func (p *pairer) Start(ctx context.Context, rawURL string) (PairState, error) {
 	if expires.IsZero() {
 		expires = time.Now().Add(15 * time.Minute)
 	}
-	runCtx, stop := context.WithCancel(context.Background())
+	// The run outlives the request that starts it (the page polls it), so it
+	// keeps the request's values but not its cancellation.
+	runCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
 	run := &pairRun{
 		state:      PairState{BadgarrURL: base, UserCode: start.UserCode, VerifyURL: verify, ExpiresAt: expires, State: statePending},
 		deviceCode: start.DeviceCode,

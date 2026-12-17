@@ -8,6 +8,7 @@ import (
 	_ "image/gif" // register decoders for image.Decode
 	_ "image/jpeg"
 	"image/png"
+	"math"
 
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
@@ -49,7 +50,7 @@ func normalizeBadge(data []byte) ([]byte, error) {
 // draws every image badge at one height, so a smaller scale shows a smaller
 // badge.
 func normalizeBadgeScaled(data []byte, scale float64) ([]byte, error) {
-	if scale < minImageScale || scale > maxImageScale || scale != scale {
+	if scale < minImageScale || scale > maxImageScale || math.IsNaN(scale) {
 		return nil, fmt.Errorf("image scale %.2f is outside %.2f to %.2f", scale, minImageScale, maxImageScale)
 	}
 	src, _, err := badgekit.DecodeImage(data)

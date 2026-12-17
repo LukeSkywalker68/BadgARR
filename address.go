@@ -81,7 +81,7 @@ func validHost(h string) bool {
 			return false
 		}
 	}
-	u, err := url.Parse("http://" + h)
+	u, err := url.Parse("//" + h) // only the host part is parsed
 	return err == nil && u.Host == h && u.Hostname() != ""
 }
 

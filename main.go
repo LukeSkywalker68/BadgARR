@@ -395,7 +395,7 @@ func healthcheck() int {
 		addr = "127.0.0.1" + addr
 	}
 	c := http.Client{Timeout: 3 * time.Second}
-	resp, err := c.Get("http://" + addr + "/healthz")
+	resp, err := c.Get("http://" + addr + "/healthz") // NOSONAR: a health check of this server on loopback, which speaks plain http
 	if err != nil {
 		return 1
 	}

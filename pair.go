@@ -179,11 +179,11 @@ func scanPairing(row interface{ Scan(...any) error }) (*Pairing, error) {
 }
 
 func (s *Store) PairingByCode(ctx context.Context, codeHash string) (*Pairing, error) {
-	return scanPairing(s.db.QueryRowContext(ctx, `SELECT `+pairCols+` FROM pairings WHERE code_hash = ?`, codeHash))
+	return scanPairing(s.db.QueryRowContext(ctx, `SELECT `+pairCols+` FROM pairings WHERE code_hash = ?`, codeHash)) // NOSONAR: built only from constants; values go in as ? parameters
 }
 
 func (s *Store) PairingByDevice(ctx context.Context, deviceHash string) (*Pairing, error) {
-	return scanPairing(s.db.QueryRowContext(ctx, `SELECT `+pairCols+` FROM pairings WHERE device_hash = ?`, deviceHash))
+	return scanPairing(s.db.QueryRowContext(ctx, `SELECT `+pairCols+` FROM pairings WHERE device_hash = ?`, deviceHash)) // NOSONAR: built only from constants; values go in as ? parameters
 }
 
 // DecidePairing approves (serverID > 0) or denies a pending request.

@@ -591,7 +591,9 @@ func (a *siloAuth) Connect(ctx context.Context, c *SiloClient) (ConnectState, er
 	if expires.IsZero() {
 		expires = time.Now().Add(15 * time.Minute)
 	}
-	runCtx, stop := context.WithCancel(context.Background())
+	// The run outlives the request that starts it (the page polls it), so it
+	// keeps the request's values but not its cancellation.
+	runCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
 	run := &connectRun{
 		state: ConnectState{
 			UserCode: start.UserCode, Code: code, ActivatePath: "/activate?code=" + code,

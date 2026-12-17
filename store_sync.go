@@ -262,7 +262,7 @@ func scanServer(row interface{ Scan(...any) error }) (*Server, error) {
 }
 
 func (s *Store) Servers(ctx context.Context, userID int64) ([]*Server, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+serverCols+` FROM servers WHERE user_id = ? ORDER BY created_at`, userID)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+serverCols+` FROM servers WHERE user_id = ? ORDER BY created_at`, userID) // NOSONAR: built only from constants; values go in as ? parameters
 	if err != nil {
 		return nil, err
 	}
@@ -279,11 +279,11 @@ func (s *Store) Servers(ctx context.Context, userID int64) ([]*Server, error) {
 }
 
 func (s *Store) Server(ctx context.Context, userID, id int64) (*Server, error) {
-	return scanServer(s.db.QueryRowContext(ctx, `SELECT `+serverCols+` FROM servers WHERE id = ? AND user_id = ?`, id, userID))
+	return scanServer(s.db.QueryRowContext(ctx, `SELECT `+serverCols+` FROM servers WHERE id = ? AND user_id = ?`, id, userID)) // NOSONAR: built only from constants; values go in as ? parameters
 }
 
 func (s *Store) ServerByToken(ctx context.Context, tokenHash string) (*Server, error) {
-	v, err := scanServer(s.db.QueryRowContext(ctx, `SELECT `+serverCols+` FROM servers WHERE token_hash = ?`, tokenHash))
+	v, err := scanServer(s.db.QueryRowContext(ctx, `SELECT `+serverCols+` FROM servers WHERE token_hash = ?`, tokenHash)) // NOSONAR: built only from constants; values go in as ? parameters
 	if v != nil {
 		v.tokenHash = tokenHash
 	}
