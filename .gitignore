@@ -7,3 +7,4 @@
 /plugin/dist/
 /web/*.tsbuildinfo
 /plugin/plugin
+coverage.out

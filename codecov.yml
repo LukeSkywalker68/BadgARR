@@ -1,0 +1,12 @@
+# Codecov (https://codecov.io/gh/LukeSkywalker68/BadgARR) shows the test
+# coverage that CI uploads. Its checks only inform: a small drop in coverage
+# never marks a commit as failed. No comments on pull requests.
+coverage:
+  status:
+    project:
+      default:
+        informational: true
+    patch:
+      default:
+        informational: true
+comment: false
