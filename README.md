@@ -12,6 +12,7 @@
   <a href="web/package.json"><img src="https://img.shields.io/badge/react-19-61DAFB?logo=react&amp;logoColor=black" alt="React 19"></a>
   <a href="https://sonarcloud.io/summary/new_code?id=LukeSkywalker68_BadgARR"><img src="https://sonarcloud.io/api/project_badges/measure?project=LukeSkywalker68_BadgARR&amp;metric=alert_status" alt="Quality Gate Status"></a>
   <a href="https://codecov.io/gh/LukeSkywalker68/BadgARR"><img src="https://codecov.io/gh/LukeSkywalker68/BadgARR/graph/badge.svg" alt="Codecov test coverage"></a>
+  <a href="https://snyk.io"><img src="https://snyk.io/test/github/LukeSkywalker68/BadgARR/badge.svg" alt="Snyk security: monitored"></a>
   <a href="https://github.com/LukeSkywalker68/BadgARR/pulls?q=is%3Apr+reviewed-by%3Acoderabbitai%5Bbot%5D"><img src="https://img.shields.io/coderabbit/prs/github/LukeSkywalker68/BadgARR?labelColor=171717&amp;color=FF570A&amp;label=CodeRabbit+Reviews&amp;logo=coderabbit&amp;logoColor=FF570A" alt="CodeRabbit Reviews"></a>
   <a href="https://macroscope.com"><img src="https://img.shields.io/badge/Reviewed_by-Macroscope-171717" alt="Reviewed by Macroscope"></a>
   <a href="https://github.com/features/copilot"><img src="https://img.shields.io/badge/Reviewed_by-GitHub_Copilot-181717?logo=githubcopilot&amp;logoColor=white" alt="Reviewed by GitHub Copilot"></a>
