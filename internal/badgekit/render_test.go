@@ -135,3 +135,21 @@ func TestParseColorAndLook(t *testing.T) {
 		t.Error("Look.Check")
 	}
 }
+
+// A badge wider than 8:1 is narrowed to 8:1 but keeps the standard height,
+// so it lines up with the other badges.
+func TestVeryWideBadgeKeepsStandardHeight(t *testing.T) {
+	src := image.NewRGBA(image.Rect(0, 0, 1000, 100))
+	for y := 0; y < 100; y++ {
+		for x := 0; x < 1000; x++ {
+			src.Set(x, y, color.NRGBA{200, 30, 30, 255})
+		}
+	}
+	cfg, err := png.DecodeConfig(bytes.NewReader(mustRender(t, src, nil, Look{})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Height != ArtHeight || cfg.Width > 8*ArtHeight {
+		t.Errorf("rendered %d×%d, want height %d and width at most %d", cfg.Width, cfg.Height, ArtHeight, 8*ArtHeight)
+	}
+}

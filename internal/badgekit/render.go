@@ -179,7 +179,16 @@ func scaledTo(src image.Image, box image.Rectangle, h int) *image.RGBA {
 // would have inside a plate, on a transparent canvas of the same height.
 func drawOwnPlate(src image.Image, box image.Rectangle, own bool) *image.RGBA {
 	if own {
-		return scaledTo(src, box, ArtHeight)
+		art := scaledTo(src, box, ArtHeight)
+		if art.Bounds().Dy() == ArtHeight {
+			return art
+		}
+		// A very wide badge was narrowed to 8:1 and so came out shorter:
+		// centre it on a canvas of the standard height, like the others.
+		out := image.NewRGBA(image.Rect(0, 0, art.Bounds().Dx(), ArtHeight))
+		at := image.Pt(0, (ArtHeight-art.Bounds().Dy())/2)
+		draw.Draw(out, art.Bounds().Add(at), art, image.Point{}, draw.Over)
+		return out
 	}
 	logo := scaledTo(src, box, int(math.Round(ArtHeight*logoShare)))
 	pad := int(math.Round(ArtHeight * padShare / 2))
