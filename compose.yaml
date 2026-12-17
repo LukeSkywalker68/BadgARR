@@ -1,7 +1,8 @@
 # BadgARR stack. Works with `docker compose up -d` (settings from a .env file
 # next to it) or as a Git stack in Dockhand / Portainer (settings in the
-# stack's environment variables). Only BADGARR_BASE_URL is required; every
-# setting is explained in .env.example and in the README.
+# stack's environment variables). Nothing is required: BadgARR uses the
+# address you open it at. Every setting is explained in .env.example and in
+# the README.
 services:
   badgarr:
     image: ghcr.io/lukeskywalker68/badgarr:${BADGARR_TAG:-latest}
@@ -14,7 +15,7 @@ services:
     ports:
       - "${BADGARR_PORT:-7979}:7979"
     environment:
-      BADGARR_BASE_URL: ${BADGARR_BASE_URL:?Set BADGARR_BASE_URL to the address you open Badgarr at, e.g. http://192.168.1.10:7979}
+      BADGARR_BASE_URL: ${BADGARR_BASE_URL:-}
       BADGARR_SIGNUPS: ${BADGARR_SIGNUPS:-closed}
       BADGARR_ALLOWED_EMAILS: ${BADGARR_ALLOWED_EMAILS:-}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}

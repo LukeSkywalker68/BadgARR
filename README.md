@@ -137,13 +137,14 @@ Run it:
 docker run -d \
   --name badgarr \
   -p 7979:7979 \
-  -e BADGARR_BASE_URL=http://192.168.1.10:7979 \
   -v badgarr-data:/data \
   --restart unless-stopped \
   ghcr.io/lukeskywalker68/badgarr:latest
 ```
 
-Set `BADGARR_BASE_URL` to the address you will open BadgARR at.
+Then open `http://<your-server-ip>:7979`. BadgARR builds its links (sync, pairing, sign-in) from
+the address you open it at, so there is no IP address or port to set. To fix one address, such as
+your domain, add `-e BADGARR_BASE_URL=https://badges.example.com`.
 
 > [!NOTE]
 > The image runs as a non-root user (UID `65532`) and has no shell. A named volume such as
@@ -163,7 +164,7 @@ Set `BADGARR_BASE_URL` to the address you will open BadgARR at.
 mkdir badgarr && cd badgarr
 curl -fsSLO https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/main/compose.yaml
 curl -fsSL -o .env https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/main/.env.example
-nano .env    # set BADGARR_BASE_URL, e.g. http://192.168.1.10:7979
+nano .env    # optional: every setting has a default
 docker compose up -d
 ```
 
@@ -180,7 +181,7 @@ services:
     ports:
       - "${BADGARR_PORT:-7979}:7979"
     environment:
-      BADGARR_BASE_URL: ${BADGARR_BASE_URL:?Set BADGARR_BASE_URL to the address you open Badgarr at, e.g. http://192.168.1.10:7979}
+      BADGARR_BASE_URL: ${BADGARR_BASE_URL:-}
       BADGARR_SIGNUPS: ${BADGARR_SIGNUPS:-closed}
       BADGARR_ALLOWED_EMAILS: ${BADGARR_ALLOWED_EMAILS:-}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
@@ -214,12 +215,12 @@ Create a stack from Git:
 - Branch: `main`
 - Compose file: `compose.yaml`
 
-In the stack's environment variables, set at least `BADGARR_BASE_URL`. Mark
-`GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_SECRET` and `SMTP_PASSWORD` as secrets.
+No environment variables are needed. If you add `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_SECRET`
+or `SMTP_PASSWORD`, mark them as secrets.
 
 ### First sign-in
 
-Open your `BADGARR_BASE_URL` and sign in with your email address. Until you set up email (the
+Open BadgARR (`http://<your-server-ip>:7979`, or your domain) and sign in with your email address. Until you set up email (the
 `SMTP_` settings), the 6-digit code is written to the log:
 
 ```bash
@@ -263,16 +264,16 @@ profiles and servers live in the `badgarr-data` volume and are kept.
 
 ### Settings
 
-Only `BADGARR_BASE_URL` is required. The rest go in `.env` (or the stack's variables); see
+Every setting is optional. They go in `.env` (or the stack's variables); see
 [`.env.example`](.env.example).
 
 | Variable | Meaning |
 | --- | --- |
-| `BADGARR_BASE_URL` | The address people open. Sign-in callbacks, pairing and sync links use it. |
+| `BADGARR_BASE_URL` | Optional. One fixed address, such as `https://badges.example.com`. Empty (default): the address you open BadgARR at is used for sync links, pairing and sign-in callbacks. Set it for GitHub or Google sign-in, or when a proxy hides the address. |
 | `BADGARR_SIGNUPS` | `closed` (default) or `open`. |
 | `BADGARR_ALLOWED_EMAILS` | Comma-separated addresses that may sign up while sign-ups are closed. |
-| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Sign in with GitHub: a [GitHub OAuth app](https://github.com/settings/developers) with the callback `<BASE_URL>/auth/github/callback`. |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Sign in with Google: an [OAuth client](https://console.cloud.google.com/apis/credentials) (Web application) with the redirect URI `<BASE_URL>/auth/google/callback`. |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Sign in with GitHub: a [GitHub OAuth app](https://github.com/settings/developers) with the callback `<your address>/auth/github/callback`. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Sign in with Google: an [OAuth client](https://console.cloud.google.com/apis/credentials) (Web application) with the redirect URI `<your address>/auth/google/callback`. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Email for sign-in codes (port 587 STARTTLS or 465 TLS). Without it, codes go to the log. |
 | `SMTP_ALLOW_PLAINTEXT` | `1` to allow a relay on another machine that offers no STARTTLS. Off by default: codes are never sent unencrypted. |
 | `BADGARR_TRUST_PROXY` | `1` behind a reverse proxy or Cloudflare Tunnel. The forwarded address is believed only from a trusted proxy. |
@@ -287,9 +288,13 @@ Only `BADGARR_BASE_URL` is required. The rest go in `.env` (or the stack's varia
 
 BadgARR is built to be public, but sync links are secrets, so put it behind HTTPS first. A simple
 way is a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
-to `http://badgarr:7979`, with `BADGARR_BASE_URL=https://your.domain` and `BADGARR_TRUST_PROXY=1`.
-Any reverse proxy works the same way. If the proxy is not on the same Docker network or machine,
-list its address in `BADGARR_TRUSTED_PROXIES`.
+to `http://badgarr:7979`, with `BADGARR_TRUST_PROXY=1`. Any reverse proxy works the same way. If
+the proxy is not on the same Docker network or machine, list its address in
+`BADGARR_TRUSTED_PROXIES`.
+
+BadgARR learns the `https://your.domain` address from the proxy (`X-Forwarded-Proto`, and the
+`Host` or `X-Forwarded-Host` header). If links show the proxy's inner address instead, such as
+`http://badgarr:7979`, set `BADGARR_BASE_URL=https://your.domain`.
 
 Until BadgARR has HTTPS, the plug-in page in Silo shows a warning that the link is plain `http`.
 
@@ -310,7 +315,7 @@ go test ./...
 go build -o badgarr .
 
 # Run it on :7979
-BADGARR_DATA=./data BADGARR_BASE_URL=http://localhost:7979 ./badgarr
+BADGARR_DATA=./data ./badgarr
 ```
 
 More commands:
@@ -337,7 +342,7 @@ repository index.
 - **Guide**: [docs/guide.md](docs/guide.md), step by step with screenshots.
 - **How the parts talk**: [docs/connect.md](docs/connect.md).
 - **The plug-in**: [plugin/README.md](plugin/README.md).
-- **Web UI**: `http://localhost:7979`, or your `BADGARR_BASE_URL`.
+- **Web UI**: `http://localhost:7979`, or `http://<your-server-ip>:7979`.
 - **Username and password**: none. Sign in with your email; the first account is the admin.
 
 ## Contributing
@@ -369,7 +374,7 @@ you post them.
 
 - **Secrets are stored as hashes.** Sessions, sign-in codes, BadgARR keys and pairing codes are
   random, and the database keeps only their SHA-256 hashes.
-- **Cookies** are HttpOnly and SameSite, and Secure when `BADGARR_BASE_URL` is HTTPS.
+- **Cookies** are HttpOnly and SameSite, and Secure when BadgARR is reached over HTTPS.
 - **Cross-site protection**: every change needs the site's own `X-Badgarr` request header, which a
   form or link on another site cannot send.
 - **Sign-in limits**: codes expire after 10 minutes and allow 5 tries. Sign-in and pairing are

@@ -35,13 +35,8 @@ curl -fsSLO https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/main/compo
 curl -fsSL -o .env https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/main/.env.example
 ```
 
-Open `.env` and set the one required value: the address you will open BadgARR at.
-
-```bash
-BADGARR_BASE_URL=http://192.168.1.10:7979
-```
-
-Then start it:
+Nothing in `.env` has to change: BadgARR uses the address you open it at, so there is no IP
+address or port to type in. Start it:
 
 ```bash
 docker compose up -d
@@ -62,7 +57,7 @@ services:
     ports:
       - "${BADGARR_PORT:-7979}:7979"
     environment:
-      BADGARR_BASE_URL: ${BADGARR_BASE_URL:?Set BADGARR_BASE_URL to the address you open Badgarr at, e.g. http://192.168.1.10:7979}
+      BADGARR_BASE_URL: ${BADGARR_BASE_URL:-}
       BADGARR_SIGNUPS: ${BADGARR_SIGNUPS:-closed}
       BADGARR_ALLOWED_EMAILS: ${BADGARR_ALLOWED_EMAILS:-}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
@@ -92,18 +87,17 @@ volumes:
 
 ```bash
 docker run -d --name badgarr -p 7979:7979 \
-  -e BADGARR_BASE_URL=http://192.168.1.10:7979 \
   -v badgarr-data:/data --restart unless-stopped \
   ghcr.io/lukeskywalker68/badgarr:latest
 ```
 
 **With Dockhand or Portainer**, create a stack from Git instead: repository
-`https://github.com/LukeSkywalker68/BadgARR`, branch `main`, compose file `compose.yaml`, and set
-`BADGARR_BASE_URL` in the stack's environment variables.
+`https://github.com/LukeSkywalker68/BadgARR`, branch `main`, compose file `compose.yaml`. No
+environment variables are needed.
 
 ## 2. Sign in
 
-Open the address you set and choose **Sign in**. Enter your email address. Until you set up email
+Open BadgARR, such as `http://192.168.1.10:7979`, and choose **Sign in**. Enter your email address. Until you set up email
 (the `SMTP_` settings), the 6-digit code is written to the log:
 
 ```bash
@@ -242,7 +236,7 @@ shape and border, then **Apply** it or **Customize first**.
 | BadgARR keeps restarting with a host folder as `/data` | The container runs as UID `65532`. Run `sudo chown 65532:65532` on the folder, or use a named volume. |
 | The sign-in code never arrives | Without the `SMTP_` settings, the code is in `docker logs badgarr`. |
 | **Connect to Silo: Silo … did not answer in time** on the plug-in page | Silo was busy (a library scan, for example) or the plug-in reached Silo the long way round, through its public address. In **Set up once**, set **Silo address** to Silo's local address, such as `http://127.0.0.1:8090`. |
-| The server stays **Waiting for Silo** in BadgARR | The plug-in hasn't checked in. Check its key in **Set up once**, and that Silo can reach `BADGARR_BASE_URL`. |
+| The server stays **Waiting for Silo** in BadgARR | The plug-in hasn't checked in. Check its key in **Set up once**, and that Silo can reach the BadgARR address in the link. |
 | A pack hosted on your own network won't open | Set `BADGARR_ALLOW_PRIVATE_FETCH=1`. |
 | The plug-in says **Skipped …: that address is on a private network** | The badge image is hosted on your own network. Turn on **Allow badge images from private addresses** in **Set up once**. |
 | The plug-in says **The plug-in signed in to Silo at …, but Silo's address is now …** | The Silo address changed, so the old sign-in is not sent to it. Press **Connect to Silo** to sign in again. |

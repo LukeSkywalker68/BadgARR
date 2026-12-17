@@ -46,7 +46,13 @@ Pairing gives the plug-in its secret sync link without copying it by hand.
 | `POST /api/pair/approve` | signed-in browser | `{"code","serverId"?,"name","profileId","locked"}` | `{"server"}`: a new server, or `serverId`'s with a new link |
 | `POST /api/pair/deny` | signed-in browser | `{"code"}` | `{}` |
 
-`verifyUrl` is `<website>/#/pair?code=12345678`. A request lives 15 minutes. Codes and device
+`verifyUrl` is `<website>/#/pair?code=12345678`. A request lives 15 minutes.
+
+`<website>` is `BADGARR_BASE_URL` when it is set. Otherwise it is the address the caller used
+to reach the website: the browser for links shown on the website, the plug-in for `verifyUrl`,
+the pairing answer's link and the payload's `url`. A proxy on a loopback or private address (or in
+`BADGARR_TRUSTED_PROXIES`) may name it with `X-Forwarded-Proto` and `X-Forwarded-Host`. The
+address is not part of any revision. Codes and device
 codes are stored only as hashes. `/pair/start` and `/pair/poll` are rate-limited per address.
 
 ## 3. The sync link
