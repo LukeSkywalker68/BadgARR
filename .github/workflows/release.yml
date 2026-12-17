@@ -9,11 +9,26 @@
 # In Silo: Admin > Plugins > Repositories > Add repository, URL:
 #   https://raw.githubusercontent.com/<owner>/<repo>/main/repository.json
 # (https://github.com/<owner>/<repo>/releases/latest/download/repository.json works too.)
+#
+# If a release was published but copying its index to main failed, run this
+# workflow by hand (Actions › Release › Run workflow) with the release's tag:
+# it copies that release's own repository.json to main and builds nothing.
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag whose repository.json to copy to main again, such as v0.3.0"
+        required: true
+        type: string
+
+# One release run at a time, so two indexes never race to main.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -22,6 +37,7 @@ permissions:
 
 jobs:
   plugin:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -103,3 +119,27 @@ jobs:
 
       - name: Publish the index on the main branch
         run: .github/scripts/publish-index.sh plugin/dist/repository.json "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY"
+
+  # Manual runs only: put an existing release's index on main again.
+  index:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the release's repository index
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9][0-9A-Za-z.+-]*$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
+          mkdir -p "$RUNNER_TEMP/index"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern repository.json --dir "$RUNNER_TEMP/index"
+          test "$(jq -r '.plugins[0].tag' "$RUNNER_TEMP/index/repository.json")" = "$TAG"
+
+      - name: Publish the index on the main branch
+        env:
+          TAG: ${{ inputs.tag }}
+        run: .github/scripts/publish-index.sh "$RUNNER_TEMP/index/repository.json" "$TAG" "$GITHUB_REPOSITORY"
