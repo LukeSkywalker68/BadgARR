@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 )
@@ -87,14 +88,15 @@ func badgeSettingsOf(doc map[string]any) BadgeSettings {
 }
 
 // withScale completes settings with the scale the imported images were
-// drawn at: below 1, the level is Silo's 75% times that scale.
+// drawn at: below 1, the level is Silo's stored size times that scale (75%
+// times it, as the plug-in sets sizes below 75%).
 func (bs *BadgeSettings) withScale(scale float64) {
 	if scale <= 0 {
 		return
 	}
 	bs.ImageScale = scale
 	if scale < badgekit.MaxImageScale {
-		bs.Level = math.Round(badgekit.MinStyleSize*scale*100) / 100
+		bs.Level = math.Round(bs.Size*scale*100) / 100
 	}
 }
 
@@ -128,41 +130,126 @@ func rescalable(images []OverlayImage) []OverlayImage {
 	return out
 }
 
-// currentImageScale measures a few imported images and returns the most
-// common scale (a very wide badge alone can read low).
+// drawnScales is the artwork scale of each badge image this plug-in
+// uploaded, by ref. A ref names the stored bytes, so an image's scale never
+// changes. The Syncer keeps them in instance state (scalesKey); measuring
+// (measureImageScale) is the fallback for images uploaded before that.
+var drawnScales = struct {
+	sync.Mutex
+	m map[string]float64
+}{m: map[string]float64{}}
+
+// recordedScale is the scale ref was uploaded at, if the plug-in knows it.
+func recordedScale(ref string) (float64, bool) {
+	drawnScales.Lock()
+	defer drawnScales.Unlock()
+	s, ok := drawnScales.m[ref]
+	return s, ok
+}
+
+// recordScales remembers the scales of uploaded images (ref -> scale).
+func recordScales(add map[string]float64) {
+	drawnScales.Lock()
+	defer drawnScales.Unlock()
+	for ref, s := range add {
+		if s >= minImageScale && s <= maxImageScale {
+			drawnScales.m[ref] = s
+		}
+	}
+}
+
+// keptScales forgets the scales of images outside keep (nil keeps all) and
+// returns a copy of the rest, to save.
+func keptScales(keep map[string]bool) map[string]float64 {
+	drawnScales.Lock()
+	defer drawnScales.Unlock()
+	out := map[string]float64{}
+	for ref, s := range drawnScales.m {
+		if keep != nil && !keep[ref] {
+			delete(drawnScales.m, ref)
+			continue
+		}
+		out[ref] = s
+	}
+	return out
+}
+
+// valueImageRefs is every image ref a badge value of doc shows.
+func valueImageRefs(doc map[string]any) map[string]bool {
+	out := map[string]bool{}
+	items, _ := doc["items"].(map[string]any)
+	for _, raw := range items {
+		item, _ := raw.(map[string]any)
+		vi, _ := item["valueImages"].(map[string]any)
+		for _, r := range vi {
+			if ref, ok := r.(string); ok && ref != "" {
+				out[ref] = true
+			}
+		}
+	}
+	return out
+}
+
+// currentImageScale is the scale the badge images Silo shows now were drawn
+// at (docImageScale); 1 when it shows none of this plug-in's.
 func currentImageScale(ctx context.Context, client *SiloClient) (float64, error) {
 	cfg, err := client.OverlayConfig(ctx)
 	if err != nil {
 		return 0, err
 	}
-	return imageScaleOf(ctx, client, cfg.Images), nil
+	stored, _, err := client.StoredCardOverlays(ctx)
+	if err != nil {
+		return 0, err
+	}
+	doc, err := decodeDocument(stored)
+	if err != nil {
+		return 0, err
+	}
+	scale, _ := docImageScale(ctx, client, cfg.Images, doc)
+	return scale, nil
 }
 
-func imageScaleOf(ctx context.Context, client *SiloClient, images []OverlayImage) float64 {
-	imgs := rescalable(images)
-	if len(imgs) == 0 {
-		return badgekit.MaxImageScale
+// maxMeasured is how many images docImageScale downloads to measure.
+const maxMeasured = 6
+
+// docImageScale is the most common artwork scale of the imported images
+// doc's badge values show (a very wide badge alone can read low), and how
+// many images voted. Images in the library that no badge shows do not
+// count. A scale the plug-in recorded at upload wins; other images are
+// measured, up to maxMeasured. No image: 1.
+func docImageScale(ctx context.Context, client *SiloClient, images []OverlayImage, doc map[string]any) (float64, int) {
+	shown := valueImageRefs(doc)
+	var refs []string
+	for _, img := range rescalable(images) {
+		if shown[img.Ref] {
+			refs = append(refs, img.Ref)
+		}
 	}
-	if len(imgs) > 6 {
-		imgs = imgs[:6]
-	}
+	sort.Strings(refs)
 	votes := map[float64]int{}
-	best, bestVotes := badgekit.MaxImageScale, 0
-	for _, img := range imgs {
-		data, err := client.DownloadImage(ctx, img.Ref)
-		if err != nil {
-			continue
+	best, bestVotes, total, measured := badgekit.MaxImageScale, 0, 0, 0
+	for _, ref := range refs {
+		scale, ok := recordedScale(ref)
+		if !ok {
+			if measured >= maxMeasured {
+				continue
+			}
+			measured++
+			data, err := client.DownloadImage(ctx, ref)
+			if err != nil {
+				continue
+			}
+			if scale, err = measureImageScale(data); err != nil {
+				continue
+			}
 		}
-		scale, err := measureImageScale(data)
-		if err != nil {
-			continue
-		}
+		total++
 		votes[scale]++
 		if votes[scale] > bestVotes || (votes[scale] == bestVotes && scale < best) {
 			best, bestVotes = scale, votes[scale]
 		}
 	}
-	return best
+	return best, total
 }
 
 // LibraryImage is one image of Silo's badge library this plug-in imported.
@@ -535,7 +622,8 @@ func ReadCurrent(ctx context.Context, client *SiloClient) (*Current, error) {
 		return nil, err
 	}
 	bs := badgeSettingsOf(doc)
-	bs.withScale(imageScaleOf(ctx, client, cfg.Images))
+	scale, _ := docImageScale(ctx, client, cfg.Images, doc)
+	bs.withScale(scale)
 	known := map[string]bool{}
 	for _, img := range cfg.Images {
 		known[img.Ref] = true

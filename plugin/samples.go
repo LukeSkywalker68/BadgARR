@@ -282,9 +282,12 @@ func (s *Syncer) sendSamples(ctx context.Context, link string, items []badgekit.
 }
 
 // maybeSamples sends fresh samples after a good check, at most every
-// samplesEvery (or now, when forced), in the background.
-func (s *Syncer) maybeSamples(link string, force bool) {
-	if s.collect == nil || link == "" {
+// samplesEvery (or now, when forced), in the background. They are read and
+// sent only while the check's fence holds: not to a link that was unlinked
+// or replaced, nor from a Silo the settings no longer name.
+func (s *Syncer) maybeSamples(f fence, force bool) {
+	link := f.link
+	if s.collect == nil || link == "" || !s.holds(context.Background(), f) {
 		return
 	}
 	s.mu.Lock()
@@ -295,17 +298,19 @@ func (s *Syncer) maybeSamples(link string, force bool) {
 	}
 	s.sampling = true
 	s.st.SamplesSent = time.Now() // a failure waits for the next round too
+	// Unlink and a new pairing cancel the job (halt).
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	s.stopSamples = cancel
 	s.mu.Unlock()
 	go func() {
 		defer func() {
 			s.mu.Lock()
-			s.sampling = false
+			s.sampling, s.stopSamples = false, nil
 			s.mu.Unlock()
 		}()
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		defer cancel()
 		client := s.rt.siloClient(ctx)
-		if !client.HasCredentials() {
+		if !client.HasCredentials() || !s.holds(ctx, f) {
 			return
 		}
 		items, err := s.collect(ctx, client)
@@ -313,7 +318,7 @@ func (s *Syncer) maybeSamples(link string, force bool) {
 			s.logger.Info("no poster samples for BadgARR", "error", err)
 			return
 		}
-		if err := s.sendSamples(ctx, link, items); err != nil {
+		if err := s.guard(ctx, f)(func() error { return s.sendSamples(ctx, link, items) }); err != nil {
 			s.logger.Warn("poster samples not sent", "error", err)
 			return
 		}
@@ -341,11 +346,17 @@ type previewPoster struct {
 type posterPool struct {
 	mu     sync.Mutex
 	at     time.Time
+	gen    int // counts refreshes; a poster's number names its generation
 	cards  []catalogCard
 	images map[int][]byte
 }
 
-const posterPoolFor = 10 * time.Minute
+const (
+	posterPoolFor = 10 * time.Minute
+	// posterSlots spaces the generations in a poster's number
+	// (gen*posterSlots + index): a pool holds at most 80 titles.
+	posterSlots = 1000
+)
 
 // Random picks a title with a poster, other than skip.
 func (p *posterPool) Random(ctx context.Context, c *SiloClient, skip string) (*previewPoster, error) {
@@ -370,6 +381,7 @@ func (p *posterPool) Random(ctx context.Context, c *SiloClient, skip string) (*p
 			return nil, errors.New("Silo has no titles with posters yet")
 		}
 		p.cards, p.at, p.images = all, time.Now(), map[int][]byte{}
+		p.gen++
 	}
 	// Any title but skip; skip itself only when the pool has nothing else.
 	var others []int
@@ -385,13 +397,16 @@ func (p *posterPool) Random(ctx context.Context, c *SiloClient, skip string) (*p
 	pick := p.cards[i]
 	s := sampleOf(pick)
 	return &previewPoster{Title: s.Title, Year: s.Year, Kind: s.Kind, Series: s.Series, Season: s.Season, Episode: s.Episode,
-		Image: fmt.Sprintf("api/poster-image/%d?at=%d", i, p.at.Unix()), Badges: s.Badges, Ratings: s.Ratings}, nil
+		Image: fmt.Sprintf("api/poster-image/%d?at=%d", p.gen*posterSlots+i, p.at.Unix()), Badges: s.Badges, Ratings: s.Ratings}, nil
 }
 
-// Image is the poster of the pool's title i, read from Silo.
-func (p *posterPool) Image(ctx context.Context, c *SiloClient, i int) ([]byte, string, error) {
+// Image is the poster numbered n (Random's image address), read from
+// Silo. A number from an earlier pool names no poster: its index may now
+// be another title.
+func (p *posterPool) Image(ctx context.Context, c *SiloClient, n int) ([]byte, string, error) {
 	p.mu.Lock()
-	if i < 0 || i >= len(p.cards) {
+	i := n % posterSlots
+	if n < 0 || n/posterSlots != p.gen || i >= len(p.cards) {
 		p.mu.Unlock()
 		return nil, "", errors.New("no such poster; shuffle again")
 	}
@@ -399,7 +414,7 @@ func (p *posterPool) Image(ctx context.Context, c *SiloClient, i int) ([]byte, s
 		p.mu.Unlock()
 		return data, http.DetectContentType(data), nil
 	}
-	raw := p.cards[i].PosterURL
+	raw, gen := p.cards[i].PosterURL, p.gen
 	p.mu.Unlock()
 	uri, err := c.posterData(ctx, raw)
 	if err != nil {
@@ -410,7 +425,7 @@ func (p *posterPool) Image(ctx context.Context, c *SiloClient, i int) ([]byte, s
 		return nil, "", err
 	}
 	p.mu.Lock()
-	if p.images != nil && len(p.images) < 60 {
+	if p.gen == gen && p.images != nil && len(p.images) < 60 { // not into a newer pool
 		p.images[i] = data
 	}
 	p.mu.Unlock()

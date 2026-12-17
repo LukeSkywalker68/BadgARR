@@ -101,7 +101,19 @@ func measureImageScale(data []byte) (float64, error) {
 	if !found {
 		return 0, fmt.Errorf("the image is empty")
 	}
-	full := float64(img.Bounds().Dy()) * float64(standardHeight-2*badgeMargin) / float64(standardHeight)
+	// Two layouts. normalizeBadgeScaled leaves a badgeMargin of transparent
+	// columns left and right and draws the artwork at scale of the height
+	// inside the same margin top and bottom; a badge capped at Silo's
+	// width is only as tall as its artwork plus that margin.
+	// badgekit.RenderBadge has no margin: its artwork fills the height at
+	// scale 1 and shrinks proportionally, centred, below.
+	b := img.Bounds()
+	left, right := box.Min.X-b.Min.X, b.Max.X-box.Max.X
+	near := func(n int) bool { return n >= badgeMargin-2 && n <= badgeMargin+2 }
+	full := float64(b.Dy())
+	if near(left) && near(right) && b.Dy() <= standardHeight {
+		full -= 2 * badgeMargin
+	}
 	scale := float64(box.Dy()) / full
 	scale = float64(int(scale*20+0.5)) / 20 // to the nearest 5%
 	if scale > maxImageScale {

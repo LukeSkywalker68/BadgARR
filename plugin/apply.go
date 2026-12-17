@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -160,6 +161,29 @@ type applyResult struct {
 	skipped []string
 	// applied counts the profile's assignments Silo now shows.
 	applied int
+	// scales are the artwork scales of the images uploaded (ref -> scale).
+	scales map[string]float64
+	// shown is every image ref the written document's badge values show;
+	// nil when nothing was written.
+	shown map[string]bool
+}
+
+// writeGuard runs one write to Silo or the website, or refuses it with
+// errStale when the sync that started it no longer may write (Syncer.guard).
+type writeGuard func(write func() error) error
+
+// errStale stops a sync whose link or settings changed while it ran.
+var errStale = errors.New("the BadgARR link or the plug-in's settings changed while the sync ran, so it stopped")
+
+// uploadKey names the badge image an assignment uploads: its ArtKey (the
+// address and plate), and the PNG the website rendered of it when there is
+// one, so one address rendered two ways is two uploads.
+func uploadKey(a badgekit.Assignment) string {
+	if a.ImageData == "" {
+		return a.ArtKey()
+	}
+	sum := sha256.Sum256([]byte(a.ImageData))
+	return a.ArtKey() + "|" + hex.EncodeToString(sum[:8])
 }
 
 // runApply uploads the profile's images and writes them, the badge size
@@ -167,8 +191,12 @@ type applyResult struct {
 // Poster badges default in one write. job records progress. An image that
 // cannot be uploaded is skipped (result.skipped): its badge values keep
 // their current image, even when the profile replaces existing images.
-func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Job) (applyResult, error) {
-	var res applyResult
+// guard (nil: none) runs every upload and the write.
+func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Job, guard writeGuard) (applyResult, error) {
+	if guard == nil {
+		guard = func(write func() error) error { return write() }
+	}
+	res := applyResult{scales: map[string]float64{}}
 	refs := map[string]string{}
 	if len(req.Assignments) > 0 {
 		cfg, err := client.OverlayConfig(ctx)
@@ -186,14 +214,14 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 			return res, fmt.Errorf("image scale %.2f is outside %.2f to %.2f", scale, badgekit.MinImageScale, badgekit.MaxImageScale)
 		}
 
-		// Unique badge images (an image with another plate is another
-		// one), in assignment order.
+		// Unique badge images (an image with another plate or rendering is
+		// another one), in assignment order.
 		var urls []string
 		first := map[string]badgekit.Assignment{}
 		for _, a := range req.Assignments {
-			if _, seen := first[a.ArtKey()]; !seen {
-				urls = append(urls, a.ArtKey())
-				first[a.ArtKey()] = a
+			if _, seen := first[uploadKey(a)]; !seen {
+				urls = append(urls, uploadKey(a))
+				first[uploadKey(a)] = a
 			}
 		}
 		if len(cfg.Images)+len(urls) > maxLibrarySize {
@@ -204,7 +232,8 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 		job.mu.Unlock()
 
 		var refsMu sync.Mutex
-		failures := map[string]string{} // art key -> why its upload failed
+		failures := map[string]string{} // upload key -> why its upload failed
+		stale := false
 		work := make(chan string)
 		var wg sync.WaitGroup
 		for i := 0; i < uploadWorkers; i++ {
@@ -213,18 +242,27 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 				defer wg.Done()
 				for key := range work {
 					a := first[key]
-					ref, err := uploadOne(ctx, client, req.PackName, a, req.Look, scale)
+					var ref string
+					err := guard(func() error {
+						var err error
+						ref, err = uploadOne(ctx, client, req.PackName, a, req.Look, scale)
+						return err
+					})
 					job.mu.Lock()
 					job.Uploaded++
 					job.mu.Unlock()
 					refsMu.Lock()
-					if err != nil {
+					switch {
+					case errors.Is(err, errStale):
+						stale = true
+					case err != nil:
 						failures[key] = err.Error()
-					} else {
+					default:
 						refs[key] = ref
+						res.scales[ref] = scale
 					}
 					refsMu.Unlock()
-					if err != nil {
+					if err != nil && !errors.Is(err, errStale) {
 						job.logf("Skipped %s: %v", a.Name, err)
 					}
 				}
@@ -238,6 +276,9 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 		}
 		close(work)
 		wg.Wait()
+		if stale {
+			return res, errStale
+		}
 		if ctx.Err() != nil {
 			return res, ctx.Err()
 		}
@@ -247,7 +288,7 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 			}
 		}
 		for _, a := range req.Assignments {
-			if _, ok := refs[a.ArtKey()]; ok {
+			if _, ok := refs[uploadKey(a)]; ok {
 				res.applied++
 			}
 		}
@@ -267,11 +308,40 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 	if err != nil {
 		return res, err
 	}
-	if err := client.SaveCardOverlays(ctx, doc.encoded, etag); err != nil {
+	if len(req.Assignments) == 0 && req.StyleSize > 0 {
+		if note := keptArtworkNote(ctx, client, stored, req); note != "" {
+			doc.summary += "\n" + note
+		}
+	}
+	if err := guard(func() error { return client.SaveCardOverlays(ctx, doc.encoded, etag) }); err != nil {
 		return res, err
 	}
-	res.summary = doc.summary
+	res.summary, res.shown = doc.summary, doc.shown
 	return res, nil
+}
+
+// keptArtworkNote says, for a profile that sets the size without badge
+// images, that the images Silo shows keep the artwork scale they were drawn
+// at: the plug-in has no source to redraw them. "" when they already match
+// the size, or Silo shows none of this plug-in's.
+func keptArtworkNote(ctx context.Context, client *SiloClient, stored string, req ApplyRequest) string {
+	want := req.ImageScale
+	if want == 0 {
+		want = badgekit.MaxImageScale
+	}
+	cfg, err := client.OverlayConfig(ctx)
+	if err != nil {
+		return ""
+	}
+	doc, err := decodeDocument(stored)
+	if err != nil {
+		return ""
+	}
+	have, n := docImageScale(ctx, client, cfg.Images, doc)
+	if n == 0 || have == want {
+		return ""
+	}
+	return fmt.Sprintf("The badge images Silo shows keep their artwork at %.0f%% (this size draws it at %.0f%%) until a profile with badge images is applied again.", have*100, want*100)
 }
 
 // failedTargets are the badge values whose new image could not be
@@ -282,7 +352,7 @@ func failedTargets(req ApplyRequest, refs map[string]string) map[string]bool {
 	assigned := map[string]bool{}
 	for _, a := range req.Assignments {
 		assigned[a.Target] = true
-		if _, ok := refs[a.ArtKey()]; !ok {
+		if _, ok := refs[uploadKey(a)]; !ok {
 			failed[a.Target] = true
 		}
 	}
@@ -342,6 +412,7 @@ func uploadOne(ctx context.Context, client *SiloClient, pack string, a badgekit.
 type mergedDocument struct {
 	encoded string
 	summary string
+	shown   map[string]bool // the image refs its badge values show
 }
 
 // mergeDocument applies the uploaded refs, and the style size when set, to
@@ -364,7 +435,7 @@ func mergeDocumentKeeping(stored string, req ApplyRequest, refs map[string]strin
 	// target id -> ref
 	assigned := map[string]string{}
 	for _, a := range req.Assignments {
-		if ref, ok := refs[a.ArtKey()]; ok {
+		if ref, ok := refs[uploadKey(a)]; ok {
 			assigned[a.Target] = ref
 		}
 	}
@@ -486,7 +557,7 @@ func mergeDocumentKeeping(stored string, req ApplyRequest, refs map[string]strin
 	if err != nil {
 		return nil, err
 	}
-	return &mergedDocument{encoded: encoded, summary: strings.Join(summary, "\n")}, nil
+	return &mergedDocument{encoded: encoded, summary: strings.Join(summary, "\n"), shown: valueImageRefs(doc)}, nil
 }
 
 // setStyleSize sets style.size, keeping the other style fields; 1 removes
@@ -514,8 +585,12 @@ func sizeLine(req ApplyRequest) string {
 		level = req.StyleSize
 	}
 	line := fmt.Sprintf("Badge size: %.0f%%", level*100)
-	if req.ImageScale > 0 && req.ImageScale < badgekit.MaxImageScale {
+	switch {
+	case req.ImageScale <= 0 || req.ImageScale >= badgekit.MaxImageScale:
+	case len(req.Assignments) > 0:
 		line += fmt.Sprintf(" (Silo at %.0f%%, badge artwork drawn at %.0f%%)", req.StyleSize*100, req.ImageScale*100)
+	default: // no images drawn now; keptArtworkNote says what the others keep
+		line += fmt.Sprintf(" (Silo at %.0f%%)", req.StyleSize*100)
 	}
 	return line + "."
 }

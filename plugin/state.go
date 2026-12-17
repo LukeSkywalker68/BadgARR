@@ -14,10 +14,12 @@ import (
 //	silo-session  the Silo sign-in (tokens, account, profile)
 //	badgarr-link  the sync link pairing collected from the website
 //	badgarr-sync  the last sync's status, so it survives a restart
+//	badgarr-scales  the artwork scale of each badge image it uploaded
 const (
 	siloSessionKey = "silo-session"
 	pairedLinkKey  = "badgarr-link"
 	syncStateKey   = "badgarr-sync"
+	scalesKey      = "badgarr-scales"
 )
 
 // stateStore is the plugin's private storage.
