@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPairing(t *testing.T) {
@@ -77,8 +78,18 @@ func TestPairing(t *testing.T) {
 	if got["status"] != "approved" || !strings.HasPrefix(link, "http://localhost:7979/sync/bgr_") || got["server"] != "Living room Silo" || got["profile"] != "Prism" {
 		t.Fatalf("collect: %v", got)
 	}
+	// The answer may have been lost: the same device code gets the same
+	// link again for a short while, and only then hears "consumed".
+	if again := poll(); again["status"] != "approved" || again["link"] != link {
+		t.Fatalf("second collect within the recall window: %v", again)
+	}
+	h.app.recall.mu.Lock()
+	for k := range h.app.recall.at {
+		h.app.recall.at[k] = time.Now().Add(-pairRecallFor)
+	}
+	h.app.recall.mu.Unlock()
 	if again := poll(); again["status"] != "consumed" || again["link"] != nil {
-		t.Fatalf("second collect: %v", again)
+		t.Fatalf("collect after the recall window: %v", again)
 	}
 	link = strings.Replace(link, "http://localhost:7979", h.srv.URL, 1)
 	st, _, payload := syncGet(t, link, "")

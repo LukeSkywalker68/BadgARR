@@ -530,3 +530,258 @@ func TestConfigChecks(t *testing.T) {
 		t.Fatal("a host name accepted as a trusted proxy")
 	}
 }
+
+// serverLink makes a server through the API and answers its id and its
+// sync link on the test server.
+func serverLink(t *testing.T, h *harness, c *http.Client, body string) (int64, string) {
+	t.Helper()
+	st, srv := h.do(c, "POST", "/api/servers", body, true)
+	if st != 200 {
+		t.Fatalf("create server: %d %v", st, srv)
+	}
+	return int64(srv["server"].(map[string]any)["id"].(float64)), strings.Replace(srv["link"].(string), "http://localhost:7979", h.srv.URL, 1)
+}
+
+func TestNewLinkFencesOldWork(t *testing.T) {
+	h := newHarness(t)
+	owner, plugin := newClient(), newClient()
+	h.signIn(owner, "owner@x.test")
+	sid, _ := serverLink(t, h, owner, `{"name":"Den"}`)
+	poll := func(device string) map[string]any {
+		_, out := h.do(plugin, "POST", "/pair/poll", `{"deviceCode":"`+device+`"}`, false)
+		return out
+	}
+	newLink := func() string {
+		_, out := h.do(owner, "POST", fmt.Sprintf("/api/servers/%d/link", sid), "", true)
+		return strings.Replace(out["link"].(string), "http://localhost:7979", h.srv.URL, 1)
+	}
+	pairFor := func() string {
+		_, start := h.do(plugin, "POST", "/pair/start", `{"name":"Den"}`, false)
+		if st, out := h.do(owner, "POST", "/api/pair/approve", fmt.Sprintf(`{"code":"%s","serverId":%d}`, start["userCode"], sid), true); st != 200 {
+			t.Fatalf("approve: %d %v", st, out)
+		}
+		return start["deviceCode"].(string)
+	}
+
+	// An approval not collected yet is turned down by a new link made by
+	// hand, so it cannot replace that link later.
+	device := pairFor()
+	link := newLink()
+	if got := poll(device); got["status"] != "denied" || got["link"] != nil {
+		t.Fatalf("approval after a manual link: %v", got)
+	}
+	if st, _, _ := syncGet(t, link, ""); st != 200 {
+		t.Fatalf("manual link stopped working: %d", st)
+	}
+
+	// A collected link is not handed out again once a newer link exists.
+	device = pairFor()
+	if got := poll(device); got["status"] != "approved" {
+		t.Fatalf("collect: %v", got)
+	}
+	link = newLink()
+	if got := poll(device); got["status"] != "consumed" {
+		t.Fatalf("recollect after a manual link: %v", got)
+	}
+
+	// A request let in by the old link writes nothing after the change.
+	ctx := context.Background()
+	old, err := h.app.store.ServerByToken(ctx, hashToken(link[strings.LastIndex(link, "/")+1:]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	newLink()
+	if err := h.app.store.SetServerReport(ctx, old, SyncReport{OK: true, Message: "old"}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("report through a replaced link: %v", err)
+	}
+	if err := h.app.store.SetSamples(ctx, old, nil); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("samples through a replaced link: %v", err)
+	}
+	h.app.store.TouchServer(ctx, old, "203.0.113.1")
+	if v, _ := h.app.store.Server(ctx, 1, sid); v.LastSeen != nil || v.Report != nil {
+		t.Fatalf("replaced link still wrote: %+v", v)
+	}
+	if n, _ := h.app.store.Samples(ctx, 1); len(n) != 0 {
+		t.Fatalf("samples kept: %v", n)
+	}
+}
+
+func TestRenameReachesThePlugin(t *testing.T) {
+	h := newHarness(t)
+	c := newClient()
+	h.signIn(c, "owner@x.test")
+	sid, link := serverLink(t, h, c, `{"name":"Den"}`)
+	_, etag, _ := syncGet(t, link, "")
+	if st, _, _ := syncGet(t, link, etag); st != 304 {
+		t.Fatalf("unchanged: %d", st)
+	}
+	h.do(c, "PUT", fmt.Sprintf("/api/servers/%d", sid), `{"name":"Living room"}`, true)
+	st, etag2, payload := syncGet(t, link, etag)
+	if st != 200 || payload["server"] != "Living room" || etag2 == etag {
+		t.Fatalf("after a rename: %d %v", st, payload["server"])
+	}
+	if st, _, _ := syncGet(t, link, etag2); st != 304 {
+		t.Fatalf("after the new name was fetched: %d", st)
+	}
+}
+
+func TestConvertedPNGIsChecked(t *testing.T) {
+	h := newHarness(t)
+	c := newClient()
+	h.signIn(c, "owner@x.test")
+	profile := func(data string) int {
+		st, _ := h.do(c, "POST", "/api/profiles", `{"name":"P","data":{"assignments":[{"target":"hdr|DV","name":"DV","imageURL":"https://example.com/dv.svg","imageData":"`+data+`"}]}}`, true)
+		return st
+	}
+	if st := profile("data:image/png;base64,iVBORw0KGgo="); st != 422 {
+		t.Fatalf("PNG signature only: %d", st)
+	}
+	if st := profile("data:image/png;base64," + base64.StdEncoding.EncodeToString(tinyPNG)); st != 200 {
+		t.Fatalf("real PNG: %d", st)
+	}
+}
+
+func TestLimitsHoldUnderRaces(t *testing.T) {
+	h := newHarness(t)
+	c := newClient()
+	h.signIn(c, "owner@x.test")
+	ctx := context.Background()
+	for i := 0; i < maxProfiles-1; i++ {
+		if err := h.app.store.SaveProfile(ctx, 1, &Profile{Name: fmt.Sprint("p", i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < maxServers-1; i++ {
+		if _, err := h.app.store.CreateServer(ctx, 1, fmt.Sprint("s", i), hashToken(randomToken()), nil, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var wg sync.WaitGroup
+	for range 6 {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			h.do(c, "POST", "/api/profiles", `{"name":"Racer","data":{"assignments":[]}}`, true)
+		}()
+		go func() {
+			defer wg.Done()
+			h.do(c, "POST", "/api/servers", `{"name":"Racer"}`, true)
+		}()
+	}
+	wg.Wait()
+	if n, _ := h.app.store.CountProfiles(ctx, 1); n != maxProfiles {
+		t.Fatalf("%d profiles", n)
+	}
+	if n, _ := h.app.store.CountServers(ctx, 1); n != maxServers {
+		t.Fatalf("%d servers", n)
+	}
+	// The store refuses on its own too, past the handlers' early check.
+	if err := h.app.store.SaveProfile(ctx, 1, &Profile{Name: "one more"}); !errors.Is(err, errTooManyProfiles) {
+		t.Fatalf("profile past the limit: %v", err)
+	}
+	if _, err := h.app.store.CreateServer(ctx, 1, "one more", hashToken(randomToken()), nil, false); !errors.Is(err, errTooManyServer) {
+		t.Fatalf("server past the limit: %v", err)
+	}
+}
+
+func TestFirstAccountAdmission(t *testing.T) {
+	store, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	// Two first sign-ins at once on a closed server: one account only.
+	var made atomic.Int32
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := store.CreateUser(ctx, fmt.Sprintf("u%d@x.test", i), "", "", false); err == nil {
+				made.Add(1)
+			} else if !errors.Is(err, errSignupsClosed) {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if made.Load() != 1 {
+		t.Fatalf("%d accounts made with sign-ups closed", made.Load())
+	}
+	if u, err := store.CreateUser(ctx, "friend@x.test", "", "", true); err != nil || u.IsAdmin {
+		t.Fatalf("allowed address: %+v %v", u, err)
+	}
+}
+
+func TestRateKeyIPv6Block(t *testing.T) {
+	for in, want := range map[string]string{
+		"2001:db8:1:2:aaaa::1":  "2001:db8:1:2::/64",
+		"2001:db8:1:2:bbbb::99": "2001:db8:1:2::/64",
+		"2001:db8:1:3::1":       "2001:db8:1:3::/64",
+		"203.0.113.7":           "203.0.113.7",
+		"not an address":        "not an address",
+	} {
+		if got := limitKey(in); got != want {
+			t.Errorf("limitKey(%q) = %q, want %q", in, got, want)
+		}
+	}
+	a := &App{cfg: &Config{}}
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "[2001:db8:1:2:cccc::5]:4000"
+	if got := a.rateKey(r); got != "2001:db8:1:2::/64" {
+		t.Errorf("rateKey = %q", got)
+	}
+	if got := a.clientIP(r); got != "2001:db8:1:2:cccc::5" {
+		t.Errorf("clientIP changed: %q", got)
+	}
+}
+
+func TestMappingIsKeptWithThePack(t *testing.T) {
+	cp := compilePack(&NuvioPack{Filters: []NuvioFilter{{ID: "4k", Name: "4K", Pattern: `(?i)\b2160p\b`, ImageURL: "https://example.com/4k.png"}}})
+	builds := 0
+	build := func() ([]Row, error) {
+		builds++
+		return BuildMapping(context.Background(), cp.Pack)
+	}
+	if _, err := cp.mapping(func() ([]Row, error) { builds++; return nil, errPatternBudget }); !errors.Is(err, errPatternBudget) {
+		t.Fatalf("failed build: %v", err)
+	}
+	a, _ := cp.mapping(build)
+	b, _ := cp.mapping(build)
+	if builds != 2 || fmt.Sprint(a) != fmt.Sprint(b) || fmt.Sprint(a[0].Targets) != "[resolution|2160p]" {
+		t.Fatalf("%d builds (a failed one is not kept), rows %v", builds, a)
+	}
+
+	// Through the API: a kept mapping needs no pattern slot.
+	h := newHarness(t)
+	c := newClient()
+	h.signIn(c, "owner@x.test")
+	if st, _ := h.do(c, "POST", "/api/mapping", `{"url":"`+h.pack.URL+`"}`, true); st != 200 {
+		t.Fatalf("first mapping: %d", st)
+	}
+	h.app.patterns.wait = 50 * time.Millisecond
+	for range cap(h.app.patterns.slots) {
+		h.app.patterns.slots <- struct{}{}
+	}
+	defer func() {
+		for range cap(h.app.patterns.slots) {
+			<-h.app.patterns.slots
+		}
+	}()
+	if st, _ := h.do(c, "POST", "/api/mapping", `{"url":"`+h.pack.URL+`"}`, true); st != 200 {
+		t.Fatalf("kept mapping while busy: %d", st)
+	}
+}
+
+func TestProfileUpdateKeepsCreated(t *testing.T) {
+	h := newHarness(t)
+	c := newClient()
+	h.signIn(c, "owner@x.test")
+	_, p := h.do(c, "POST", "/api/profiles", `{"name":"One","data":{"assignments":[]}}`, true)
+	created := p["created"]
+	st, up := h.do(c, "PUT", fmt.Sprintf("/api/profiles/%d", int64(p["id"].(float64))), `{"name":"Renamed","data":{"assignments":[]}}`, true)
+	if st != 200 || up["created"] != created || up["name"] != "Renamed" {
+		t.Fatalf("update answer: %d created %v, want %v", st, up["created"], created)
+	}
+}

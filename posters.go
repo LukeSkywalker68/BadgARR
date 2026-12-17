@@ -29,14 +29,23 @@ CREATE TABLE IF NOT EXISTS server_samples (
 );
 `
 
-func (s *Store) SetSamples(ctx context.Context, serverID int64, items []badgekit.Sample) error {
+// SetSamples keeps the samples a server's sync link sent: ErrNotFound when
+// that link was replaced meanwhile (nothing is written).
+func (s *Store) SetSamples(ctx context.Context, v *Server, items []badgekit.Sample) error {
 	data, err := json.Marshal(items)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO server_samples (server_id, data, updated_at) VALUES (?, ?, ?)
-		ON CONFLICT(server_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`, serverID, string(data), time.Now().Unix())
-	return err
+	res, err := s.db.ExecContext(ctx, `INSERT INTO server_samples (server_id, data, updated_at)
+		SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM servers WHERE id = ? AND token_hash = ?)
+		ON CONFLICT(server_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`, v.ID, string(data), time.Now().Unix(), v.ID, v.tokenHash)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // serverSamples are one server's samples.
@@ -147,7 +156,10 @@ func (a *App) syncSamples(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items := checkSamples(rep.Items)
-	if err := a.store.SetSamples(r.Context(), v.ID, items); err != nil {
+	if err := a.store.SetSamples(r.Context(), v, items); errors.Is(err, ErrNotFound) {
+		writeError(w, http.StatusNotFound, errLinkInvalid)
+		return
+	} else if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}

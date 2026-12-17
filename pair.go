@@ -2,8 +2,11 @@ package main
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"encoding/json"
@@ -29,7 +33,56 @@ const (
 	pairInterval   = 5
 	pairBody       = 4 << 10
 	pairDevicePre  = "bgp_"
+	// pairRecallFor: a plug-in whose collect answer was lost gets the same
+	// link again when it polls within this time.
+	pairRecallFor = 2 * time.Minute
 )
+
+// pairRecall lets a plug-in collect its link again for a short while, for
+// when the answer to its collect was lost on the way. Nothing secret is
+// stored: the link's token is an HMAC of the plug-in's device code (which
+// only the plug-in has; the database keeps its hash) under a key that
+// lives in memory and is new at every start. So the same device code gives
+// the same link again, and a restart simply ends the recall window.
+type pairRecall struct {
+	key [32]byte
+	mu  sync.Mutex
+	at  map[string]time.Time // device hash -> when its link was collected
+}
+
+func newPairRecall() *pairRecall {
+	r := &pairRecall{at: map[string]time.Time{}}
+	if _, err := rand.Read(r.key[:]); err != nil {
+		panic(err)
+	}
+	return r
+}
+
+// token is the sync token a device code collects.
+func (r *pairRecall) token(device string) string {
+	m := hmac.New(sha256.New, r.key[:])
+	m.Write([]byte("badgarr sync link\x00" + device))
+	return badgekit.SyncTokenPrefix + base64.RawURLEncoding.EncodeToString(m.Sum(nil))
+}
+
+func (r *pairRecall) remember(deviceHash string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := time.Now()
+	for k, t := range r.at {
+		if now.Sub(t) >= pairRecallFor {
+			delete(r.at, k)
+		}
+	}
+	r.at[deviceHash] = now
+}
+
+func (r *pairRecall) recent(deviceHash string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	t, ok := r.at[deviceHash]
+	return ok && time.Since(t) < pairRecallFor
+}
 
 const pairSchema = `
 CREATE TABLE IF NOT EXISTS pairings (
@@ -258,7 +311,7 @@ func cleanText(s string, max int) string {
 
 // POST /pair/start
 func (a *App) pairStart(w http.ResponseWriter, r *http.Request) {
-	if !a.pairLimit.Allow(a.clientIP(r)) {
+	if !a.pairLimit.Allow(a.rateKey(r)) {
 		writeError(w, http.StatusTooManyRequests, errors.New("too many pairing requests; try again in a few minutes"))
 		return
 	}
@@ -297,7 +350,7 @@ func (a *App) pairStart(w http.ResponseWriter, r *http.Request) {
 
 // POST /pair/poll
 func (a *App) pairPoll(w http.ResponseWriter, r *http.Request) {
-	if !a.pollLimit.Allow(a.clientIP(r)) {
+	if !a.pollLimit.Allow(a.rateKey(r)) {
 		writeError(w, http.StatusTooManyRequests, errors.New("polling too fast; slow down"))
 		return
 	}
@@ -315,6 +368,12 @@ func (a *App) pairPoll(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	deviceHash := hashToken(req.DeviceCode)
+	token := a.recall.token(req.DeviceCode)
+	if p.Status == badgekit.PairConsumed && a.recollect(r.Context(), deviceHash, token, p) {
+		a.pairAnswer(w, r, p, token)
+		return
+	}
 	if p.Status != badgekit.PairApproved {
 		writeJSON(w, http.StatusOK, badgekit.PairPoll{Status: p.Status})
 		return
@@ -323,14 +382,34 @@ func (a *App) pairPoll(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, badgekit.PairPoll{Status: badgekit.PairExpired})
 		return
 	}
-	token := badgekit.SyncTokenPrefix + randomToken()
 	if err := a.store.CollectPairing(r.Context(), p, hashToken(token)); errors.Is(err, ErrNotFound) {
+		if a.recollect(r.Context(), deviceHash, token, p) { // a second poll at the same moment
+			a.pairAnswer(w, r, p, token)
+			return
+		}
 		writeJSON(w, http.StatusOK, badgekit.PairPoll{Status: badgekit.PairConsumed})
 		return
 	} else if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	a.recall.remember(deviceHash)
+	a.pairAnswer(w, r, p, token)
+}
+
+// recollect says whether this device collected its link moments ago and
+// that link is still the server's (no new link or pairing since).
+func (a *App) recollect(ctx context.Context, deviceHash, token string, p *Pairing) bool {
+	if !a.recall.recent(deviceHash) {
+		return false
+	}
+	v, err := a.store.ServerByToken(ctx, hashToken(token))
+	return err == nil && v.ID == p.serverID && v.userID == p.userID
+}
+
+// pairAnswer hands the plug-in its link, with the server's and profile's
+// names.
+func (a *App) pairAnswer(w http.ResponseWriter, r *http.Request, p *Pairing, token string) {
 	out := badgekit.PairPoll{Status: badgekit.PairApproved, Link: a.syncLink(token)}
 	if v, err := a.store.Server(r.Context(), p.userID, p.serverID); err == nil {
 		out.Server = v.Name
@@ -346,7 +425,7 @@ func (a *App) pairPoll(w http.ResponseWriter, r *http.Request) {
 // ---------- the approval page (signed in)
 
 func (a *App) pairingFor(w http.ResponseWriter, r *http.Request, code string) *Pairing {
-	if !a.ipLimit.Allow("pair:" + a.clientIP(r)) {
+	if !a.ipLimit.Allow("pair:" + a.rateKey(r)) {
 		writeError(w, http.StatusTooManyRequests, errors.New("too many tries; wait a few minutes"))
 		return nil
 	}

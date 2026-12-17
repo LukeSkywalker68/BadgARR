@@ -114,8 +114,14 @@ func (s *Store) CountUsers(ctx context.Context) (int, error) {
 	return n, err
 }
 
-// CreateUser adds an account. The first account on a server is its admin.
-func (s *Store) CreateUser(ctx context.Context, email, name, avatar string) (*User, error) {
+// errSignupsClosed: the server takes no new accounts for this address.
+var errSignupsClosed = errors.New("this Badgarr server is not taking new accounts; ask its owner to add your email address")
+
+// CreateUser adds an account. The first account on a server is its admin;
+// after it, an account is made only when mayJoin (sign-ups open, or an
+// allowed address), else errSignupsClosed. Counting and adding happen in
+// one transaction, so two first sign-ins cannot both get in.
+func (s *Store) CreateUser(ctx context.Context, email, name, avatar string, mayJoin bool) (*User, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -124,6 +130,9 @@ func (s *Store) CreateUser(ctx context.Context, email, name, avatar string) (*Us
 	var n int
 	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM users").Scan(&n); err != nil {
 		return nil, err
+	}
+	if n > 0 && !mayJoin {
+		return nil, errSignupsClosed
 	}
 	admin := 0
 	if n == 0 {

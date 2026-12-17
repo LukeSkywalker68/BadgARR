@@ -102,7 +102,7 @@ func (a *App) badgeArt(w http.ResponseWriter, r *http.Request) {
 		plate = &badgekit.Plate{Fill: f, Border: b, Style: s}
 	}
 	key := strings.Join([]string{src, q.Get("f"), q.Get("b"), q.Get("s"), look.Plate, look.Border, look.Shape}, "\x00")
-	ip := a.clientIP(r)
+	ip := a.rateKey(r)
 	data, err := a.art.get(key, func() ([]byte, error) {
 		// Only new drawings count: a pack page asks for every badge once.
 		if !a.artLimit.Allow(ip) {
@@ -183,7 +183,7 @@ func (a *App) madeArt(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	sum := sha256.Sum256(raw)
 	key := strings.Join([]string{"made", hex.EncodeToString(sum[:]), f, b, s, look.Plate, look.Border, look.Shape}, "\x00")
-	ip := a.clientIP(r)
+	ip := a.rateKey(r)
 	data, err := a.art.get(key, func() ([]byte, error) {
 		if !a.artLimit.Allow(ip) {
 			return nil, errArtBusy

@@ -126,6 +126,32 @@ type compiledPack struct {
 	res     []*regexp2.Regexp
 	Broken  []string // ids of badges whose pattern does not compile
 	fetched time.Time
+
+	// rows is BuildMapping's answer for this pack, once one request has
+	// worked it out within its budget; it goes when the pack leaves the
+	// cache. Only read, never changed, once set.
+	mapMu  sync.Mutex
+	rows   []Row
+	mapped bool
+}
+
+// mapping is the pack's mapping, worked out by build (with the caller's
+// budget) the first time and kept after that. A failed build is not kept.
+func (cp *compiledPack) mapping(build func() ([]Row, error)) ([]Row, error) {
+	cp.mapMu.Lock()
+	rows, ok := cp.rows, cp.mapped
+	cp.mapMu.Unlock()
+	if ok {
+		return rows, nil
+	}
+	rows, err := build()
+	if err != nil {
+		return nil, err
+	}
+	cp.mapMu.Lock()
+	cp.rows, cp.mapped = rows, true
+	cp.mapMu.Unlock()
+	return rows, nil
 }
 
 func compilePack(p *NuvioPack) *compiledPack {

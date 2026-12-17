@@ -36,9 +36,15 @@ type Sample struct {
 // Key names the title a sample shows, so one title is shown once even when
 // Silo lists it twice (two files of a movie, or two servers sending it). A
 // movie or series without a year adds its file name: two different films
-// called the same, with no year to tell them apart, stay two.
+// called the same, with no year to tell them apart, stay two. An episode
+// with a season and an episode number is those, not its display title, so
+// two servers that name it differently ("Pilot", "Episode 1") show it once.
 func (s Sample) Key() string {
-	k := fmt.Sprintf("%s|%s|%d|%s|%d|%d", s.Kind, strings.TrimSpace(s.Title), s.Year, strings.TrimSpace(s.Series), s.Season, s.Episode)
+	title := strings.TrimSpace(s.Title)
+	if s.Kind == "episode" && s.Season > 0 && s.Episode > 0 {
+		title = ""
+	}
+	k := fmt.Sprintf("%s|%s|%d|%s|%d|%d", s.Kind, title, s.Year, strings.TrimSpace(s.Series), s.Season, s.Episode)
 	if s.Year == 0 && s.Kind != "episode" {
 		k += "|" + s.FileName
 	}

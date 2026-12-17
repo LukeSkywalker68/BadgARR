@@ -66,4 +66,20 @@ func TestSampleKey(t *testing.T) {
 	if e1.Key() != e2.Key() || e1.Key() == e3.Key() {
 		t.Errorf("episodes: %q %q %q", e1.Key(), e2.Key(), e3.Key())
 	}
+	// Two servers name one episode differently: still one.
+	e4 := e1
+	e4.Title = "Episode 1"
+	if e1.Key() != e4.Key() {
+		t.Errorf("one episode, two titles: %q and %q", e1.Key(), e4.Key())
+	}
+	// Without both numbers the title still tells episodes apart.
+	s1 := Sample{Kind: "episode", Title: "Special A", Series: "MobLand", Season: 0, Episode: 1}
+	s2 := s1
+	s2.Title = "Special B"
+	n1 := Sample{Kind: "episode", Title: "Part A", Series: "MobLand", Season: 1}
+	n2 := n1
+	n2.Title = "Part B"
+	if s1.Key() == s2.Key() || n1.Key() == n2.Key() {
+		t.Errorf("unnumbered episodes merged: %q %q", s1.Key(), n1.Key())
+	}
 }

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 	"time"
 )
@@ -90,9 +91,15 @@ type Server struct {
 	// Pending says Silo has not applied the server's current setup yet.
 	Pending bool `json:"pending"`
 	userID  int64
+	// tokenHash is the hash of the sync link that found the server
+	// (ServerByToken); writes made for that link are bound to it.
+	tokenHash string
 }
 
-var errNoProfile = errors.New("no such profile")
+var (
+	errNoProfile       = errors.New("no such profile")
+	errTooManyProfiles = fmt.Errorf("you have %d profiles, the most Badgarr keeps; delete one first", maxProfiles)
+)
 
 // SetServersProfile puts one of the user's profiles on some of the user's
 // servers, all of them or none: errNoProfile or ErrNotFound (a server)
@@ -181,22 +188,30 @@ func (s *Store) SaveProfile(ctx context.Context, userID int64, p *Profile) error
 	}
 	now := time.Now()
 	if p.ID == 0 {
-		res, err := s.db.ExecContext(ctx, `INSERT INTO profiles (user_id, name, pack_url, pack_name, data, updated_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			userID, p.Name, p.PackURL, p.PackName, string(data), now.Unix(), now.Unix())
-		if err != nil {
-			return err
-		}
-		p.ID, _ = res.LastInsertId()
-		p.Created = unix(now.Unix())
-	} else {
-		res, err := s.db.ExecContext(ctx, `UPDATE profiles SET name = ?, pack_url = ?, pack_name = ?, data = ?, updated_at = ? WHERE id = ? AND user_id = ?`,
-			p.Name, p.PackURL, p.PackName, string(data), now.Unix(), p.ID, userID)
+		// The limit is checked by the insert itself, so two saves at once
+		// cannot pass it together.
+		res, err := s.db.ExecContext(ctx, `INSERT INTO profiles (user_id, name, pack_url, pack_name, data, updated_at, created_at)
+			SELECT ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM profiles WHERE user_id = ?) < ?`,
+			userID, p.Name, p.PackURL, p.PackName, string(data), now.Unix(), now.Unix(), userID, maxProfiles)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
+			return errTooManyProfiles
+		}
+		p.ID, _ = res.LastInsertId()
+		p.Created = unix(now.Unix())
+	} else {
+		var created int64
+		err := s.db.QueryRowContext(ctx, `UPDATE profiles SET name = ?, pack_url = ?, pack_name = ?, data = ?, updated_at = ? WHERE id = ? AND user_id = ? RETURNING created_at`,
+			p.Name, p.PackURL, p.PackName, string(data), now.Unix(), p.ID, userID).Scan(&created)
+		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
+		if err != nil {
+			return err
+		}
+		p.Created = unix(created) // the stored one, whatever the request said
 	}
 	p.Updated = unix(now.Unix())
 	return nil
@@ -268,7 +283,11 @@ func (s *Store) Server(ctx context.Context, userID, id int64) (*Server, error) {
 }
 
 func (s *Store) ServerByToken(ctx context.Context, tokenHash string) (*Server, error) {
-	return scanServer(s.db.QueryRowContext(ctx, `SELECT `+serverCols+` FROM servers WHERE token_hash = ?`, tokenHash))
+	v, err := scanServer(s.db.QueryRowContext(ctx, `SELECT `+serverCols+` FROM servers WHERE token_hash = ?`, tokenHash))
+	if v != nil {
+		v.tokenHash = tokenHash
+	}
+	return v, err
 }
 
 func (s *Store) CountServers(ctx context.Context, userID int64) (int, error) {
@@ -287,11 +306,17 @@ func (s *Store) ownsProfile(ctx context.Context, userID int64, id *int64) bool {
 	return n == 1
 }
 
+// CreateServer adds a server, or answers errTooManyServer when the user has
+// maxServers already (checked by the insert itself).
 func (s *Store) CreateServer(ctx context.Context, userID int64, name, tokenHash string, profileID *int64, locked bool) (*Server, error) {
-	res, err := s.db.ExecContext(ctx, `INSERT INTO servers (user_id, name, token_hash, profile_id, locked, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		userID, name, tokenHash, profileID, boolInt(locked), time.Now().Unix())
+	res, err := s.db.ExecContext(ctx, `INSERT INTO servers (user_id, name, token_hash, profile_id, locked, created_at)
+		SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM servers WHERE user_id = ?) < ?`,
+		userID, name, tokenHash, profileID, boolInt(locked), time.Now().Unix(), userID, maxServers)
 	if err != nil {
 		return nil, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil, errTooManyServer
 	}
 	id, _ := res.LastInsertId()
 	return s.Server(ctx, userID, id)
@@ -309,15 +334,26 @@ func (s *Store) UpdateServer(ctx context.Context, userID, id int64, name string,
 	return nil
 }
 
+// SetServerToken gives a server a new link made by hand. A pairing approved
+// for that server but not collected yet is turned down in the same step,
+// so it cannot replace the new link later.
 func (s *Store) SetServerToken(ctx context.Context, userID, id int64, tokenHash string) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE servers SET token_hash = ?, last_seen_at = 0, report = '' WHERE id = ? AND user_id = ?`, tokenHash, id, userID)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE servers SET token_hash = ?, last_seen_at = 0, report = '' WHERE id = ? AND user_id = ?`, tokenHash, id, userID)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	return nil
+	if _, err := tx.ExecContext(ctx, `UPDATE pairings SET status = ? WHERE server_id = ? AND status = ?`, badgekit.PairDenied, id, badgekit.PairApproved); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) DeleteServer(ctx context.Context, userID, id int64) error {
@@ -331,18 +367,28 @@ func (s *Store) DeleteServer(ctx context.Context, userID, id int64) error {
 	return nil
 }
 
-func (s *Store) TouchServer(ctx context.Context, id int64, ip string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE servers SET last_seen_at = ?, last_ip = ? WHERE id = ?`, time.Now().Unix(), ip, id)
+// The writes a sync link makes name the link's hash as well as the server:
+// a request let in just before the link was replaced writes nothing (and
+// gets ErrNotFound), so the old link cannot speak for the new one.
+
+func (s *Store) TouchServer(ctx context.Context, v *Server, ip string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE servers SET last_seen_at = ?, last_ip = ? WHERE id = ? AND token_hash = ?`, time.Now().Unix(), ip, v.ID, v.tokenHash)
 	return err
 }
 
-func (s *Store) SetServerReport(ctx context.Context, id int64, r SyncReport) error {
+func (s *Store) SetServerReport(ctx context.Context, v *Server, r SyncReport) error {
 	data, err := json.Marshal(r)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `UPDATE servers SET report = ?, last_seen_at = ? WHERE id = ?`, string(data), time.Now().Unix(), id)
-	return err
+	res, err := s.db.ExecContext(ctx, `UPDATE servers SET report = ?, last_seen_at = ? WHERE id = ? AND token_hash = ?`, string(data), time.Now().Unix(), v.ID, v.tokenHash)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func boolInt(b bool) int {

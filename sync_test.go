@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -57,7 +58,7 @@ func TestProfilesServersAndSync(t *testing.T) {
 	if st, _ := h.do(owner, "POST", "/api/profiles", bad, true); st != 422 {
 		t.Fatalf("unknown target accepted: %d", st)
 	}
-	png := "data:image/png;base64,iVBORw0KGgo="
+	png := "data:image/png;base64," + base64.StdEncoding.EncodeToString(tinyPNG)
 	body := `{"name":"Living room","packUrl":"` + h.pack.URL + `","packName":"Test",
 	 "data":{"enableBadges":true,"replaceExisting":true,"fillCombined":true,"assignments":[
 	  {"target":"resolution|2160p","name":"4K","imageURL":"https://example.com/4k.png"},

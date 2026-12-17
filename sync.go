@@ -60,11 +60,14 @@ func (a *App) mapping(w http.ResponseWriter, r *http.Request, u *User) {
 		writeError(w, http.StatusBadGateway, err)
 		return
 	}
-	var rows []Row
-	if err := a.patterns.run(r.Context(), func(ctx context.Context) (err error) {
-		rows, err = BuildMapping(ctx, cp.Pack)
-		return err
-	}); err != nil {
+	rows, err := cp.mapping(func() (rows []Row, err error) {
+		err = a.patterns.run(r.Context(), func(ctx context.Context) (err error) {
+			rows, err = BuildMapping(ctx, cp.Pack)
+			return err
+		})
+		return rows, err
+	})
+	if err != nil {
 		writePatternError(w, err)
 		return
 	}
@@ -169,8 +172,10 @@ func validateProfile(p *Profile) error {
 			return fmt.Errorf("badge %q has no usable image address", as.Name)
 		}
 		if as.ImageData != "" {
-			if !strings.HasPrefix(as.ImageData, "data:image/png;base64,") || len(as.ImageData) > maxImageData {
-				return fmt.Errorf("badge %q: the converted image must be a PNG under 2 MiB", as.Name)
+			// The same check as a made badge: a real PNG, not just its
+			// prefix, of a size the plug-in can draw.
+			if _, ok := madePNG(as.ImageData); !ok {
+				return fmt.Errorf("badge %q: the converted image must be a PNG under 2 MiB and at most %d pixels on a side", as.Name, badgekit.MaxImageSide)
 			}
 		}
 		if len(as.Design) > 0 && (len(as.Design) > maxDesign || !json.Valid(as.Design) || as.Design[0] != '{') {
@@ -254,7 +259,7 @@ func (a *App) saveProfile(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		p.ID = id
 	} else if n, err := a.store.CountProfiles(r.Context(), u.ID); err != nil || n >= maxProfiles {
-		writeError(w, http.StatusConflict, fmt.Errorf("you have %d profiles, the most Badgarr keeps; delete one first", maxProfiles))
+		writeError(w, http.StatusConflict, errTooManyProfiles)
 		return
 	}
 	if err := validateProfile(&p); err != nil {
@@ -264,6 +269,10 @@ func (a *App) saveProfile(w http.ResponseWriter, r *http.Request, u *User) {
 	err := a.store.SaveProfile(r.Context(), u.ID, &p)
 	if errors.Is(err, ErrNotFound) {
 		writeError(w, http.StatusNotFound, errors.New("no such profile"))
+		return
+	}
+	if errors.Is(err, errTooManyProfiles) {
+		writeError(w, http.StatusConflict, err)
 		return
 	}
 	if err != nil {
@@ -407,6 +416,10 @@ func (a *App) createServer(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	token := badgekit.SyncTokenPrefix + randomToken()
 	v, err := a.store.CreateServer(r.Context(), u.ID, b.Name, hashToken(token), b.ProfileID, b.Locked)
+	if errors.Is(err, errTooManyServer) {
+		writeError(w, http.StatusConflict, fmt.Errorf("you have %d Silo servers, the most Badgarr keeps", maxServers))
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
@@ -474,7 +487,7 @@ func (a *App) deleteServer(w http.ResponseWriter, r *http.Request, u *User) {
 // serverFor finds the server a sync link names. Every failure looks the
 // same, and each try counts against the caller's address.
 func (a *App) serverFor(w http.ResponseWriter, r *http.Request) *Server {
-	if !a.syncLimit.Allow(a.clientIP(r)) {
+	if !a.syncLimit.Allow(a.rateKey(r)) {
 		writeError(w, http.StatusTooManyRequests, errors.New("too many requests; try again in a few minutes"))
 		return nil
 	}
@@ -485,11 +498,13 @@ func (a *App) serverFor(w http.ResponseWriter, r *http.Request) *Server {
 	}
 	v, err := a.store.ServerByToken(r.Context(), hashToken(token))
 	if err != nil {
-		writeError(w, http.StatusNotFound, errors.New("this sync link is not valid: make a new one in Badgarr"))
+		writeError(w, http.StatusNotFound, errLinkInvalid)
 		return nil
 	}
 	return v
 }
+
+var errLinkInvalid = errors.New("this sync link is not valid: make a new one in Badgarr")
 
 func (a *App) buildPayload(ctx context.Context, v *Server) (*SyncPayload, error) {
 	out := &SyncPayload{Format: badgekit.SyncFormat, Badgarr: version, URL: a.cfg.BaseURL.String(), Server: v.Name, Locked: v.Locked, CheckSeconds: syncCheckSeconds}
@@ -517,7 +532,9 @@ func (a *App) buildPayload(ctx context.Context, v *Server) (*SyncPayload, error)
 	// The revision covers what Silo should show, so the plug-in applies
 	// only when something changed.
 	sum := sha256.New()
-	json.NewEncoder(sum).Encode([]any{out.Locked, out.Profile, out.Apply})
+	// The server's name is in it too, so a renamed server's plug-in
+	// fetches the new name (and applies the unchanged setup once more).
+	json.NewEncoder(sum).Encode([]any{out.Locked, out.Profile, out.Apply, out.Server})
 	out.Revision = hex.EncodeToString(sum.Sum(nil))[:32]
 	return out, nil
 }
@@ -528,7 +545,7 @@ func (a *App) syncGet(w http.ResponseWriter, r *http.Request) {
 	if v == nil {
 		return
 	}
-	_ = a.store.TouchServer(r.Context(), v.ID, a.clientIP(r))
+	_ = a.store.TouchServer(r.Context(), v, a.clientIP(r))
 	p, err := a.buildPayload(r.Context(), v)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
@@ -563,7 +580,10 @@ func (a *App) syncReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rep.At = time.Now().UTC()
-	if err := a.store.SetServerReport(r.Context(), v.ID, rep); err != nil {
+	if err := a.store.SetServerReport(r.Context(), v, rep); errors.Is(err, ErrNotFound) {
+		writeError(w, http.StatusNotFound, errLinkInvalid)
+		return
+	} else if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}

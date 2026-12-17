@@ -125,9 +125,15 @@ func csrf(next http.Handler) http.Handler {
 	})
 }
 
+// mayJoin says whether this address may make an account once the server
+// has its first one.
+func (a *App) mayJoin(email string) bool {
+	return a.cfg.Signups == "open" || a.cfg.AllowedEmails[email]
+}
+
 // mayCreate says whether a new account may be made for this address.
 func (a *App) mayCreate(ctx context.Context, email string) bool {
-	if a.cfg.Signups == "open" || a.cfg.AllowedEmails[email] {
+	if a.mayJoin(email) {
 		return true
 	}
 	n, err := a.store.CountUsers(ctx)
@@ -148,10 +154,8 @@ func (a *App) signIn(ctx context.Context, provider, subject, email, name, avatar
 	}
 	u, err := a.store.UserByEmail(ctx, email)
 	if errors.Is(err, ErrNotFound) {
-		if !a.mayCreate(ctx, email) {
-			return nil, errors.New("this Badgarr server is not taking new accounts; ask its owner to add your email address")
-		}
-		u, err = a.store.CreateUser(ctx, email, name, avatar)
+		// The sign-up rule is checked inside CreateUser, with the count.
+		u, err = a.store.CreateUser(ctx, email, name, avatar, a.mayJoin(email))
 		if err == nil {
 			slog.Info("account created", "user", u.ID, "provider", provider, "admin", u.IsAdmin)
 		}
@@ -182,7 +186,7 @@ func (a *App) emailStart(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, errors.New("enter a valid email address"))
 		return
 	}
-	if !a.ipLimit.Allow(a.clientIP(r)) {
+	if !a.ipLimit.Allow(a.rateKey(r)) {
 		writeError(w, http.StatusTooManyRequests, errors.New("too many sign-in attempts; wait a few minutes"))
 		return
 	}
@@ -234,7 +238,7 @@ func (a *App) emailVerify(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, errors.New("enter the 6-digit code from the email"))
 		return
 	}
-	if !a.ipLimit.Allow(a.clientIP(r)) {
+	if !a.ipLimit.Allow(a.rateKey(r)) {
 		writeError(w, http.StatusTooManyRequests, errors.New("too many sign-in attempts; wait a few minutes"))
 		return
 	}

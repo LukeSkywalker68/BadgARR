@@ -51,6 +51,8 @@ type App struct {
 	artLimit  *rateLimiter
 	// patterns limits the work of running pack patterns.
 	patterns *patternRunner
+	// recall lets a plug-in collect its pairing link again for a moment.
+	recall *pairRecall
 }
 
 func main() {
@@ -139,6 +141,7 @@ func NewApp(cfg *Config, store *Store) *App {
 		art:       newArtCache(),
 		artLimit:  newRateLimiter(1500, 10*time.Minute),
 		patterns:  newPatternRunner(),
+		recall:    newPairRecall(),
 		posters:   &posterCache{m: map[string]posterCacheEntry{}, http: &http.Client{Timeout: 15 * time.Second}, base: "https://api.themoviedb.org/3"},
 	}
 }
@@ -279,6 +282,18 @@ func (a *App) clientIP(r *http.Request) string {
 		return ip
 	}
 	return peer
+}
+
+// rateKey is who a rate limit counts: the caller's address, or for IPv6 its
+// /64, since one connection usually gets a whole /64 to pick addresses from.
+func (a *App) rateKey(r *http.Request) string { return limitKey(a.clientIP(r)) }
+
+func limitKey(ip string) string {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil || !addr.Is6() || addr.Is4In6() {
+		return ip
+	}
+	return netip.PrefixFrom(addr.WithZone(""), 64).Masked().String()
 }
 
 // trustedProxy says whether ip may set forwarding headers: an address in
