@@ -78,6 +78,29 @@ func normalizeWebsiteURL(raw string) (string, error) {
 	return u.String(), nil
 }
 
+// verifyURLFor is the approval page the administrator's browser opens. The
+// plug-in page opens it from Silo's admin, so the website's own verifyUrl is
+// used only when it is an http(s) address on the website's own scheme, host
+// and port; anything else (a javascript: URL, another site) gets the usual
+// pairing page on base.
+func verifyURLFor(base, raw, userCode string) string {
+	fallback := base + "/#/pair?code=" + digitsOf(userCode)
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return fallback
+	}
+	b, err := url.Parse(base)
+	if err != nil {
+		return fallback
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.Opaque != "" ||
+		u.Scheme != b.Scheme || !strings.EqualFold(u.Hostname(), b.Hostname()) || portOf(u) != portOf(b) {
+		return fallback
+	}
+	return u.String()
+}
+
 // State returns the pairing that is waiting or just failed, or nil.
 func (p *pairer) State() *PairState {
 	p.mu.Lock()
@@ -159,10 +182,7 @@ func (p *pairer) Start(ctx context.Context, rawURL string) (PairState, error) {
 	if err := json.Unmarshal(data, &start); err != nil || start.DeviceCode == "" || start.UserCode == "" {
 		return PairState{}, fmt.Errorf("%s did not answer like a BadgARR website; check the address", base)
 	}
-	verify := strings.TrimSpace(start.VerifyURL)
-	if verify == "" {
-		verify = base + "/#/pair?code=" + digitsOf(start.UserCode)
-	}
+	verify := verifyURLFor(base, start.VerifyURL, start.UserCode)
 	expires := start.ExpiresAt
 	if expires.IsZero() {
 		expires = time.Now().Add(15 * time.Minute)

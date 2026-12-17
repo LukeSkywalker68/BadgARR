@@ -18,16 +18,45 @@ function popupFeatures() {
   const left = Math.max(0, Math.round((screen.availWidth - w) / 2)), top = Math.max(0, Math.round((screen.availHeight - h) / 3));
   return `popup=yes,width=${w},height=${h},left=${left},top=${top}`;
 }
+/** webUrl answers url when it is an http(s) address and throws otherwise:
+ * this page runs in Silo's admin, so a javascript: or data: address must
+ * never reach the approval window. */
+function webUrl(url: string): string {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    throw new Error("The approval page's address is not a web address. Pair again, and check the BadgARR address.");
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:")
+    throw new Error("The approval page's address is not a web page (http or https), so it was not opened. Check the BadgARR address.");
+  return u.href;
+}
+/** disown cuts the approval window's link back to this page, so the page it
+ * shows cannot navigate Silo's admin. The window keeps its name, so it is
+ * still reused and closed from here. */
+function disown(w: Window | null) {
+  try {
+    if (w) w.opener = null;
+  } catch {
+    /* already showing another site's page, disowned when it was opened */
+  }
+}
 /** openApprove opens url in the approval window, right away (a click). */
 function openApprove(url: string) {
-  approveWindow = window.open(url, "badgarr-approve", popupFeatures());
-  if (!approveWindow) window.open(url, "_blank");
-  else approveWindow.focus();
+  const href = webUrl(url);
+  approveWindow = window.open(href, "badgarr-approve", popupFeatures());
+  if (!approveWindow) window.open(href, "_blank", "noopener");
+  else {
+    disown(approveWindow);
+    approveWindow.focus();
+  }
 }
 /** preopenApprove opens the window during the click, before the address is
  * known: browsers block pop-ups opened after waiting for a server. */
 function preopenApprove() {
   approveWindow = window.open("", "badgarr-approve", popupFeatures());
+  disown(approveWindow);
   try {
     approveWindow?.document.write("<title>BadgARR</title><body style='background:#0e0d14;color:#8f8ba3;font:15px system-ui;display:grid;place-items:center;height:90vh'>Getting a code…</body>");
   } catch {
@@ -36,10 +65,11 @@ function preopenApprove() {
 }
 /** sendApprove points the window opened by preopenApprove at url. */
 function sendApprove(url: string) {
+  const href = webUrl(url);
   if (approveWindow && !approveWindow.closed) {
-    approveWindow.location.href = url;
+    approveWindow.location.href = href;
     approveWindow.focus();
-  } else openApprove(url);
+  } else openApprove(href);
 }
 function closeApprove() {
   try {
@@ -160,7 +190,8 @@ function SiloCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
   const c = silo.connect;
   const pending = !!c && (c.state === "pending" || c.state === "opened");
   const connected = !!silo.method && silo.ok;
-  const openSilo = (path: string) => openApprove(new URL(path, location.origin).toString());
+  // act shows an address that cannot be opened; window.open still runs during the click.
+  const openSilo = (path: string) => act("open", async () => openApprove(new URL(path, location.origin).toString()));
   const start = () => {
     preopenApprove();
     act("connect", async () => {
@@ -252,7 +283,7 @@ function BadgarrCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
     <Step n={2} done={b.linked && b.ok} title="Pair with BadgARR" extra={head}>
       {pending ? (
         <CodeBox code={p!.userCode} expiresAt={p!.expiresAt}>
-          <button className="btn primary" onClick={() => openApprove(p!.verifyUrl)}>Open BadgARR to approve</button>
+          <button className="btn primary" onClick={() => act("open", async () => openApprove(p!.verifyUrl))}>Open BadgARR to approve</button>
           <button className="btn ghost" disabled={busy === "pcancel"} onClick={() => act("pcancel", () => api.post("api/badgarr/pair/cancel"))}>Cancel</button>
         </CodeBox>
       ) : b.linked ? (
@@ -339,10 +370,14 @@ function valueImage(b: CurrentBadge, value: string) {
   return b.values.find((v) => norm(v.key) === n || (alias && v.key === alias));
 }
 
+/** scoreOf formats a title's score: IMDb out of 10, the others as a
+ * percentage. Rotten Tomatoes is always a percentage; only TMDb may come
+ * out of 10. */
 function scoreOf(id: string, t: Title | null) {
   const v = t?.ratings?.[id];
   if (v === undefined) return t ? "" : SCORES[id];
-  return id === "rating_imdb" ? v.toFixed(1) : `${Math.round(v <= 10 ? v * 10 : v)}%`;
+  if (id === "rating_imdb") return v.toFixed(1);
+  return `${Math.round(id === "rating_tmdb" && v <= 10 ? v * 10 : v)}%`;
 }
 
 function CurrentCard({ s }: { s: Status }) {
@@ -350,11 +385,33 @@ function CurrentCard({ s }: { s: Status }) {
   const [err, setErr] = useState("");
   const [title, setTitle] = useState<Title | null>(null);
   const [shuffling, setShuffling] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const stamp = `${s.silo.ok}|${s.badgarr.lastApplied}|${s.badgarr.running}`;
   useEffect(() => {
     if (!s.silo.ok) return;
-    api.get<Current>("api/current").then((c) => (setCur(c), setErr("")), (e) => setErr(errText(e)));
-  }, [stamp, s.silo.ok]);
+    // Only the newest request may change the card.
+    let live = true;
+    api.get<Current>("api/current").then(
+      (c) => {
+        if (live) {
+          setCur(c);
+          setErr("");
+        }
+      },
+      (e) => {
+        if (live) setErr(errText(e));
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [stamp, s.silo.ok, attempt]);
+  // A preview that failed to load tries again at the next status poll.
+  const failed = !!err;
+  useEffect(() => {
+    if (failed) setAttempt((n) => n + 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s]);
   // A random title from Silo's library dresses the preview.
   const shuffle = useCallback(async (skip = "") => {
     setShuffling(true);
@@ -397,7 +454,10 @@ function CurrentCard({ s }: { s: Status }) {
       {!s.silo.ok ? (
         <p className="muted" style={{ margin: 0 }}>Connect to Silo to see the badges it shows.</p>
       ) : err ? (
-        <div className="rmsg bad">{err}</div>
+        <div className="rmsg bad">
+          {err}{" "}
+          <button className="btn ghost sm" onClick={() => setAttempt((n) => n + 1)}>Try again</button>
+        </div>
       ) : !cur ? (
         <p className="muted" style={{ margin: 0 }}>Loading…</p>
       ) : (
