@@ -306,7 +306,7 @@ Until BadgARR has HTTPS, the plug-in page in Silo shows a warning that the link 
 
 ## Building from Source
 
-You need [Go 1.26](https://go.dev/dl/) and [Node.js 22](https://nodejs.org/) with npm.
+You need [Go 1.26.12 or newer](https://go.dev/dl/) and [Node.js 22](https://nodejs.org/) with npm.
 
 ```bash
 # Get the code

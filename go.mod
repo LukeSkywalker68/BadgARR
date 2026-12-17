@@ -1,6 +1,6 @@
 module github.com/LukeSkywalker68/BadgARR
 
-go 1.26.0
+go 1.26.12
 
 require (
 	github.com/Silo-Server/silo-plugin-sdk v0.40.0

@@ -60,7 +60,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           # The newest Go 1.26 patch release, so every build has Go's latest
-          # security fixes (go.mod's "go 1.26.0" is only the minimum).
+          # security fixes (go.mod's "go 1.26.12" is only the minimum).
           go-version: "1.26.x"
           check-latest: true
 
