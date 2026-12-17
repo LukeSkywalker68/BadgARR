@@ -3,7 +3,7 @@
     {
       "manifest": {
         "plugin_id": "community.badgarr",
-        "version": "0.9.4",
+        "version": "0.9.5",
         "silo_api_version": "v1",
         "supported_platforms": [
           {
@@ -41,7 +41,7 @@
             "key": "setup",
             "title": "Set up once",
             "description": "Paste both keys and the plug-in connects by itself: no sign-in and no pairing on its page. Leave them empty to use Connect to Silo and Pair with BadgARR on the BadgARR page instead.",
-            "json_schema": "{\"type\":\"object\",\"properties\":{\"badgarr_key\":{\"type\":\"string\"},\"silo_api_key\":{\"type\":\"string\"},\"server_url\":{\"type\":\"string\"}},\"additionalProperties\":false}",
+            "json_schema": "{\"type\":\"object\",\"properties\":{\"badgarr_key\":{\"type\":\"string\"},\"silo_api_key\":{\"type\":\"string\"},\"server_url\":{\"type\":\"string\"},\"allow_private_images\":{\"type\":\"boolean\"}},\"additionalProperties\":false}",
             "admin_form": {
               "fields": [
                 {
@@ -63,6 +63,13 @@
                   "label": "Silo address (optional)",
                   "description": "Leave empty: the plug-in finds Silo by itself. Example: http://127.0.0.1:8090",
                   "control": 1
+                },
+                {
+                  "key": "allow_private_images",
+                  "label": "Allow badge images from private addresses",
+                  "description": "Off: the plug-in downloads badge images only from public internet addresses, so a profile cannot make it reach machines on Silo's network. Turn on only if you host badge images on your own network (such as http://192.168.1.20/…).",
+                  "control": 5,
+                  "default_value": false
                 }
               ],
               "submit_label": "Save"
@@ -178,31 +185,31 @@
         }
       },
       "repo_url": "https://github.com/LukeSkywalker68/BadgARR",
-      "checksums_url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.4/checksums.txt",
-      "bundle_url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.4/plugin.sigstore.json",
+      "checksums_url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.5/checksums.txt",
+      "bundle_url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.5/plugin.sigstore.json",
       "binaries": {
         "darwin/arm64": {
-          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.4/plugin-darwin-arm64",
-          "checksum": "e690678b596a26167cebba233287d9fe70ba2b254f281a37dc4342ff1744757b"
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.5/plugin-darwin-arm64",
+          "checksum": "aa52f4dc6f775bc47901db190770935a1551d850f556f9fa9f83fcc73549c215"
         },
         "freebsd/amd64": {
-          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.4/plugin-freebsd-amd64",
-          "checksum": "af643a4849f2a2a2c9b63f6b7588e3d1ffb9a2a3ebecf58f0c69da1ee4ac6ac6"
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.5/plugin-freebsd-amd64",
+          "checksum": "bda0e32ef69678fa2ae75d37148bb72c8065ae9c418042dbb933b6a4c13fc95a"
         },
         "freebsd/arm64": {
-          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.4/plugin-freebsd-arm64",
-          "checksum": "565913f2252df65ed2fb9c1d47e0314e804548aabd3de9678ea4dd1e8bfc0d15"
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.5/plugin-freebsd-arm64",
+          "checksum": "72cd182669818f19f490ae0806e401d3ec0371b03b8cc3deec37f18a666ce425"
         },
         "linux/amd64": {
-          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.4/plugin-linux-amd64",
-          "checksum": "976cb7acfb07e395aa2c8cb4cfee071c427963693d0e99f27a17586121c6ca95"
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.5/plugin-linux-amd64",
+          "checksum": "5bef089adf22914f6705683bfd2f3de13913ce98eff6f83c3b97dccb8237a14e"
         },
         "linux/arm64": {
-          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.4/plugin-linux-arm64",
-          "checksum": "5e05ea7f25de68627800ff852e50ca88e535d26632a8a00dbd3a374602718ae4"
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.5/plugin-linux-arm64",
+          "checksum": "90f24c20ef61a9877e14560f0d700b5ba957531e15b61d71475d49f2cae79d30"
         }
       },
-      "tag": "v0.9.4"
+      "tag": "v0.9.5"
     }
   ]
 }
