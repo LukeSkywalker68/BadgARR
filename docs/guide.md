@@ -74,7 +74,9 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_ALLOW_PLAINTEXT: ${SMTP_ALLOW_PLAINTEXT:-0}
       BADGARR_TRUST_PROXY: ${BADGARR_TRUST_PROXY:-0}
+      BADGARR_TRUSTED_PROXIES: ${BADGARR_TRUSTED_PROXIES:-}
       BADGARR_ALLOW_PRIVATE_FETCH: ${BADGARR_ALLOW_PRIVATE_FETCH:-0}
       TMDB_API_KEY: ${TMDB_API_KEY:-}
     volumes:
@@ -242,6 +244,11 @@ shape and border, then **Apply** it or **Customize first**.
 | **Connect to Silo: Silo … did not answer in time** on the plug-in page | Silo was busy (a library scan, for example) or the plug-in reached Silo the long way round, through its public address. In **Set up once**, set **Silo address** to Silo's local address, such as `http://127.0.0.1:8090`. |
 | The server stays **Waiting for Silo** in BadgARR | The plug-in hasn't checked in. Check its key in **Set up once**, and that Silo can reach `BADGARR_BASE_URL`. |
 | A pack hosted on your own network won't open | Set `BADGARR_ALLOW_PRIVATE_FETCH=1`. |
+| The plug-in says **Skipped …: that address is on a private network** | The badge image is hosted on your own network. Turn on **Allow badge images from private addresses** in **Set up once**. |
+| The plug-in says **The plug-in signed in to Silo at …, but Silo's address is now …** | The Silo address changed, so the old sign-in is not sent to it. Press **Connect to Silo** to sign in again. |
+| An amber **Your BadgARR address uses plain http** box on the plug-in page | Put BadgARR behind HTTPS (see [On the internet](../README.md#on-the-internet)). The connection still works meanwhile. |
+| The server shows **Problem** and **Applied … in part** | Some badge images could not be downloaded. Those badges keep their current image, and the plug-in tries again by itself (after 1 minute, then less often), or press **Sync now**. |
+| Sign-in says **the sign-in email could not be sent** and `docker logs badgarr` mentions STARTTLS | Your mail server offers no encryption on that port, so BadgARR won't send the code. Use port 465, or 587 with STARTTLS, or set `SMTP_ALLOW_PLAINTEXT=1` if the relay is on a network you trust. |
 | BadgARR is on the internet | Put it behind HTTPS first: sync links are secrets. See [On the internet](../README.md#on-the-internet). |
 | Something else | [Open an issue](https://github.com/LukeSkywalker68/BadgARR/issues). See [Bug Reports & Features](../README.md#bug-reports--features) for what to include. |
 

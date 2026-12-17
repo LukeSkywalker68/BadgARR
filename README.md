@@ -191,7 +191,9 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_ALLOW_PLAINTEXT: ${SMTP_ALLOW_PLAINTEXT:-0}
       BADGARR_TRUST_PROXY: ${BADGARR_TRUST_PROXY:-0}
+      BADGARR_TRUSTED_PROXIES: ${BADGARR_TRUSTED_PROXIES:-}
       BADGARR_ALLOW_PRIVATE_FETCH: ${BADGARR_ALLOW_PRIVATE_FETCH:-0}
       TMDB_API_KEY: ${TMDB_API_KEY:-}
     volumes:
@@ -241,6 +243,8 @@ The first account becomes the admin, and sign-ups then close. Let friends in wit
 2. **Set it up once.** On BadgARR's **Silo servers** page, press **Add a server with a key**, pick
    a profile and copy the **BadgARR key**. In Silo, make an API key for an administrator account.
    Paste both in the plug-in's settings (**Admin › Plugins › BadgARR › Set up once**) and save.
+   The same form has **Allow badge images from private addresses**: leave it off unless your
+   badge images are hosted on your own network.
 
 The plug-in applies the profile within seconds, then checks every minute.
 
@@ -269,7 +273,9 @@ Only `BADGARR_BASE_URL` is required. The rest go in `.env` (or the stack's varia
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Sign in with GitHub: a [GitHub OAuth app](https://github.com/settings/developers) with the callback `<BASE_URL>/auth/github/callback`. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Sign in with Google: an [OAuth client](https://console.cloud.google.com/apis/credentials) (Web application) with the redirect URI `<BASE_URL>/auth/google/callback`. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Email for sign-in codes (port 587 STARTTLS or 465 TLS). Without it, codes go to the log. |
-| `BADGARR_TRUST_PROXY` | `1` behind a reverse proxy or Cloudflare Tunnel. |
+| `SMTP_ALLOW_PLAINTEXT` | `1` to allow a relay on another machine that offers no STARTTLS. Off by default: codes are never sent unencrypted. |
+| `BADGARR_TRUST_PROXY` | `1` behind a reverse proxy or Cloudflare Tunnel. The forwarded address is believed only from a trusted proxy. |
+| `BADGARR_TRUSTED_PROXIES` | The proxies' addresses or ranges, comma-separated, such as `172.18.0.5`. Default: any loopback or private address. |
 | `BADGARR_ALLOW_PRIVATE_FETCH` | `1` to allow packs hosted on your private network. Off by default. |
 | `TMDB_API_KEY` | Optional [TMDB](https://www.themoviedb.org/settings/api) key: posters for the sample releases. Posters from your own Silo need no key. |
 | `BADGARR_PORT` | The port on the host (default `7979`). |
@@ -281,7 +287,10 @@ Only `BADGARR_BASE_URL` is required. The rest go in `.env` (or the stack's varia
 BadgARR is built to be public, but sync links are secrets, so put it behind HTTPS first. A simple
 way is a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
 to `http://badgarr:7979`, with `BADGARR_BASE_URL=https://your.domain` and `BADGARR_TRUST_PROXY=1`.
-Any reverse proxy works the same way.
+Any reverse proxy works the same way. If the proxy is not on the same Docker network or machine,
+list its address in `BADGARR_TRUSTED_PROXIES`.
+
+Until BadgARR has HTTPS, the plug-in page in Silo shows a warning that the link is plain `http`.
 
 ## Building from Source
 
@@ -363,11 +372,15 @@ you post them.
 - **Cross-site protection**: every change needs the site's own `X-Badgarr` request header, which a
   form or link on another site cannot send.
 - **Sign-in limits**: codes expire after 10 minutes and allow 5 tries. Sign-in and pairing are
-  rate-limited per IP address. GitHub and Google sign-in check the state and use PKCE.
+  rate-limited per IP address, and forwarded addresses are believed only from a trusted proxy.
+  GitHub and Google sign-in check the state and use PKCE. Codes are emailed only over an
+  encrypted connection.
 - **Security headers**: a Content Security Policy that blocks framing, `X-Content-Type-Options`
   and `Referrer-Policy: no-referrer`. Uploaded and made images are served sandboxed.
-- **Safe downloads**: the server refuses to fetch from private network addresses (unless you
-  allow it), and checks an image's size before decoding it.
+- **Safe downloads**: the website and the plug-in refuse to fetch from private network
+  addresses (unless you allow it), and check an image's size before decoding it.
+- **Pack patterns are time-boxed**: each request gets one 10-second budget for all of a pack's
+  patterns, and only a few run at once, so a hostile pack cannot keep the server busy.
 - **Small image**: the Docker image is distroless, runs as a non-root user, and has no shell or
   package manager.
 - **Signed plug-in builds**: every release lists SHA-256 checksums and a build-provenance

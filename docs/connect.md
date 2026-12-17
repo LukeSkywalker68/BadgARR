@@ -141,6 +141,7 @@ Errors answer `{"error": "…"}` in plain words.
     "locked": true, "badgarrUrl": "https://badgarr.example", "revision": "…",
     "lastCheck": "…", "lastApplied": "…", "nextCheck": "…", "ok": true, "message": "Up to date.",
     "running": false, "job": "", "every": 600,
+    "warning": "",
     "pair": {"badgarrUrl": "https://badgarr.example", "userCode": "1234-5678",
              "verifyUrl": "https://badgarr.example/#/pair?code=12345678", "expiresAt": "…",
              "state": "pending", "message": ""}
@@ -153,12 +154,18 @@ Errors answer `{"error": "…"}` in plain words.
   failed. `state` is `pending`, `opened` (Silo only: someone opened the code), `denied`,
   `expired` or `failed`.
 - `badgarr.source`: `paired`, `settings` (BadgARR key in the settings) or `""`.
+- `badgarr.warning`: a problem with the link that does not stop it, such as a plain `http://`
+  website address that is not on this machine; `""` otherwise.
+- A Silo sign-in remembers the Silo address that issued it, and its tokens go only there. After
+  the address changes, `silo.message` asks to press Connect to Silo again.
 
 **Set up once instead:** the plug-in's settings (one form, *Set up once*) take a **BadgARR key**
 (the server's sync link, made on the website's Silo servers page) and a **Silo API key** (an
 administrator's). With them the plug-in needs neither the sign-in nor pairing, and they take
 precedence over both; `silo.method` is then `apikey` and `badgarr.source` `settings`. The form
-also has an optional Silo address, for when the address Silo gives the plug-in is not reachable.
+also has an optional Silo address, for when the address Silo gives the plug-in is not reachable,
+and **Allow badge images from private addresses** (`allow_private_images`, off by default):
+without it the plug-in downloads badge images only from public internet addresses.
 The settings of 0.3 and 0.4 (`silo.api_key`, `badgarr.link`) are still read.
 
 `GET /api/poster` (`?skip=<title>`) answers a random recent title from Silo with a poster
