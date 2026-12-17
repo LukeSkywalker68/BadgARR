@@ -44,8 +44,8 @@ export function useApply() {
             const p = await api.get<Profile>("/api/profiles/" + current).catch(() => null);
             if (p) {
               const { badgeSize, manageRatings, ratings, enableBadges, replaceExisting, fillCombined, positions, look } = p.data;
-              base = { badgeSize, manageRatings, ratings, enableBadges, replaceExisting, fillCombined, positions };
-              if (look) base.look = look;
+              // No look ("Same size for every badge" off) stays off.
+              base = { badgeSize, manageRatings, ratings, enableBadges, replaceExisting, fillCombined, positions, look: look ?? null };
             }
           }
           profileId = await profileFromPack(what.pack.url, what.pack.name, (t) => setDialog({ step: "busy", title, text: t }), base);

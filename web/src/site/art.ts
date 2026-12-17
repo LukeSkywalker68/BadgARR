@@ -45,8 +45,12 @@ export function recolor(c: string | undefined, swap: Record<string, string>): st
 
 // Made badges (and SVG badges drawn to PNG) live in the profile as data:
 // URIs; the server draws them the way Silo will get them.
-const made = new Map<string, string>();
+const made = new Map<string, string>(); // a drawing's address, "" while it is drawn
+const failedAt = new Map<string, number>(); // when drawing it last failed
 const waiting = new Set<() => void>();
+// A drawing that failed shows the image as it is, and is tried again at a
+// redraw after this long (never at once, which could loop while the server is down).
+const RETRY_AFTER = 60_000;
 
 export const isMade = (u: string) => u.startsWith("data:image/png");
 
@@ -54,14 +58,22 @@ function madeArt(data: string, plate: Plate | undefined, look: Look): string {
   const key = [look.plate, look.border, look.shape, plate?.fill, plate?.border, plate?.style, data].join("|");
   const got = made.get(key);
   if (got !== undefined) return got || data;
+  const failed = failedAt.get(key);
+  if (failed !== undefined && Date.now() - failed < RETRY_AFTER) return data;
   made.set(key, "");
   fetch("/api/badge-art", {
     method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Badgarr": "1" },
     body: JSON.stringify({ image: data, plate, look }),
   })
     .then((r) => (r.ok ? r.blob() : Promise.reject()))
-    .then((b) => made.set(key, URL.createObjectURL(b)))
-    .catch(() => made.set(key, data))
+    .then((b) => {
+      made.set(key, URL.createObjectURL(b));
+      failedAt.delete(key);
+    })
+    .catch(() => {
+      made.delete(key);
+      failedAt.set(key, Date.now());
+    })
     .finally(() => waiting.forEach((f) => f()));
   return data;
 }

@@ -206,7 +206,7 @@ function joined(cs: HTMLCanvasElement[], gap: number): HTMLCanvasElement {
   const ws = cs.map((c) => (c.width * h) / c.height);
   const cv = document.createElement("canvas");
   cv.width = Math.max(1, Math.round(ws.reduce((a, w) => a + w, 0) + g * (cs.length - 1)));
-  cv.height = h;
+  cv.height = Math.max(1, Math.round(h)); // never a canvas 0 pixels high
   const ctx = cv.getContext("2d")!;
   ctx.imageSmoothingQuality = "high";
   let x = 0;

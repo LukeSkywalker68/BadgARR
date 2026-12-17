@@ -76,7 +76,13 @@ func (a *App) getPack(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, packResponse{URL: packURL, Groups: cp.Pack.Groups, Filters: cp.Pack.Filters, Broken: cp.Broken})
+	// A pack shared as a bare list of filters has no groups: send [] rather
+	// than null.
+	groups := cp.Pack.Groups
+	if groups == nil {
+		groups = []NuvioGroup{}
+	}
+	writeJSON(w, http.StatusOK, packResponse{URL: packURL, Groups: groups, Filters: cp.Pack.Filters, Broken: cp.Broken})
 }
 
 // POST /api/test {url, names: [...]} → {matches: [[badge index...], ...]}

@@ -39,13 +39,24 @@ function tabOf(h: string): Tab {
   return "packs";
 }
 
+/** decoded is s with its %-escapes decoded, or null when they are broken. */
+function decoded(s: string): string | null {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return null;
+  }
+}
+
 function route(h: string) {
   const [path, query = ""] = h.replace(/^#/, "").split("?");
   const params = new URLSearchParams(query);
   let m: RegExpMatchArray | null;
+  let packUrl: string | null;
   if (path === "/" || path === "") return <Gallery favOnly={false} />;
   if (path === "/favorites") return <Gallery favOnly />;
-  if ((m = path.match(/^\/pack\/(.+)$/))) return <PackPage url={decodeURIComponent(m[1])} />;
+  // Keyed by the pack, so moving to another pack starts its page afresh.
+  if ((m = path.match(/^\/pack\/(.+)$/)) && (packUrl = decoded(m[1])) !== null) return <PackPage key={packUrl} url={packUrl} />;
   if (path === "/signin") return <SignIn error={params.get("error") || ""} />;
   if (path === "/account") return <Account />;
   if (path === "/profiles") return <Profiles />;

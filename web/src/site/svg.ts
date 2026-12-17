@@ -7,7 +7,24 @@ import { STANDARD } from "./art";
 export const isSvgUrl = (u: string) => /^data:image\/svg/i.test(u) || /\.svg$/i.test(String(u).split(/[?#]/)[0]);
 const MAX_W = 600, MAX_H = 160;
 
-export async function svgToPng(url: string): Promise<string> {
+/** inlineSvg reads the SVG inside a data: address (base64 or %-encoded). */
+function inlineSvg(url: string): string {
+  const comma = url.indexOf(",");
+  try {
+    if (comma < 0) throw new Error();
+    const meta = url.slice(5, comma), body = url.slice(comma + 1);
+    if (!/;base64$/i.test(meta)) return decodeURIComponent(body);
+    const bin = atob(body.replace(/\s+/g, ""));
+    return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+  } catch {
+    throw new Error("not a readable SVG image");
+  }
+}
+
+/** svgText is the SVG at url: inline ones are read here, others are
+ * downloaded through the server (the page may only connect to itself). */
+async function svgText(url: string): Promise<string> {
+  if (/^data:/i.test(url)) return inlineSvg(url);
   const res = await fetch("/api/image?url=" + encodeURIComponent(url), { credentials: "same-origin" });
   if (!res.ok) {
     let msg = `download failed (${res.status})`;
@@ -18,7 +35,11 @@ export async function svgToPng(url: string): Promise<string> {
     }
     throw new Error(msg);
   }
-  const doc = new DOMParser().parseFromString(await res.text(), "image/svg+xml");
+  return res.text();
+}
+
+export async function svgToPng(url: string): Promise<string> {
+  const doc = new DOMParser().parseFromString(await svgText(url), "image/svg+xml");
   const svg = doc.documentElement;
   if (!svg || svg.nodeName.toLowerCase() !== "svg") throw new Error("not a readable SVG image");
   const vb = (svg.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
@@ -48,20 +69,33 @@ export async function svgToPng(url: string): Promise<string> {
 }
 
 /** withPngs gives every SVG badge a PNG copy; failures are reported, and
- * Silo then shows its own text badge for that value. */
+ * Silo then shows its own text badge for that value. An SVG inside the
+ * address (data:) becomes the PNG itself, as the server takes no other
+ * data: image. Each address is drawn (or fails) once per call. It changes
+ * the assignments in place, and removes inline SVGs it could not draw. */
 export async function withPngs(assignments: Assignment[], progress?: (t: string) => void): Promise<string[]> {
   const failed: string[] = [];
-  const cache: Record<string, string> = {};
+  const cache = new Map<string, Promise<string>>();
   const svgs = assignments.filter((a) => isSvgUrl(a.imageURL) && !a.imageData);
   let n = 0;
   for (const a of svgs) {
     progress?.(`Drawing SVG badges as PNG: ${++n} of ${svgs.length}…`);
+    const src = a.imageURL;
+    let png = cache.get(src);
+    if (!png) cache.set(src, (png = svgToPng(src)));
     try {
-      a.imageData = cache[a.imageURL] ||= await svgToPng(a.imageURL);
+      const data = await png;
+      if (/^data:/i.test(src)) {
+        a.imageURL = data;
+        delete a.imageData;
+      } else a.imageData = data;
     } catch (e) {
       failed.push(`${a.name}: ${e instanceof Error ? e.message : e}`);
     }
   }
+  // An inline SVG that could not be drawn would make the server refuse the
+  // whole profile: it is left out, and Silo shows its text badge there.
+  for (let i = assignments.length - 1; i >= 0; i--) if (/^data:image\/svg/i.test(assignments[i].imageURL)) assignments.splice(i, 1);
   return failed;
 }
 

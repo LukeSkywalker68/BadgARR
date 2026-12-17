@@ -185,6 +185,7 @@ function Icons({ d, set }: { d: Design; set: (p: Partial<Design>) => void }) {
   const [q, setQ] = useState("");
   const [err, setErr] = useState("");
   useEffect(() => {
+    setErr(""); // an earlier style's error does not stay
     if (w === "basic") return;
     let live = true;
     setRows(null);

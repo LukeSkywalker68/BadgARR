@@ -20,7 +20,9 @@ export function PairPage({ code }: { code: string }) {
         </div>
       </div>
     );
-  return <Approve code={code} />;
+  // Keyed by the code: the plug-in reuses one window for every code, so a new
+  // code must not inherit the last one's request, choices or decision.
+  return <Approve key={code} code={code} />;
 }
 
 type Loaded = { req: Pairing; servers: Server[]; profiles: ProfileSummary[] };
@@ -38,7 +40,8 @@ function Approve({ code }: { code: string }) {
   const [target, setTarget] = useState("new");
   const [name, setName] = useState<string | null>(null);
   const [profileId, setProfileId] = useState<string | null>(null);
-  const [locked, setLocked] = useState(true);
+  // null: as the server being replaced has it, or on for a new server.
+  const [lockedChoice, setLocked] = useState<boolean | null>(null);
   const [done, setDone] = useState<"" | "approved" | "denied">("");
   const [busy, setBusy] = useState(false);
 
@@ -58,6 +61,7 @@ function Approve({ code }: { code: string }) {
   const existing = servers.find((s) => String(s.id) === target);
   const nm = name ?? (existing ? existing.name : req.name);
   const pid = profileId ?? (existing ? (existing.profileId ? String(existing.profileId) : "") : profiles[0] ? String(profiles[0].id) : "");
+  const locked = lockedChoice ?? (existing ? existing.locked : true);
   const open = req.status === "pending" && !done;
 
   const decide = async (approve: boolean) => {
@@ -101,7 +105,7 @@ function Approve({ code }: { code: string }) {
         {open && (
           <div className="stack" style={{ textAlign: "left" }}>
             <label className="lbl">Connect as</label>
-            <select className="field" value={target} onChange={(e) => (setTarget(e.target.value), setName(null), setProfileId(null))} aria-label="Server">
+            <select className="field" value={target} onChange={(e) => (setTarget(e.target.value), setName(null), setProfileId(null), setLocked(null))} aria-label="Server">
               <option value="new">A new server</option>
               {servers.map((s) => <option key={s.id} value={s.id}>Replace the link of “{s.name}”</option>)}
             </select>

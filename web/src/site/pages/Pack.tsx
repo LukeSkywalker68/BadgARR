@@ -43,6 +43,8 @@ export function PackPage({ url }: { url: string }) {
 let chosenPoster = "";
 const CUSTOM = "custom"; // the "Your file name" tile
 let customName = "";
+// The group of badges whose group the pack does not declare (no pack id has a NUL).
+const OTHER = "\u0000other";
 // Badges show as Silo gets them (standard size, plates) or as the pack has them.
 let showAsSilo = true;
 
@@ -51,8 +53,16 @@ function PackView({ url, info, pack, collection }: { url: string; info: CatalogP
   const { apply, element } = useApply();
   const { silo, samples, loaded } = usePosters();
   const name = info ? info.name : url.split("/").pop()!.replace(/\.json$/i, "");
-  const groups = pack.groups.length ? pack.groups : [{ id: "", name: "Badges" }];
-  const groupOf = (f: Pack["filters"][number]) => (pack.groups.length ? f.groupId || "" : "");
+  // A pack without groups shows one "Badges" group; in a pack with groups,
+  // badges without a known group go under "Other".
+  const declared = pack.groups ?? [];
+  const known = new Set(declared.map((g) => g.id));
+  const groupOf = (f: Pack["filters"][number]) => (!declared.length ? "" : f.groupId && known.has(f.groupId) ? f.groupId : OTHER);
+  const groups = !declared.length
+    ? [{ id: "", name: "Badges" }]
+    : pack.filters.some((f) => groupOf(f) === OTHER)
+      ? [...declared, { id: OTHER, name: "Other" }]
+      : declared;
   const enabled = pack.filters.filter((f) => f.isEnabled !== false).length;
   const light = isLight(info) || (!info && galleryBg() === "light");
 
@@ -82,7 +92,9 @@ function PackView({ url, info, pack, collection }: { url: string; info: CatalogP
     let live = true;
     setTestMsg("");
     if (!text) {
+      // A test still running for the previous name no longer counts.
       setHits(new Set());
+      setTesting(false);
       return;
     }
     setTesting(true);
@@ -141,7 +153,7 @@ function PackView({ url, info, pack, collection }: { url: string; info: CatalogP
           <div className="meta" style={{ marginTop: 6 }}>
             {info && <span>by <b>{info.creator}</b></span>}
             <span className={info ? "dot" : ""}>{pack.filters.length} badges</span>
-            <span className="dot">{pack.groups.length} groups</span>
+            <span className="dot">{declared.length} groups</span>
             {info?.note && <span className="dot">{info.note}</span>}
           </div>
         </div>
@@ -234,7 +246,7 @@ function PackView({ url, info, pack, collection }: { url: string; info: CatalogP
             <div className="facts" style={{ marginBottom: 14 }}>
               <div className="stat"><b>{pack.filters.length}</b><span>badges</span></div>
               <div className="stat"><b>{enabled}</b><span>turned on</span></div>
-              <div className="stat"><b>{pack.groups.length}</b><span>groups</span></div>
+              <div className="stat"><b>{declared.length}</b><span>groups</span></div>
               <div className="stat"><b>{info?.animated ? "Yes" : "No"}</b><span>animated</span></div>
             </div>
             <div className="stack">

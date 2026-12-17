@@ -57,12 +57,14 @@ export function Studio() {
     const assignments: Assignment[] = [];
     for (const row of m.rows) for (const target of row.targets || []) assignments.push({ target, name: row.name, imageURL: row.imageURL, plate: plateFor(row.plate) });
     if (!assignments.length) throw new Error("No badge in the template fits a Silo value.");
-    await withPngs(assignments, progress);
+    const failed = await withPngs(assignments, progress);
     progress("Saving the profile…");
     const saved = await api.post<{ id: number }>("/api/profiles", {
       name, packUrl: url, packName: name,
       data: { assignments, enableBadges: true, replaceExisting: true, fillCombined: true, badgeSize: 0, manageRatings: false, ratings: [], look },
     });
+    // Silo shows its own text badge for a value whose SVG could not be drawn.
+    if (failed.length) toast(`Profile made. ${failed.length} SVG badge(s) could not be drawn; Silo shows its text badge for them.`);
     return saved.id;
   };
   const needSignIn = () => {
@@ -107,8 +109,8 @@ export function Studio() {
           <section className="panel">
             <div className="phd"><h2>Preview</h2><span className="sub">As Silo will draw them</span></div>
             {error ? <div className="msg bad">{error.message}</div> : !pack ? <p className="muted">Loading the template…</p> : (
-              (pack.groups.length ? pack.groups : [{ id: "", name: "Badges" }]).map((g) => {
-                const items = pack.filters.filter((f) => f.imageURL && (pack.groups.length ? f.groupId === g.id : true));
+              (pack.groups?.length ? pack.groups : [{ id: "", name: "Badges" }]).map((g) => {
+                const items = pack.filters.filter((f) => f.imageURL && (pack.groups?.length ? f.groupId === g.id : true));
                 if (!items.length) return null;
                 return (
                   <div className="group" key={g.id}>

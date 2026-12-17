@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { errText } from "../../shared/api";
 import { Poster, type PosterBadge } from "../../shared/Poster";
 import { Icon } from "../../shared/icons";
@@ -56,11 +56,14 @@ export function ProfileEditor({ id }: { id: number }) {
 
 const SCORES: Record<string, string> = { rating_imdb: "8.4", rating_tmdb: "79%", rating_rt: "91%", rating_rt_audience: "88%" };
 
-/** scoreOf shows a title's real score when its poster came from Silo. */
+/** scoreOf shows a title's real score when its poster came from Silo: IMDb
+ * out of 10, the others as a percentage. Rotten Tomatoes is always a
+ * percentage; only TMDb may come out of 10. */
 function scoreOf(id: string, ratings?: Record<string, number>) {
   const v = ratings?.[id];
   if (v === undefined) return SCORES[id];
-  return id === "rating_imdb" ? v.toFixed(1) : `${Math.round(v <= 10 ? v * 10 : v)}%`;
+  if (id === "rating_imdb") return v.toFixed(1);
+  return `${Math.round(id === "rating_tmdb" && v <= 10 ? v * 10 : v)}%`;
 }
 
 function Editor({ prof, kit, pack, rows }: Loaded) {
@@ -95,7 +98,14 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState("Silo servers using this profile pick up changes within a minute.");
-  const change = <T,>(set: (v: T) => void) => (v: T) => (set(v), setDirty(true));
+  // Every edit counts here, so a save that returns knows whether the profile
+  // changed while it ran.
+  const edits = useRef(0);
+  const touched = () => {
+    edits.current++;
+    setDirty(true);
+  };
+  const change = <T,>(set: (v: T) => void) => (v: T) => (set(v), touched());
 
   useEffect(() => {
     window.onbeforeunload = dirty ? () => true : null;
@@ -128,7 +138,7 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
       }
       return next;
     });
-    setDirty(true);
+    touched();
   };
   // A made badge sits on the pack's usual plate, like the pack's own badges.
   const packPlate = useMemo(() => {
@@ -145,7 +155,7 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
       for (const [target, m] of Object.entries(made)) next[target] = { target, name: m.name, imageURL: m.imageURL, design: m.design, plate: packPlate };
       return next;
     });
-    setDirty(true);
+    touched();
   };
   // The pack's badges a combined value (DV HLG) can be joined from: one for each part, when every part has one.
   const partsOf = (badge: string, t: Kit["targets"][number]): Part[] | undefined => {
@@ -156,12 +166,12 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
   const textOf = (t: Kit["targets"][number]) => (t.parts?.length ? t.parts.join("+") : t.label || t.key);
   const madeBadge = (target: string, m: Made) => {
     setAssigned((cur) => ({ ...cur, [target]: { target, name: m.name, imageURL: m.imageURL, design: m.design, plate: packPlate } }));
-    setDirty(true);
+    touched();
     setMaking(null);
   };
   const setRating = (rid: string, patch: Partial<RatingSetting>) => {
     setRatings((list) => list.map((r) => (r.id === rid ? { ...r, ...patch } : r)));
-    setDirty(true);
+    touched();
   };
 
   // The poster shows one image per badge, as a title with those values would.
@@ -185,15 +195,22 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
     let ok = false;
     // Each badge keeps its plate colours from the pack (older profiles have none).
     const list = Object.values(assigned).map((a) => ({ ...a, plate: a.plate || choices.find((c) => c.imageURL === a.imageURL)?.plate }));
+    const started = edits.current;
     const failed = await withPngs(list, setSaveMsg);
     try {
       const saved = await api.put<Profile>("/api/profiles/" + prof.id, {
         name, packUrl: prof.packUrl, packName: prof.packName,
         data: { assignments: list, ...opts, badgeSize: manageSize ? level : 0, manageRatings, ratings, positions, look },
       });
-      setAssigned(Object.fromEntries(saved.data.assignments.map((a) => [a.target, a])));
-      setDirty(false);
-      setSaveMsg(failed.length ? `Saved, but ${failed.length} SVG badge(s) could not be drawn: ${failed.join("; ")}` : "Saved. Silo servers using this profile pick it up within a minute.");
+      const drawFailed = failed.length ? ` ${failed.length} SVG badge(s) could not be drawn: ${failed.join("; ")}` : "";
+      if (edits.current === started) {
+        setAssigned(Object.fromEntries(saved.data.assignments.map((a) => [a.target, a])));
+        setDirty(false);
+        setSaveMsg(drawFailed ? `Saved, but${drawFailed}` : "Saved. Silo servers using this profile pick it up within a minute.");
+      } else {
+        // Changes made while saving stay here, unsaved.
+        setSaveMsg(`Saved, but not the changes you made while it was saving: save again to keep them.${drawFailed}`);
+      }
       toast("Profile saved.");
       ok = true;
     } catch (e) {
@@ -313,7 +330,7 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
           <Values kit={kit} assigned={assigned} suggested={suggested} choices={choices} showAll={showAll} onChange={setValue} look={look}
             onMake={(id, t) => setMaking({ id, label: t.label || t.key, text: textOf(t), parts: partsOf(t.badge, t) })}
             onMakeMany={(badge, ts) => setMany({ title: kit.badges[badge] || badge, items: ts.map((t) => ({ id: badge + "|" + t.key, label: t.label || t.key, text: textOf(t), parts: partsOf(badge, t) })) })}
-            placeOf={placeOf} onPlace={(badge, pos) => (setPositions((p) => ({ ...p, [badge]: pos })), setDirty(true))} />
+            placeOf={placeOf} onPlace={(badge, pos) => (setPositions((p) => ({ ...p, [badge]: pos })), touched())} />
         </div>
         <aside className="sidecol">
           <section className="panel">

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ago, copyText } from "../../shared/format";
 import { errText } from "../../shared/api";
 import { Icon } from "../../shared/icons";
@@ -20,6 +20,15 @@ export function Servers() {
     ]);
     return { ...srv, profiles: p.profiles };
   }, [me.user]);
+  // While a server waits for Silo, look again every 10 s, while the tab is shown.
+  const waiting = !!data?.servers.some((s) => !s.lastSeen || s.pending);
+  useEffect(() => {
+    if (!waiting) return;
+    const t = window.setInterval(() => document.visibilityState === "visible" && reload(), 10_000);
+    return () => window.clearInterval(t);
+    // reload is new on every render, and any of them does
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting]);
   if (!me.user) return <NeedUser what="connect Silo servers" />;
   if (error) return <div className="empty">{error.message}</div>;
   if (!data) return <p className="muted">Loading…</p>;
@@ -104,12 +113,21 @@ function AddWithKey({ profiles, reload }: { profiles: ProfileSummary[]; reload: 
   const [profileId, setProfileId] = useState<string>(profiles[0] ? String(profiles[0].id) : "");
   const [locked, setLocked] = useState(true);
   const [key, setKey] = useState("");
+  // One key at a time: a second click while one is being made is ignored.
+  const adding = useRef(false);
+  const [busy, setBusy] = useState(false);
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (adding.current) return;
+    adding.current = true;
+    setBusy(true);
     try {
       setKey((await api.post<{ link: string }>("/api/servers", { name, profileId: profileId ? +profileId : null, locked })).link);
     } catch (err) {
       toast(errText(err));
+    } finally {
+      adding.current = false;
+      setBusy(false);
     }
   };
   return (
@@ -124,7 +142,7 @@ function AddWithKey({ profiles, reload }: { profiles: ProfileSummary[]; reload: 
             <input className="field" placeholder="Name, such as Living room" maxLength={60} required value={name} onChange={(e) => setName(e.target.value)} />
             <ProfileSelect profiles={profiles} value={profileId} onChange={setProfileId} />
             <label className="toggle"><input type="checkbox" checked={locked} onChange={(e) => setLocked(e.target.checked)} /> Remove badge images Silo no longer uses</label>
-            <button className="btn primary" type="submit">Make a key</button>
+            <button className="btn primary" type="submit" disabled={busy}>{busy ? "Making a key…" : "Make a key"}</button>
           </form>
         </>
       ) : (

@@ -19,7 +19,8 @@ export type Filter = {
   id: string; name: string; groupId?: string; imageURL?: string; pattern?: string; isEnabled?: boolean;
   tagStyle?: string; tagColor?: string; textColor?: string; borderColor?: string;
 };
-export type Pack = { filters: Filter[]; groups: { id: string; name: string }[]; broken?: string[] };
+// groups is null in packs from older servers that had none.
+export type Pack = { filters: Filter[]; groups?: { id: string; name: string }[] | null; broken?: string[] };
 
 export type Target = { badge: string; key: string; label: string; parts?: string[] };
 export type RatingLogo = { key: string; name: string; url: string };

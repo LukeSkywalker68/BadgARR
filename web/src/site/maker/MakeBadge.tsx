@@ -36,7 +36,8 @@ export function MakeBadge({ label, text, design, neon, current, parts, packUrl, 
     return firstDesign({ text, neon, current, parts, packUrl, packName });
   }, [design, text, neon, current, parts, packUrl, packName]);
   const [d, setD] = useState<Design>(start);
-  const [past, setPast] = useState<Design[]>([]);
+  // Undo steps: the design and the uploaded picture it had.
+  const [past, setPast] = useState<{ d: Design; upload: HTMLCanvasElement | null }[]>([]);
   // A new badge opens on Pack style only when the pack has something there.
   const packHas = (parts && parts.length > 1) || !!templateFor(packUrl, packName) || !!packLook(packName);
   const [tab, setTab] = useState<Tab>(design ? (start.tpl || start.pic.startsWith("join:") ? "pack" : start.pic ? "picture" : "looks") : current ? "picture" : packHas ? "pack" : "looks");
@@ -51,14 +52,29 @@ export function MakeBadge({ label, text, design, neon, current, parts, packUrl, 
   const [swatchFor, setSwatchFor] = useState<"bg1" | "bg2" | "fg" | "bc">("bg1");
   const canvas = useRef<HTMLCanvasElement>(null);
   const thumbs = useRef<(HTMLCanvasElement | null)[]>([]);
+  // Counts picture choices, so an upload still being read when another
+  // picture is chosen is dropped.
+  const picks = useRef(0);
+  // False once the maker is closed: a finished export then changes nothing.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
 
   const set = (patch: Partial<Design>) => {
-    setPast((p) => [...p.slice(-49), d]);
+    if ("pic" in patch && patch.pic !== d.pic) picks.current++;
+    setPast((p) => [...p.slice(-49), { d, upload }]);
     setD((cur) => ({ ...cur, ...patch }));
   };
   const undo = () => {
     if (!past.length) return;
-    setD(past[past.length - 1]);
+    const last = past[past.length - 1];
+    picks.current++;
+    setD(last.d);
+    setUpload(last.upload);
     setPast((p) => p.slice(0, -1));
   };
 
@@ -108,11 +124,14 @@ export function MakeBadge({ label, text, design, neon, current, parts, packUrl, 
   const pickImage = async (file: File | undefined) => {
     if (!file) return;
     setErr("");
+    const mine = ++picks.current;
     try {
-      setUpload(await pictureFile(file));
+      const cv = await pictureFile(file);
+      if (mine !== picks.current) return; // another picture was chosen meanwhile
+      setUpload(cv);
       pick({ pic: "", pnm: file.name }, d.txt.trim() || d.t2.trim() ? "beside" : "whole");
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      if (mine === picks.current) setErr(e instanceof Error ? e.message : String(e));
     }
   };
   /** pick puts a picture on the badge: a pack's badge as the whole badge, a logo or flag beside the text. */
@@ -121,6 +140,7 @@ export function MakeBadge({ label, text, design, neon, current, parts, packUrl, 
     else set({ ...PLAIN, imz: d.txt.trim() || d.t2.trim() ? 56 : 100, ...p });
   };
   const removePicture = () => {
+    picks.current++;
     setUpload(null);
     set({ pic: "", pnm: "", ...(d.txt.trim() || d.t2.trim() ? {} : { txt: text, px: 72 }) });
   };
@@ -130,6 +150,7 @@ export function MakeBadge({ label, text, design, neon, current, parts, packUrl, 
   const use = async () => {
     if (loading || (d.pic && !base)) return setErr("Wait for the picture, or remove it on the Picture tab.");
     const uri = (await render()).toDataURL("image/png");
+    if (!open.current) return; // closed while it was drawing
     if (uri.length > MAX_DATA) return setErr("This badge is too large (over 2 MB). Use a smaller image.");
     onDone({ name: name.trim() || label, imageURL: uri, design: d });
   };
