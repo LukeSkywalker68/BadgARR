@@ -13,7 +13,7 @@ trap 'git worktree remove --force "$dir" >/dev/null 2>&1 || true' EXIT
 
 # newer_than A B: whether version tag A sorts after B (sort -V, no "v").
 newer_than() {
-  [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "${1#v}" "${2#v}" | sort -V | tail -n 1)" = "${1#v}" ]
+  [[ "$1" != "$2" && "$(printf '%s\n%s\n' "${1#v}" "${2#v}" | sort -V | tail -n 1)" == "${1#v}" ]]
 }
 
 # main may move while the release runs: start from its newest commit, and
@@ -23,10 +23,10 @@ for try in 1 2 3; do
   git worktree remove --force "$dir" >/dev/null 2>&1 || true
   git worktree add --detach "$dir" FETCH_HEAD
   current=""
-  if [ -f "$dir/repository.json" ]; then
+  if [[ -f "$dir/repository.json" ]]; then
     current=$(jq -r '.plugins[0].tag // empty' "$dir/repository.json" 2>/dev/null || true)
   fi
-  if [ -n "$current" ] && newer_than "$current" "$tag"; then
+  if [[ -n "$current" ]] && newer_than "$current" "$tag"; then
     echo "repository.json on main is already $current, newer than $tag; leaving it"
     exit 0
   fi
