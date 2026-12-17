@@ -259,13 +259,7 @@ const URL_KEY = "badgarr.url";
 /** webAddress answers s when it is an http(s) address, else "": only such an
  * address is kept in the browser for next time, or taken from it. */
 function webAddress(s: string | null): string {
-  if (!s) return "";
-  try {
-    const u = new URL(s);
-    return u.protocol === "http:" || u.protocol === "https:" ? s : "";
-  } catch {
-    return "";
-  }
+  return s && s.length <= 2000 && /^https?:\/\/[^\s/?#]+[^\s]*$/i.test(s) ? s : "";
 }
 
 /** SetOnceHint points at the settings: two keys there replace both steps. */
