@@ -41,7 +41,7 @@ Pairing gives the plug-in its secret sync link without copying it by hand.
 | Call | Who | Body | Answer |
 | --- | --- | --- | --- |
 | `POST /pair/start` | plug-in | `{"name","plugin","silo"}` | 201 `{"deviceCode","userCode":"1234-5678","verifyUrl","expiresAt","interval":5}` |
-| `POST /pair/poll` | plug-in | `{"deviceCode"}` | `{"status":"pending"}`; once approved `{"status":"approved","link","server","profile"}` (the link only once; later polls answer `consumed`); `denied`, `expired`; 404 for an unknown code |
+| `POST /pair/poll` | plug-in | `{"deviceCode"}` | `{"status":"pending"}`; once approved `{"status":"approved","link","server","profile"}` (the link only once; later polls answer `consumed`, except that the same device gets the same link again within 2 minutes, in case the answer was lost, as long as it is still the server's link); `denied`, `expired`; 404 for an unknown code |
 | `GET /api/pair?code=12345678` | signed-in browser | | the request: `code`, `name`, `plugin`, `silo`, `ip`, `requested`, `expires`, `status` |
 | `POST /api/pair/approve` | signed-in browser | `{"code","serverId"?,"name","profileId","locked"}` | `{"server"}`: a new server, or `serverId`'s with a new link |
 | `POST /api/pair/deny` | signed-in browser | `{"code"}` | `{}` |
@@ -52,7 +52,9 @@ codes are stored only as hashes. `/pair/start` and `/pair/poll` are rate-limited
 ## 3. The sync link
 
 `GET /sync/{token}` answers a `SyncPayload` (`internal/badgekit/protocol.go`) with an `ETag`
-of its revision; the plug-in sends `If-None-Match` and gets 304 while nothing changed.
+of its revision; the plug-in sends `If-None-Match` and gets 304 while nothing changed. The
+revision covers the profile and the server's name, so a rename is a change too. Reports, check-ins
+and samples count only while the sync link that sent them is still the server's.
 
 `apply` carries the profile: badge images per Silo value (`assignments`), `badgeSize` (0.45 to
 2; absent leaves Silo's size as it is), `ratings` (absent leaves Silo's rating badges as they
@@ -82,7 +84,10 @@ any other image, so plug-ins from 0.6 on take it. The editor previews it with
 `POST /api/badge-art {"image", "plate", "look"}` (signed in).
 
 On the website, `POST /api/profiles/{id}/apply {"serverIds"}` puts a profile on servers; the
-server list's `pending` says a server has not reported the current revision yet.
+server list's `pending` says a server has not reported the current revision yet, or reported it
+failed. The plug-in keeps a report it could not deliver and sends it again with its next check
+(also after a 304). Unlinking, or pairing again, stops a check that is still running before it
+writes anything more to Silo or the website.
 
 ## 4. Posters from Silo
 
@@ -155,7 +160,10 @@ Errors answer `{"error": "…"}` in plain words.
   `expired` or `failed`.
 - `badgarr.source`: `paired`, `settings` (BadgARR key in the settings) or `""`.
 - `badgarr.warning`: a problem with the link that does not stop it, such as a plain `http://`
-  website address that is not on this machine; `""` otherwise.
+  website address that is not on this machine, or a paired link Silo's storage has not saved
+  yet; `""` otherwise.
+- The plug-in records the scale of each badge image it uploads (state key `badgarr-scales`), so
+  the page shows the size actually applied; older images are measured as before.
 - A Silo sign-in remembers the Silo address that issued it, and its tokens go only there. After
   the address changes, `silo.message` asks to press Connect to Silo again.
 
