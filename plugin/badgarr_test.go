@@ -520,7 +520,7 @@ func signIn(t *testing.T, rt *runtimeServer, silo *fakeSilo) {
 
 const (
 	siloKeys    = "account,connect,imageLimit,images,message,method,ok,server"
-	badgarrKeys = "badgarrUrl,every,job,lastApplied,lastCheck,linked,locked,message,nextCheck,ok,pair,profile,revision,running,server,source"
+	badgarrKeys = "badgarrUrl,every,job,lastApplied,lastCheck,linked,locked,message,nextCheck,ok,pair,profile,revision,running,server,source,warning"
 )
 
 func TestSiloDeviceSignIn(t *testing.T) {
@@ -734,7 +734,11 @@ func TestPairingAndLinks(t *testing.T) {
 	if rep := site.lastReport(t); !rep.OK || rep.Revision != "r1" || rep.Applied != 1 || rep.Plugin != "0.9.0" {
 		t.Fatalf("report: %+v", rep)
 	}
-	eventually(t, "the sync to finish", func() bool { _, bg := status(t, rt); return bg["running"] == false && bg["revision"] == "r1" })
+	// The pairing ends just after it queues the sync, so wait for both.
+	eventually(t, "the sync to finish", func() bool {
+		_, bg := status(t, rt)
+		return bg["running"] == false && bg["revision"] == "r1" && bg["pair"] == nil
+	})
 	_, bg = status(t, rt)
 	if bg["linked"] != true || bg["source"] != "paired" || bg["server"] != "Living room" || bg["profile"] != "Prism" || bg["ok"] != true ||
 		bg["pair"] != nil || bg["badgarrUrl"] != "http://badgarr.test" || bg["lastApplied"] == nil || bg["job"] == "" {

@@ -371,9 +371,16 @@ func (p *posterPool) Random(ctx context.Context, c *SiloClient, skip string) (*p
 		}
 		p.cards, p.at, p.images = all, time.Now(), map[int][]byte{}
 	}
+	// Any title but skip; skip itself only when the pool has nothing else.
+	var others []int
+	for j, cd := range p.cards {
+		if cd.Title != skip {
+			others = append(others, j)
+		}
+	}
 	i := rand.IntN(len(p.cards))
-	for n := 0; n < 4 && p.cards[i].Title == skip && len(p.cards) > 1; n++ {
-		i = rand.IntN(len(p.cards))
+	if len(others) > 0 {
+		i = others[rand.IntN(len(others))]
 	}
 	pick := p.cards[i]
 	s := sampleOf(pick)

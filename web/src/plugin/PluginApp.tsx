@@ -258,6 +258,7 @@ function BadgarrCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
       ) : b.linked ? (
         <>
           {b.ok && <div className="pok"><Icon name="check" />{b.source === "settings" ? "Connected to BadgARR with the BadgARR key" : "Paired with BadgARR"}{b.badgarrUrl ? <> at <b>{b.badgarrUrl.replace(/^https?:\/\//, "")}</b></> : null}</div>}
+          {b.warning && <div className="rmsg warn" role="alert">{b.warning}</div>}
           <div className="facts pfacts">
             <div className="stat"><b>{b.server || "—"}</b><span>server in BadgARR</span></div>
             <div className="stat"><b>{b.profile || "No profile"}</b><span>profile</span></div>

@@ -4,12 +4,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"image"
 	"image/color"
 	"image/png"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"testing"
+
+	"google.golang.org/protobuf/types/known/structpb"
+
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 
 	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 )
@@ -52,6 +58,13 @@ func TestPosterSamples(t *testing.T) {
 		}
 	})
 
+	// The website has the samples; the job may still be finishing.
+	eventually(t, "the sample job to end", func() bool {
+		rt.syncer.mu.Lock()
+		defer rt.syncer.mu.Unlock()
+		return !rt.syncer.sampling
+	})
+
 	// Not again until samplesEvery has passed, unless forced.
 	site.lock(func() { site.samples = nil })
 	rt.syncer.SyncOnce(context.Background(), false)
@@ -81,13 +94,24 @@ func TestPreviewPoster(t *testing.T) {
 		t.Fatalf("poster without Silo: %d", resp.GetStatusCode())
 	}
 	configure(t, rt, "k", "")
-	seen := map[string]bool{}
+	allowed := map[string]bool{"Heat": true, "Alien": true, "Pilot": true}
+	prev := ""
 	for range 20 {
-		resp, out := call(t, rt, "GET", "/api/poster", nil)
+		query, _ := structpb.NewStruct(map[string]any{"skip": prev})
+		resp, err := rt.routes().Handle(context.Background(), &pluginv1.HandleHTTPRequest{Method: "GET", Path: "/api/poster", Query: query, Headers: adminHeaders})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out map[string]any
+		_ = json.Unmarshal(resp.GetBody(), &out)
 		if resp.GetStatusCode() != 200 {
 			t.Fatalf("poster: %d %s", resp.GetStatusCode(), resp.GetBody())
 		}
-		seen[out["title"].(string)] = true
+		title := out["title"].(string)
+		if !allowed[title] || (prev != "" && title == prev) {
+			t.Fatalf("title %q after %q", title, prev)
+		}
+		prev = title
 		// The page loads the poster through the plug-in.
 		img := out["image"].(string)
 		if !strings.HasPrefix(img, "api/poster-image/") {
@@ -101,8 +125,16 @@ func TestPreviewPoster(t *testing.T) {
 			t.Fatalf("heat: %v", out)
 		}
 	}
-	if !seen["Heat"] || !seen["Alien"] || seen["No poster"] {
-		t.Fatalf("titles seen: %v", seen)
+	// The pool holds every title with a poster, once, and none without.
+	rt.posters.mu.Lock()
+	var pool []string
+	for _, cd := range rt.posters.cards {
+		pool = append(pool, cd.Title)
+	}
+	rt.posters.mu.Unlock()
+	sort.Strings(pool)
+	if strings.Join(pool, ",") != "Alien,Heat,Pilot" {
+		t.Fatalf("pool: %v", pool)
 	}
 	if resp, _ := call(t, rt, "GET", "/api/poster-image/99", nil); resp.GetStatusCode() != 404 {
 		t.Fatalf("unknown poster: %d", resp.GetStatusCode())

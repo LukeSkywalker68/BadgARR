@@ -152,26 +152,38 @@ func (r *ApplyRequest) validate() error {
 	return validateRatings(r.Ratings)
 }
 
-// runApply uploads the profile's images and writes them, and the badge
-// size when the profile sets one, into the server-wide Poster badges
-// default in one write. job records progress; the summary says what
-// changed.
-func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Job) (string, error) {
+// applyResult is what runApply did.
+type applyResult struct {
+	summary string
+	// skipped names each badge image that could not be uploaded, with why
+	// ("4K: …"). The badge values it was for keep the image they had.
+	skipped []string
+	// applied counts the profile's assignments Silo now shows.
+	applied int
+}
+
+// runApply uploads the profile's images and writes them, the badge size
+// when the profile sets one, and the badges' places into the server-wide
+// Poster badges default in one write. job records progress. An image that
+// cannot be uploaded is skipped (result.skipped): its badge values keep
+// their current image, even when the profile replaces existing images.
+func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Job) (applyResult, error) {
+	var res applyResult
 	refs := map[string]string{}
 	if len(req.Assignments) > 0 {
 		cfg, err := client.OverlayConfig(ctx)
 		if err != nil {
-			return "", err
+			return res, err
 		}
 		if !cfg.ImageUploadsAvailable {
-			return "", errors.New("this Silo server has no storage for badge images (image_uploads_available is false)")
+			return res, errors.New("this Silo server has no storage for badge images (image_uploads_available is false)")
 		}
 		scale := req.ImageScale
 		if scale == 0 {
 			scale = badgekit.MaxImageScale
 		}
 		if scale < badgekit.MinImageScale || scale > badgekit.MaxImageScale {
-			return "", fmt.Errorf("image scale %.2f is outside %.2f to %.2f", scale, badgekit.MinImageScale, badgekit.MaxImageScale)
+			return res, fmt.Errorf("image scale %.2f is outside %.2f to %.2f", scale, badgekit.MinImageScale, badgekit.MaxImageScale)
 		}
 
 		// Unique badge images (an image with another plate is another
@@ -192,6 +204,7 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 		job.mu.Unlock()
 
 		var refsMu sync.Mutex
+		failures := map[string]string{} // art key -> why its upload failed
 		work := make(chan string)
 		var wg sync.WaitGroup
 		for i := 0; i < uploadWorkers; i++ {
@@ -204,13 +217,16 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 					job.mu.Lock()
 					job.Uploaded++
 					job.mu.Unlock()
+					refsMu.Lock()
+					if err != nil {
+						failures[key] = err.Error()
+					} else {
+						refs[key] = ref
+					}
+					refsMu.Unlock()
 					if err != nil {
 						job.logf("Skipped %s: %v", a.Name, err)
-						continue
 					}
-					refsMu.Lock()
-					refs[key] = ref
-					refsMu.Unlock()
 				}
 			}()
 		}
@@ -223,28 +239,61 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 		close(work)
 		wg.Wait()
 		if ctx.Err() != nil {
-			return "", ctx.Err()
+			return res, ctx.Err()
+		}
+		for _, u := range urls {
+			if why, ok := failures[u]; ok {
+				res.skipped = append(res.skipped, fmt.Sprintf("%s: %s", first[u].Name, why))
+			}
+		}
+		for _, a := range req.Assignments {
+			if _, ok := refs[a.ArtKey()]; ok {
+				res.applied++
+			}
 		}
 		if len(refs) == 0 {
-			return "", errors.New("no badge image could be uploaded, so nothing was changed")
+			return res, errors.New("no badge image could be uploaded, so nothing was changed")
 		}
 	}
-	if len(refs) == 0 && req.StyleSize == 0 {
-		return "", nil
+	if len(refs) == 0 && req.StyleSize == 0 && len(req.Positions) == 0 {
+		return res, nil
 	}
 
 	stored, etag, err := client.StoredCardOverlays(ctx)
 	if err != nil {
-		return "", err
+		return res, err
 	}
-	doc, err := mergeDocument(stored, req, refs)
+	doc, err := mergeDocumentKeeping(stored, req, refs, failedTargets(req, refs))
 	if err != nil {
-		return "", err
+		return res, err
 	}
 	if err := client.SaveCardOverlays(ctx, doc.encoded, etag); err != nil {
-		return "", err
+		return res, err
 	}
-	return doc.summary, nil
+	res.summary = doc.summary
+	return res, nil
+}
+
+// failedTargets are the badge values whose new image could not be
+// uploaded, including the combined values FillCombined would have given
+// that image.
+func failedTargets(req ApplyRequest, refs map[string]string) map[string]bool {
+	failed := map[string]bool{}
+	assigned := map[string]bool{}
+	for _, a := range req.Assignments {
+		assigned[a.Target] = true
+		if _, ok := refs[a.ArtKey()]; !ok {
+			failed[a.Target] = true
+		}
+	}
+	if req.FillCombined {
+		for _, tg := range badgekit.Targets {
+			if len(tg.Parts) > 0 && !assigned[tg.ID()] && failed[tg.Badge+"|"+tg.Parts[0]] {
+				failed[tg.ID()] = true
+			}
+		}
+	}
+	return failed
 }
 
 // uploadOne uploads one badge image: drawn the standard way when the
@@ -299,6 +348,13 @@ type mergedDocument struct {
 // the stored Poster badges document. Every field it does not touch, known
 // or not, is kept as stored, as card-overlays.md asks of every client.
 func mergeDocument(stored string, req ApplyRequest, refs map[string]string) (*mergedDocument, error) {
+	return mergeDocumentKeeping(stored, req, refs, nil)
+}
+
+// mergeDocumentKeeping is mergeDocument where the badge values in keep
+// (target ids) got no new image: they keep the one they have even when the
+// profile replaces a badge's existing images.
+func mergeDocumentKeeping(stored string, req ApplyRequest, refs map[string]string, keep map[string]bool) (*mergedDocument, error) {
 	doc, err := decodeDocument(stored)
 	if err != nil {
 		return nil, err
@@ -357,8 +413,20 @@ func mergeDocument(stored string, req ApplyRequest, refs map[string]string) (*me
 			item["position"] = badgekit.DefaultPositions[badge]
 		}
 		valueImages := map[string]any{}
-		if existing, ok := item["valueImages"].(map[string]any); ok && !req.ReplaceExisting {
-			valueImages = existing
+		if existing, ok := item["valueImages"].(map[string]any); ok {
+			if !req.ReplaceExisting {
+				valueImages = existing
+			} else {
+				// Replacing: the profile's values whose new image failed
+				// keep the old one until a later sync uploads it.
+				for id := range keep {
+					if tg, ok := badgekit.TargetByID[id]; ok && tg.Badge == badge {
+						if ref, ok := existing[tg.Key]; ok {
+							valueImages[tg.Key] = ref
+						}
+					}
+				}
+			}
 		}
 		keys := make([]string, 0, len(perBadge[badge]))
 		for key, ref := range perBadge[badge] {

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -39,12 +40,20 @@ const (
 
 // SyncStatus is the last sync, kept in instance state across restarts.
 type SyncStatus struct {
-	LinkID      string    `json:"linkId,omitempty"` // hash of the link, to notice a new one
-	Server      string    `json:"server,omitempty"`
-	Profile     string    `json:"profile,omitempty"`
-	Locked      bool      `json:"locked"`
-	BadgarrURL  string    `json:"badgarrUrl,omitempty"`
-	Revision    string    `json:"revision,omitempty"` // last revision applied
+	LinkID     string `json:"linkId,omitempty"` // hash of the link, to notice a new one
+	Server     string `json:"server,omitempty"`
+	Profile    string `json:"profile,omitempty"`
+	Locked     bool   `json:"locked"`
+	BadgarrURL string `json:"badgarrUrl,omitempty"`
+	Revision   string `json:"revision,omitempty"` // last revision applied
+	// Failed is the revision whose last apply did not fully succeed: it is
+	// applied again even though the website reports no change. After badge
+	// images could not be uploaded, that waits until RetryAt (backing off
+	// with Retries), so a broken image does not re-upload the whole profile
+	// at every check.
+	Failed      string    `json:"failed,omitempty"`
+	Retries     int       `json:"retries,omitempty"`
+	RetryAt     time.Time `json:"retryAt,omitzero"`
 	LastCheck   time.Time `json:"lastCheck,omitzero"`
 	LastApplied time.Time `json:"lastApplied,omitzero"`
 	NextCheck   time.Time `json:"nextCheck,omitzero"`
@@ -74,7 +83,10 @@ type BadgarrStatus struct {
 	Running     bool       `json:"running"`
 	Job         string     `json:"job"`
 	Every       int        `json:"every"`
-	Pair        *PairState `json:"pair"`
+	// Warning is a problem with the link itself that does not stop the
+	// sync, such as a plain-http address; "" when none.
+	Warning string     `json:"warning"`
+	Pair    *PairState `json:"pair"`
 }
 
 // pairedLink is the sync link pairing collected from the website.
@@ -99,7 +111,8 @@ type Syncer struct {
 	paired      *pairedLink
 	pairedDirty bool // paired is not saved yet
 	loaded      bool
-	kick        chan bool // true forces an apply even when nothing changed
+	kick        chan struct{} // wakes Run for a check now
+	kickForce   bool          // the next kicked check applies even when nothing changed
 	run         sync.Mutex
 
 	// collect reads poster samples from Silo (nil: none are sent).
@@ -108,7 +121,7 @@ type Syncer struct {
 }
 
 func newSyncer(rt *runtimeServer, jobs *jobStore, store stateStore, logger hclog.Logger) *Syncer {
-	return &Syncer{rt: rt, jobs: jobs, store: store, logger: logger, kick: make(chan bool, 1),
+	return &Syncer{rt: rt, jobs: jobs, store: store, logger: logger, kick: make(chan struct{}, 1),
 		http: &http.Client{Timeout: 60 * time.Second}, collect: CollectSamples}
 }
 
@@ -129,13 +142,48 @@ func checkLink(link string) error {
 	return nil
 }
 
-// Kick asks for a check now.
+// Kick asks for a check now; force applies the profile even when nothing
+// changed. Kicks coalesce, and a forced one is never lost to a plain one
+// that is already waiting.
 func (s *Syncer) Kick(force bool) {
+	if force {
+		s.mu.Lock()
+		s.kickForce = true
+		s.mu.Unlock()
+	}
 	select {
-	case s.kick <- force:
+	case s.kick <- struct{}{}:
 	default:
 	}
 }
+
+// takeKick returns whether the kicked check is forced, and clears it.
+func (s *Syncer) takeKick() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	force := s.kickForce
+	s.kickForce = false
+	return force
+}
+
+// insecureLink reports whether a BadgARR link travels unencrypted beyond
+// this machine: plain http to a host that is not loopback.
+func insecureLink(link string) bool {
+	u, err := url.Parse(link)
+	if err != nil || u.Scheme != "http" {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return false
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		return false
+	}
+	return true
+}
+
+const plainHTTPWarning = "Your BadgARR address uses plain http, so your sync link and your library's titles travel unencrypted. Put BadgARR behind HTTPS (see “On the internet” in BadgARR's README)."
 
 func (s *Syncer) load(ctx context.Context) {
 	s.mu.Lock()
@@ -257,6 +305,9 @@ func (s *Syncer) Status(ctx context.Context) BadgarrStatus {
 		return out
 	}
 	out.Linked, out.Source = true, source
+	if insecureLink(link) {
+		out.Warning = plainHTTPWarning
+	}
 	if st.LinkID == linkID(link) {
 		out.Server, out.Profile, out.Locked, out.BadgarrURL, out.Revision = st.Server, st.Profile, st.Locked, st.BadgarrURL, st.Revision
 		out.LastCheck, out.LastApplied, out.NextCheck = optTime(st.LastCheck), optTime(st.LastApplied), optTime(st.NextCheck)
@@ -303,7 +354,8 @@ func (s *Syncer) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case force = <-s.kick:
+		case <-s.kick:
+			force = s.takeKick()
 		case <-tick.C:
 			link, _ := s.link(ctx)
 			s.mu.Lock()
@@ -353,16 +405,39 @@ func (s *Syncer) SyncOnce(ctx context.Context, force bool) {
 	// After a good check, BadgARR gets fresh poster samples now and then.
 	defer s.maybeSamples(link, force)
 
+	// waitRetry ends a check that found the profile unchanged while a
+	// failed apply waits for its retry: the failure stays shown.
+	waitRetry := func() {
+		s.update(func(st *SyncStatus) {
+			st.OK, st.Running, st.LastCheck = false, false, time.Now()
+			st.NextCheck = time.Now().Add(every)
+		})
+		s.save(ctx)
+	}
+
 	cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
+	// sent is the revision the website may answer "not modified" to: the
+	// one applied, or while a failed apply waits for its retry the one
+	// that failed. A failed apply that is due is fetched and applied again.
 	s.mu.Lock()
-	applied := s.st.Revision
+	sent, failed, retryAt := s.st.Revision, s.st.Failed, s.st.RetryAt
 	s.mu.Unlock()
-	if force {
-		applied = ""
+	waiting := false
+	switch {
+	case force:
+		sent = ""
+	case failed != "" && time.Now().Before(retryAt):
+		sent, waiting = failed, true
+	case failed != "":
+		sent = ""
 	}
-	p, err := s.fetch(cctx, link, source, applied)
+	p, err := s.fetch(cctx, link, source, sent)
 	if errors.Is(err, errNotModified) {
+		if waiting {
+			waitRetry()
+			return
+		}
 		finish(true, "Up to date.")
 		return
 	}
@@ -380,24 +455,55 @@ func (s *Syncer) SyncOnce(ctx context.Context, force bool) {
 			st.Profile = p.Profile.Name
 		}
 	})
-	if p.Revision != "" && p.Revision == applied {
+	if p.Revision != "" && p.Revision == sent {
+		if waiting {
+			waitRetry()
+			return
+		}
 		finish(true, "Up to date.")
 		return
 	}
 	if p.Apply == nil {
-		s.update(func(st *SyncStatus) { st.Revision = p.Revision })
+		s.update(func(st *SyncStatus) {
+			st.Revision = p.Revision
+			st.Failed, st.Retries, st.RetryAt = "", 0, time.Time{}
+		})
 		msg := "BadgARR has no profile chosen for this server, so the badges are left as they are."
 		finish(true, msg)
 		s.report(ctx, link, true, msg, p.Revision, 0)
 		return
 	}
 
-	ok, msg, n := s.apply(ctx, p)
-	if ok {
-		s.update(func(st *SyncStatus) { st.Revision, st.LastApplied = p.Revision, time.Now() })
+	out := s.apply(ctx, p)
+	s.update(func(st *SyncStatus) {
+		switch {
+		case out.ok:
+			st.Revision, st.LastApplied = p.Revision, time.Now()
+			st.Failed, st.Retries, st.RetryAt = "", 0, time.Time{}
+		case out.backoff:
+			if st.Failed != p.Revision {
+				st.Retries = 0
+			}
+			st.Failed, st.Retries = p.Revision, st.Retries+1
+			st.RetryAt = time.Now().Add(retryDelay(st.Retries))
+		default:
+			// A failure that changed nothing heavy: try again at the next check.
+			st.Failed, st.Retries, st.RetryAt = p.Revision, 0, time.Time{}
+		}
+	})
+	finish(out.ok, out.msg)
+	s.report(ctx, link, out.ok, out.msg, p.Revision, out.applied)
+}
+
+// retryDelay is how long a profile whose badge images could not all be
+// uploaded waits before the n-th retry: from one minute, doubling, to at
+// most half an hour. A change to the profile is applied at once.
+func retryDelay(n int) time.Duration {
+	d := time.Minute
+	for i := 1; i < n && d < 30*time.Minute; i++ {
+		d *= 2
 	}
-	finish(ok, msg)
-	s.report(ctx, link, ok, msg, p.Revision, n)
+	return min(d, 30*time.Minute)
 }
 
 var errNotModified = errors.New("not modified")
@@ -446,27 +552,42 @@ func (s *Syncer) fetch(ctx context.Context, link, source, revision string) (*bad
 	return &p, nil
 }
 
-// apply runs the profile: badge images and size in one write, then the
-// rating badges, then (on a locked server) the images no badge uses any
-// more, so Silo's 256-image library does not fill up.
-func (s *Syncer) apply(ctx context.Context, p *badgekit.SyncPayload) (bool, string, int) {
+// applyOutcome is how applying a profile went.
+type applyOutcome struct {
+	ok      bool
+	msg     string
+	applied int // assignments whose image Silo now shows
+	// backoff: badge images could not be uploaded, so the retry waits
+	// (retryDelay) instead of uploading the whole profile at every check.
+	backoff bool
+}
+
+// retryNote ends the message of an apply that will be retried.
+const retryNote = "The plug-in tries again by itself; press Sync now to try at once."
+
+// apply runs the profile: badge images, size and places in one write, then
+// the rating badges, then (on a locked server) the images no badge uses any
+// more, so Silo's 256-image library does not fill up. It is ok only when
+// every part went through: a badge image that could not be uploaded leaves
+// the profile to be applied again.
+func (s *Syncer) apply(ctx context.Context, p *badgekit.SyncPayload) applyOutcome {
 	client := s.rt.siloClient(ctx)
 	if !client.HasCredentials() {
-		return false, "The plug-in is not connected to Silo, so it cannot change Silo's badges. Press Connect to Silo on the plug-in page.", 0
+		return applyOutcome{msg: "The plug-in is not connected to Silo, so it cannot change Silo's badges. Press Connect to Silo on the plug-in page."}
 	}
 	if s.jobs.running() {
 		s.update(func(st *SyncStatus) { st.NextCheck = time.Now().Add(time.Minute) })
-		return false, "Another badge job is running; the plug-in tries again in a minute.", 0
+		return applyOutcome{msg: "Another badge job is running; the plug-in tries again in a minute."}
 	}
 	req := ApplyRequest{Apply: *p.Apply}
 	if strings.TrimSpace(req.PackName) == "" {
 		req.PackName = "BadgARR"
 	}
-	if len(req.Assignments) == 0 && req.BadgeSize == 0 && req.Ratings == nil {
-		return true, "The profile gives no Silo badge value an image and leaves the size and rating badges as they are; nothing to change.", 0
+	if len(req.Assignments) == 0 && req.BadgeSize == 0 && req.Ratings == nil && len(req.Positions) == 0 {
+		return applyOutcome{ok: true, msg: "The profile gives no Silo badge value an image and leaves the size, places and rating badges as they are; nothing to change."}
 	}
 	if err := req.validate(); err != nil {
-		return false, "BadgARR's profile cannot be applied: " + err.Error(), 0
+		return applyOutcome{msg: "BadgARR's profile cannot be applied: " + err.Error()}
 	}
 	actx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
@@ -480,36 +601,35 @@ func (s *Syncer) apply(ctx context.Context, p *badgekit.SyncPayload) (bool, stri
 	job := newJob()
 	s.jobs.add(job)
 	s.update(func(st *SyncStatus) { st.Job = job.ID })
-	fail := func(prefix string, err error) (bool, string, int) {
+	var res applyResult
+	// skippedText lists the badge images that could not be uploaded.
+	skippedText := func() string {
+		return fmt.Sprintf("%s could not be uploaded, so the badge values they were for keep the image they had:\n%s",
+			plural(len(res.skipped), "badge image"), strings.Join(res.skipped, "\n"))
+	}
+	fail := func(prefix string, err error) applyOutcome {
 		job.end("failed", "", err)
-		return false, prefix + err.Error(), 0
+		msg := prefix + err.Error()
+		if len(res.skipped) > 0 {
+			msg += "\n" + skippedText() + "\n" + retryNote
+		}
+		return applyOutcome{msg: msg, applied: res.applied, backoff: len(res.skipped) > 0}
 	}
 
 	var parts []string
-	summary, err := runApply(actx, client, req, job)
+	res, err := runApply(actx, client, req, job)
 	if err != nil {
 		return fail("Applying the profile failed: ", err)
 	}
-	if summary != "" {
-		parts = append(parts, summary)
-	}
-	job.mu.Lock()
-	var skipped []string
-	for _, l := range job.Log {
-		if strings.HasPrefix(l, "Skipped") {
-			skipped = append(skipped, l)
-		}
-	}
-	job.mu.Unlock()
-	if len(skipped) > 0 {
-		parts = append(parts, fmt.Sprintf("%s could not be used:\n%s", plural(len(skipped), "badge image"), strings.Join(skipped, "\n")))
+	if res.summary != "" {
+		parts = append(parts, res.summary)
 	}
 	if req.Ratings != nil {
 		job.logf("Saving the rating badges…")
 		msg, err := SaveRatings(actx, client, req.Ratings)
 		if err != nil {
 			prefix := "Saving the rating badges failed: "
-			if summary != "" {
+			if res.summary != "" {
 				prefix = "The badge images were applied, but saving the rating badges failed: "
 			}
 			return fail(prefix, err)
@@ -527,13 +647,23 @@ func (s *Syncer) apply(ctx context.Context, p *badgekit.SyncPayload) (bool, stri
 			}
 		}
 	}
+	if len(res.skipped) > 0 {
+		msg := fmt.Sprintf("Applied \"%s\" in part: %s", req.PackName, skippedText())
+		if len(parts) > 0 {
+			msg += "\n" + strings.Join(parts, "\n")
+		}
+		msg += "\n" + retryNote
+		job.end("failed", msg, fmt.Errorf("%s could not be uploaded", plural(len(res.skipped), "badge image")))
+		s.logger.Warn("badgarr profile applied in part", "profile", req.PackName, "skipped", len(res.skipped))
+		return applyOutcome{msg: msg, applied: res.applied, backoff: true}
+	}
 	msg := fmt.Sprintf("Applied \"%s\".", req.PackName)
 	if len(parts) > 0 {
 		msg += "\n" + strings.Join(parts, "\n")
 	}
 	job.end("done", msg, nil)
 	s.logger.Info("badgarr profile applied", "profile", req.PackName, "assignments", len(req.Assignments), "size", req.BadgeSize, "ratings", req.Ratings != nil)
-	return true, msg, len(req.Assignments)
+	return applyOutcome{ok: true, msg: msg, applied: res.applied}
 }
 
 // report tells BadgARR how the sync went; failures are only logged.

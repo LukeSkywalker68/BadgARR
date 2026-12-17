@@ -25,6 +25,7 @@
 .pjob { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .pjob progress { width: 100%; accent-color: var(--accent); }
 .rmsg { margin-top: 10px; }
+.rmsg.warn { color: #f3d79b; border-color: rgba(229,180,84,.45); background: rgba(229,180,84,.08); margin: 0 0 10px; }
 .pnow { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; }
 .plist { flex: 1 1 320px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .pbadge { background: var(--bg2); border: 1px solid var(--line); border-radius: var(--rs); padding: 10px 12px; }

@@ -29,6 +29,8 @@ export type Status = {
     running: boolean;
     job?: string;
     every: number;
+    /** A problem with the link that does not stop the sync, such as plain http. */
+    warning?: string;
     pair: Pair | null;
   };
 };
