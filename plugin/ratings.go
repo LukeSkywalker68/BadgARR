@@ -80,7 +80,6 @@ func SaveRatings(ctx context.Context, client *SiloClient, want []badgekit.Rating
 		return "", err
 	}
 	items := doc["items"].(map[string]any)
-	var shown []string
 	for _, st := range want {
 		b, _ := badgekit.RatingBadgeByID(st.ID)
 		item, _ := items[st.ID].(map[string]any)
@@ -99,7 +98,6 @@ func SaveRatings(ctx context.Context, client *SiloClient, want []badgekit.Rating
 			} else if st.Logo == "" {
 				delete(item, "image") // Silo's own source mark
 			} // KeepLogo: the current image stays
-			shown = append(shown, b.Label)
 		}
 		items[st.ID] = item
 	}
@@ -110,10 +108,22 @@ func SaveRatings(ctx context.Context, client *SiloClient, want []badgekit.Rating
 	if err := client.SaveCardOverlays(ctx, encoded, etag); err != nil {
 		return "", err
 	}
-	if len(shown) == 0 {
-		return "Rating badges: turned off.", nil
+	return ratingsSummary(items), nil
+}
+
+// ratingsSummary says which rating badges the saved document shows,
+// including those the profile left as they were.
+func ratingsSummary(items map[string]any) string {
+	var shown []string
+	for _, b := range badgekit.RatingBadges {
+		if item, _ := items[b.ID].(map[string]any); item != nil && item["enabled"] == true {
+			shown = append(shown, b.Label)
+		}
 	}
-	return fmt.Sprintf("Rating badges: showing %s.", joinList(shown)), nil
+	if len(shown) == 0 {
+		return "Rating badges: turned off."
+	}
+	return fmt.Sprintf("Rating badges: showing %s.", joinList(shown))
 }
 
 func joinList(items []string) string {

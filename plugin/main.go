@@ -93,6 +93,9 @@ type runtimeServer struct {
 	checkMu sync.Mutex
 	check   siloCheck
 
+	// configured is set once the host has sent the settings.
+	configured bool
+
 	// warnedHTTP is the plain-http Silo address last logged, so each is
 	// logged once.
 	warnMu     sync.Mutex
@@ -118,7 +121,9 @@ func newRuntime(manifest *pluginv1.PluginManifest, store stateStore, logger hclo
 	})
 	rt.auth.onConnected = func() {
 		rt.invalidate()
-		rt.syncer.Kick(false)
+		// A new sign-in may be to another Silo: it gets the profile even when
+		// BadgARR's revision is unchanged.
+		rt.syncer.Kick(true)
 	}
 	return rt
 }
@@ -162,15 +167,20 @@ func (s *runtimeServer) Configure(_ context.Context, req *pluginv1.ConfigureRequ
 		}
 	}
 	s.mu.Lock()
-	changed := s.cfg != cfg
-	s.cfg = cfg
+	old, first := s.cfg, !s.configured
+	changed := old != cfg
+	s.cfg, s.configured = cfg, true
 	syncer := s.syncer
 	s.mu.Unlock()
 	setAllowPrivateImages(cfg.AllowPrivateImages)
 	if changed {
 		s.invalidate()
 		if syncer != nil {
-			syncer.Kick(false)
+			// Another Silo address, Silo API key or BadgARR key may mean
+			// another Silo: apply the profile even when BadgARR's revision is
+			// unchanged. The settings the host sends at start-up do not.
+			retarget := old.ServerURL != cfg.ServerURL || old.APIKey != cfg.APIKey || old.Link != cfg.Link
+			syncer.Kick(retarget && !first)
 		}
 	}
 	return &pluginv1.ConfigureResponse{}, nil
@@ -274,11 +284,28 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
-// invalidate drops the cached Silo check.
+// invalidate drops what the plug-in keeps about the Silo connection: the
+// cached Silo check and the preview's poster pool, so another Silo's
+// titles are not shown after the connection changes.
 func (s *runtimeServer) invalidate() {
 	s.checkMu.Lock()
 	s.check = siloCheck{}
 	s.checkMu.Unlock()
+	s.posters.mu.Lock()
+	s.posters.at, s.posters.cards, s.posters.images = time.Time{}, nil, nil
+	s.posters.mu.Unlock()
+}
+
+// pairedNotSavedWarning is Status.badgarr.warning while the paired link is
+// kept in memory only.
+const pairedNotSavedWarning = "The paired link is not saved in Silo's storage yet, so the plug-in would lose it if it restarted now. It tries again at every sync; if this stays, unpair and pair again."
+
+// pairedNotSaved says whether the paired link lives in memory only because
+// Silo's storage refused it (Syncer.savePaired tries again at every sync).
+func (s *Syncer) pairedNotSaved() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.paired != nil && s.pairedDirty
 }
 
 // Status is GET /api/status (docs/connect.md).
@@ -435,6 +462,9 @@ func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPReque
 	case get && path == "/api/status":
 		b := r.sync.Status(ctx)
 		b.Pair = r.pair.State()
+		if b.Source == sourcePaired && r.sync.pairedNotSaved() {
+			b.Warning = strings.TrimSpace(b.Warning + " " + pairedNotSavedWarning)
+		}
 		return jsonResponse(http.StatusOK, Status{Version: r.rt.manifest.GetVersion(), Silo: r.rt.siloStatus(ctx), Badgarr: b}), nil
 	case get && path == "/api/current":
 		return r.current(ctx), nil
@@ -477,8 +507,11 @@ func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPReque
 		r.rt.auth.Cancel(ctx)
 		return jsonResponse(http.StatusOK, message("Sign-in canceled.")), nil
 	case post && path == "/api/silo/disconnect":
-		r.rt.auth.Disconnect(ctx, r.rt.siloClient(ctx))
+		err := r.rt.auth.Disconnect(ctx, r.rt.siloClient(ctx))
 		r.rt.invalidate()
+		if err != nil {
+			return errorResponse(http.StatusBadGateway, err), nil
+		}
 		return jsonResponse(http.StatusOK, message("Disconnected from Silo.")), nil
 	case post && path == "/api/badgarr/pair":
 		var body struct {

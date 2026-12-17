@@ -107,8 +107,12 @@ type siloAuth struct {
 	mu      sync.Mutex
 	sess    *SiloSession
 	loaded  bool
+	dirty   bool   // sess (or its removal) is not saved yet; saved at the next use
 	ended   string // why the last session ended, until a new sign-in
 	connect *connectRun
+	// connectGen counts sign-in starts and cancels: a start whose count is
+	// no longer current was canceled or replaced while Silo answered.
+	connectGen int
 
 	refreshMu sync.Mutex // refresh tokens rotate: one refresh at a time
 }
@@ -137,6 +141,9 @@ func (a *siloAuth) session(ctx context.Context) *SiloSession {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.loadLocked(ctx)
+	if a.dirty {
+		_ = a.saveLocked(ctx) // a write that failed earlier, tried again
+	}
 	if a.sess == nil {
 		return nil
 	}
@@ -170,8 +177,8 @@ func (a *siloAuth) usableAt(ctx context.Context, base string, adopt bool) bool {
 		s := *a.sess
 		s.Server = base
 		a.sess = &s
-		if err := writeJSON(ctx, a.store, siloSessionKey, a.sess); err != nil {
-			a.logger.Warn("silo sign-in address not saved", "error", err)
+		if err := a.saveLocked(ctx); err != nil {
+			a.logger.Warn("silo sign-in address not saved; trying again at the next use", "error", err)
 		}
 	}
 	return true
@@ -250,26 +257,62 @@ func (a *siloAuth) update(ctx context.Context, fn func(s *SiloSession) *SiloSess
 	}
 	a.sess = fn(cur)
 	a.loaded = true
+	if a.sess != nil {
+		a.ended = ""
+	}
+	if err := a.saveLocked(ctx); err != nil {
+		a.logger.Warn("silo sign-in not saved; trying again at the next use", "error", err)
+	}
+}
+
+// change applies fn to a copy of the stored session and saves the result,
+// unless no session is stored or fn declines (returns false). Results that
+// belong to one session use it, so they never bring back a session that
+// was disconnected or replaced meanwhile.
+func (a *siloAuth) change(ctx context.Context, fn func(s *SiloSession) bool) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.loadLocked(ctx)
+	if a.sess == nil {
+		return false
+	}
+	c := *a.sess
+	if !fn(&c) {
+		return false
+	}
+	a.sess = &c
+	if err := a.saveLocked(ctx); err != nil {
+		a.logger.Warn("silo sign-in not saved; trying again at the next use", "error", err)
+	}
+	return true
+}
+
+// saveLocked writes the session, or forgets it when there is none; a.mu
+// is held. A failed write stays dirty and is tried again at the next use,
+// so a rotated token pair is not lost to one storage hiccup.
+func (a *siloAuth) saveLocked(ctx context.Context) error {
 	var err error
 	if a.sess == nil {
 		err = forget(ctx, a.store, siloSessionKey)
 	} else {
-		a.ended = ""
 		err = writeJSON(ctx, a.store, siloSessionKey, a.sess)
 	}
-	if err != nil {
-		a.logger.Warn("silo sign-in not saved", "error", err)
-	}
+	a.dirty = err != nil
+	return err
 }
 
-// end forgets the session and says why (shown until a new sign-in).
-func (a *siloAuth) end(ctx context.Context, why string) {
+// end forgets the session and says why (shown until a new sign-in). The
+// error says the session could not be removed from storage (it is tried
+// again at the next use).
+func (a *siloAuth) end(ctx context.Context, why string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.sess, a.loaded, a.ended = nil, true, why
-	if err := forget(ctx, a.store, siloSessionKey); err != nil {
-		a.logger.Warn("ended silo sign-in not forgotten", "error", err)
+	err := a.saveLocked(ctx)
+	if err != nil {
+		a.logger.Warn("ended silo sign-in not forgotten; trying again at the next use", "error", err)
 	}
+	return err
 }
 
 // Method implements Credentials.
@@ -313,6 +356,10 @@ func (a *siloAuth) Unauthorized(ctx context.Context, c *SiloClient, token string
 // Forbidden implements Credentials. Admin routes act as the account's
 // primary profile; a request refused without it is tried again naming it.
 func (a *siloAuth) Forbidden(ctx context.Context, c *SiloClient, sent string) (string, error) {
+	start := a.session(ctx)
+	if start == nil {
+		return "", nil
+	}
 	profiles, err := c.Profiles(ctx)
 	if err != nil {
 		a.logger.Warn("cannot list Silo profiles", "error", err)
@@ -329,11 +376,12 @@ func (a *siloAuth) Forbidden(ctx context.Context, c *SiloClient, sent string) (s
 		if p.HasPIN {
 			return "", errPrimaryPIN
 		}
-		a.update(ctx, func(s *SiloSession) *SiloSession {
-			if s != nil {
-				s.ProfileID = id
+		a.change(ctx, func(s *SiloSession) bool {
+			if s.RefreshToken != start.RefreshToken {
+				return false // another session by now
 			}
-			return s
+			s.ProfileID = id
+			return true
 		})
 		return id, nil
 	}
@@ -399,18 +447,24 @@ func (a *siloAuth) refreshNow(ctx context.Context, c *SiloClient, used string) e
 	if err := json.Unmarshal(data, &t); err != nil || t.AccessToken == "" {
 		return errors.New("Silo renewed the plug-in's sign-in without a token")
 	}
-	a.update(ctx, func(cur *SiloSession) *SiloSession {
-		if cur == nil {
-			cur = s
+	kept := a.change(ctx, func(cur *SiloSession) bool {
+		if cur.RefreshToken != s.RefreshToken {
+			return false // disconnected or signed in again meanwhile
 		}
 		cur.AccessToken = t.AccessToken
 		if t.RefreshToken != "" {
 			cur.RefreshToken = t.RefreshToken
 		}
 		cur.Expires, cur.Renewed = expiry(t.ExpiresIn), time.Now()
-		return cur
+		return true
 	})
-	return nil
+	if !kept {
+		a.logger.Info("renewed silo sign-in dropped: the session ended or was replaced meanwhile")
+		if a.session(ctx) == nil {
+			return errSessionEnded
+		}
+	}
+	return nil // the caller reads the session again
 }
 
 func expiry(seconds int) time.Time {
@@ -432,6 +486,10 @@ func (a *siloAuth) ConnectState() *ConnectState {
 		return nil
 	}
 	st := run.state
+	if run.finished.IsZero() && !time.Now().Before(st.ExpiresAt) {
+		// The poll ends it at once; until then it is not pending any more.
+		st.State, st.Message = stateExpired, codeExpired
+	}
 	return &st
 }
 
@@ -502,6 +560,8 @@ func (a *siloAuth) Connect(ctx context.Context, c *SiloClient) (ConnectState, er
 		a.mu.Unlock()
 		return st, nil
 	}
+	a.connectGen++
+	gen := a.connectGen
 	a.mu.Unlock()
 
 	sctx, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -542,6 +602,15 @@ func (a *siloAuth) Connect(ctx context.Context, c *SiloClient) (ConnectState, er
 		cancel:     stop,
 	}
 	a.mu.Lock()
+	if a.connectGen != gen {
+		// Canceled (or started again) while Silo answered: the cancel wins.
+		a.mu.Unlock()
+		stop()
+		cctx, ccancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer ccancel()
+		_, _, _ = c.public(cctx, "/api/v2/auth/device/cancel", map[string]string{"device_code": start.DeviceCode})
+		return ConnectState{}, errConnectCanceled
+	}
 	old := a.connect
 	a.connect = run
 	a.mu.Unlock()
@@ -552,6 +621,16 @@ func (a *siloAuth) Connect(ctx context.Context, c *SiloClient) (ConnectState, er
 	go a.poll(runCtx, run, time.Duration(start.Interval)*time.Second)
 	return st, nil
 }
+
+// errConnectCanceled answers a Connect that a Cancel overtook.
+var errConnectCanceled = errors.New("the sign-in was canceled")
+
+// codeExpired is the message of a sign-in whose code ran out.
+const codeExpired = "The code expired before anyone approved it. Press Connect to Silo to get a new one."
+
+// maxPollWait caps the wait between sign-in polls when Silo asks the
+// plug-in to slow down.
+const maxPollWait = time.Minute
 
 // finish ends run: with state "" the run is forgotten (signed in or
 // canceled), else it stays in Status with its message.
@@ -597,18 +676,17 @@ func (a *siloAuth) poll(ctx context.Context, run *connectRun, interval time.Dura
 	a.mu.Lock()
 	deadline := run.state.ExpiresAt
 	a.mu.Unlock()
+	expired := func() { a.finish(run, stateExpired, codeExpired) }
 	for {
-		timer := time.NewTimer(wait)
+		// Never sleep past the code's expiry: the last poll runs then.
+		timer := time.NewTimer(max(min(wait, time.Until(deadline)), 0))
 		select {
 		case <-ctx.Done():
 			timer.Stop()
 			return
 		case <-timer.C:
 		}
-		if time.Now().After(deadline) {
-			a.finish(run, stateExpired, "The code expired before anyone approved it. Press Connect to Silo to get a new one.")
-			return
-		}
+		last := !time.Now().Before(deadline)
 		pctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		resp, data, err := run.client.public(pctx, "/api/v2/auth/device/poll", map[string]string{"device_code": run.deviceCode})
 		cancel()
@@ -616,12 +694,20 @@ func (a *siloAuth) poll(ctx context.Context, run *connectRun, interval time.Dura
 			return
 		}
 		if err != nil {
+			if last {
+				expired()
+				return
+			}
 			continue // Silo is unreachable for a moment; keep trying until the code expires
 		}
 		switch resp.StatusCode {
 		case http.StatusOK:
 		case http.StatusTooManyRequests:
-			wait = a.wait(max(2*wait, retryAfter(resp.Header.Get("Retry-After"), 1)))
+			if last {
+				expired()
+				return
+			}
+			wait = a.wait(min(max(2*wait, retryAfter(resp.Header.Get("Retry-After"), 1)), maxPollWait))
 			continue
 		case http.StatusNotFound:
 			a.finish(run, stateFailed, "Silo no longer knows this sign-in. Press Connect to Silo to start again.")
@@ -630,19 +716,31 @@ func (a *siloAuth) poll(ctx context.Context, run *connectRun, interval time.Dura
 			a.finish(run, stateFailed, "Silo refused the sign-in: "+problemText(string(data)))
 			return
 		default:
+			if last {
+				expired()
+				return
+			}
 			continue // 503 and the like: try again
 		}
 		var p devicePoll
 		if err := json.Unmarshal(data, &p); err != nil {
+			if last {
+				expired()
+				return
+			}
 			continue
 		}
 		if p.PollAfter > 0 {
-			wait = a.wait(time.Duration(p.PollAfter) * time.Second)
+			wait = a.wait(min(time.Duration(p.PollAfter)*time.Second, maxPollWait))
 		}
 		switch p.Status {
 		case "pending":
 			if t := parseTime(p.ExpiresAt); !t.IsZero() {
 				deadline = t
+			}
+			if !time.Now().Before(deadline) {
+				expired()
+				return
 			}
 			state := statePending
 			if p.Opened {
@@ -665,7 +763,7 @@ func (a *siloAuth) poll(ctx context.Context, run *connectRun, interval time.Dura
 			a.finish(run, stateDenied, "The sign-in was denied in Silo. Press Connect to Silo to try again.")
 			return
 		case "expired":
-			a.finish(run, stateExpired, "The code expired before anyone approved it. Press Connect to Silo to get a new one.")
+			expired()
 			return
 		case "consumed":
 			a.finish(run, stateFailed, "Silo already handed out this sign-in. Press Connect to Silo to start again.")
@@ -674,24 +772,33 @@ func (a *siloAuth) poll(ctx context.Context, run *connectRun, interval time.Dura
 			a.finish(run, stateFailed, "The sign-in was canceled in Silo. Press Connect to Silo to start again.")
 			return
 		}
+		if last && !time.Now().Before(deadline) {
+			expired()
+			return
+		}
 	}
 }
 
 // signedIn stores the new session and ends run in one step, so Status
 // never shows both or neither.
+// A run that was canceled or replaced meanwhile is ignored: the cancel wins.
 func (a *siloAuth) signedIn(run *connectRun, s *SiloSession) {
 	wctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	a.mu.Lock()
-	a.sess, a.loaded, a.ended = s, true, ""
-	if a.connect == run {
-		a.connect = nil
+	if a.connect != run {
+		a.mu.Unlock()
+		run.cancel()
+		a.logger.Info("silo sign-in approved after it was canceled; ignored")
+		return
 	}
-	err := writeJSON(wctx, a.store, siloSessionKey, s)
+	a.connect = nil
+	a.sess, a.loaded, a.ended = s, true, ""
+	err := a.saveLocked(wctx)
 	a.mu.Unlock()
 	run.cancel()
 	if err != nil {
-		a.logger.Warn("silo sign-in not saved", "error", err)
+		a.logger.Warn("silo sign-in not saved; trying again at the next use", "error", err)
 	}
 	a.logger.Info("signed in to Silo", "account", s.Account)
 	if a.onConnected != nil {
@@ -702,6 +809,7 @@ func (a *siloAuth) signedIn(run *connectRun, s *SiloSession) {
 // Cancel stops a sign-in that is waiting and withdraws it in Silo.
 func (a *siloAuth) Cancel(ctx context.Context) {
 	a.mu.Lock()
+	a.connectGen++ // a start still waiting for Silo is dropped
 	run := a.connect
 	a.connect = nil
 	waiting := run != nil && run.finished.IsZero()
@@ -720,18 +828,30 @@ func (a *siloAuth) Cancel(ctx context.Context) {
 // Disconnect forgets the sign-in, signing out of Silo on the way when it
 // can. The sign-out goes to the Silo that issued the session, never to
 // another address.
-func (a *siloAuth) Disconnect(ctx context.Context, c *SiloClient) {
+//
+// It fails only when Silo did not end the session and the plug-in could not
+// remove it from its storage either: the sign-in is gone for now, but would
+// come back after a restart (the removal is tried again at the next use).
+func (a *siloAuth) Disconnect(ctx context.Context, c *SiloClient) error {
 	a.Cancel(ctx)
+	ended := true // nothing to end at Silo
 	if s := a.session(ctx); s != nil && c != nil {
 		if !s.sendableTo(c) {
 			c = &SiloClient{BaseURL: strings.TrimRight(s.Server, "/"), HTTP: c.HTTP}
 		}
 		lctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		// Silo's logout takes no body: the bearer names the session to end.
-		_, _, _ = c.raw(lctx, http.MethodPost, "/api/v2/auth/logout", nil, map[string]string{
+		resp, _, err := c.raw(lctx, http.MethodPost, "/api/v2/auth/logout", nil, map[string]string{
 			"Authorization": "Bearer " + s.AccessToken,
 		})
 		cancel()
+		// 401: Silo had ended the session already.
+		ended = err == nil && (resp.StatusCode < 300 || resp.StatusCode == http.StatusUnauthorized)
 	}
-	a.end(ctx, "")
+	if err := a.end(ctx, ""); err != nil && !ended {
+		return errDisconnectNotSaved
+	}
+	return nil
 }
+
+var errDisconnectNotSaved = errors.New("Silo could not be reached to end the sign-in, and the plug-in could not remove it from Silo's storage, so it could come back after a restart. Press Disconnect again")

@@ -50,7 +50,21 @@ type pairer struct {
 
 	mu  sync.Mutex
 	run *pairRun
+	// gen counts starts and cancels: a start whose count is no longer
+	// current was canceled or replaced while the website answered.
+	gen int
+	// commitMu orders keeping an approved link with Cancel: a canceled
+	// pairing never stores its link afterwards.
+	commitMu sync.Mutex
 }
+
+// pairCollectFor mirrors the website's pairCollectFor (pair.go): an
+// approval made just before the code expired can still be collected this
+// long after, so the plug-in keeps polling until then.
+const pairCollectFor = 10 * time.Minute
+
+// errPairCanceled answers a Start that a Cancel (or a newer Start) overtook.
+var errPairCanceled = errors.New("pairing was canceled")
 
 func newPairer(rt *runtimeServer, logger hclog.Logger, approved func(context.Context, pairedLink) error) *pairer {
 	return &pairer{rt: rt, logger: logger, http: &http.Client{Timeout: 30 * time.Second}, pollMin: defaultPoll, approved: approved}
@@ -152,6 +166,10 @@ func (p *pairer) Start(ctx context.Context, rawURL string) (PairState, error) {
 	if err != nil {
 		return PairState{}, err
 	}
+	p.mu.Lock()
+	p.gen++
+	gen := p.gen
+	p.mu.Unlock()
 	body := badgekit.PairStartRequest{Name: "Silo", Plugin: p.rt.manifest.GetVersion()}
 	if info := p.rt.hostInfo(ctx); info != nil {
 		if strings.TrimSpace(info.HostName) != "" && (info.HostRole == "" || info.HostRole == "api") {
@@ -194,6 +212,13 @@ func (p *pairer) Start(ctx context.Context, rawURL string) (PairState, error) {
 		cancel:     stop,
 	}
 	p.mu.Lock()
+	if p.gen != gen {
+		// Canceled (or started again) while the website answered: the
+		// cancel wins. The unused code expires on the website by itself.
+		p.mu.Unlock()
+		stop()
+		return PairState{}, errPairCanceled
+	}
 	old := p.run
 	p.run = run
 	p.mu.Unlock()
@@ -205,9 +230,13 @@ func (p *pairer) Start(ctx context.Context, rawURL string) (PairState, error) {
 	return st, nil
 }
 
-// Cancel stops a pairing that is waiting.
+// Cancel stops a pairing that is waiting, or still starting. A link the
+// pairing collected is kept only if it was stored before the cancel.
 func (p *pairer) Cancel() {
+	p.commitMu.Lock()
+	defer p.commitMu.Unlock()
 	p.mu.Lock()
+	p.gen++
 	run := p.run
 	p.run = nil
 	p.mu.Unlock()
@@ -230,6 +259,24 @@ func (p *pairer) finish(run *pairRun, state, msg string) {
 	run.state.State, run.state.Message, run.finished = state, msg, time.Now()
 }
 
+// commit keeps run's link, unless run was canceled or replaced first.
+func (p *pairer) commit(run *pairRun, link pairedLink) bool {
+	p.commitMu.Lock()
+	defer p.commitMu.Unlock()
+	p.mu.Lock()
+	current := p.run == run
+	p.mu.Unlock()
+	if !current {
+		return false
+	}
+	wctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := p.approved(wctx, link); err != nil {
+		p.logger.Warn("paired link kept in memory only", "error", err)
+	}
+	return true
+}
+
 func (p *pairer) wait(interval time.Duration) time.Duration {
 	if interval < p.pollMin {
 		return p.pollMin
@@ -247,7 +294,9 @@ func (p *pairer) poll(ctx context.Context, run *pairRun, base string, deadline t
 			return
 		case <-timer.C:
 		}
-		if time.Now().After(deadline) {
+		// The website answers "expired" for a code nobody approved in time;
+		// an approval just before expiry stays collectable a while longer.
+		if time.Now().After(deadline.Add(pairCollectFor)) {
 			p.finish(run, stateExpired, "The code expired before anyone approved it. Pair again to get a new one.")
 			return
 		}
@@ -263,7 +312,7 @@ func (p *pairer) poll(ctx context.Context, run *pairRun, base string, deadline t
 		switch resp.StatusCode {
 		case http.StatusOK:
 		case http.StatusTooManyRequests:
-			wait = p.wait(max(2*wait, retryAfter(resp.Header.Get("Retry-After"), 1)))
+			wait = p.wait(min(max(2*wait, retryAfter(resp.Header.Get("Retry-After"), 1)), maxPollWait))
 			continue
 		case http.StatusNotFound:
 			p.finish(run, stateFailed, "The BadgARR website no longer knows this pairing request. Pair again.")
@@ -283,11 +332,9 @@ func (p *pairer) poll(ctx context.Context, run *pairRun, base string, deadline t
 				return
 			}
 			link := pairedLink{Link: answer.Link, URL: base, Server: answer.Server, Profile: answer.Profile, Paired: time.Now()}
-			wctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			err := p.approved(wctx, link)
-			cancel()
-			if err != nil {
-				p.logger.Warn("paired link kept in memory only", "error", err)
+			if !p.commit(run, link) {
+				p.logger.Info("pairing approved after it was canceled; link not kept", "website", base)
+				return
 			}
 			p.logger.Info("paired with BadgARR", "website", base, "server", answer.Server)
 			p.finish(run, "", "")
