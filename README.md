@@ -9,6 +9,7 @@
   <a href="https://github.com/LukeSkywalker68/BadgARR/pkgs/container/badgarr"><img src="https://img.shields.io/badge/docker-ghcr.io%2Flukeskywalker68%2Fbadgarr-2496ED?logo=docker&logoColor=white" alt="Docker image"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT licence"></a>
   <a href="https://coderabbit.ai"><img src="https://img.shields.io/coderabbit/prs/github/LukeSkywalker68/BadgARR?labelColor=171717&amp;color=FF570A&amp;label=CodeRabbit+Reviews&amp;logo=coderabbit&amp;logoColor=FF570A" alt="CodeRabbit Reviews"></a>
+  <a href="https://macroscope.com"><img src="https://img.shields.io/badge/Reviewed_by-Macroscope-171717" alt="Reviewed by Macroscope"></a>
 </p>
 
 > [!WARNING]
