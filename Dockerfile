@@ -17,7 +17,7 @@ COPY --from=web /web/dist ./web/dist
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/badgarr . && mkdir -p /out/data
 
 # distroless: no shell, no package manager, runs as a non-root user.
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=build /out/badgarr /badgarr
 # An empty /data owned by the non-root user, so a new Docker volume is writable.
 COPY --from=build --chown=65532:65532 /out/data /data
