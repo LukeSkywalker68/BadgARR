@@ -100,9 +100,11 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
 
 ## Screenshots
 
-| Badge packs | A profile |
+| The Packs page | A profile |
 | --- | --- |
-| [![Badge packs](docs/images/packs.png)](docs/images/packs.png) | [![A profile with its poster preview](docs/images/profile.png)](docs/images/profile.png) |
+| [![The Packs page](docs/images/home.png)](docs/images/home.png) | [![A profile with its poster preview](docs/images/profile.png)](docs/images/profile.png) |
+| **Rating Icons** | **Settings** |
+| [![The Rating Icons page with the Reception look](docs/images/ratings.png)](docs/images/ratings.png) | [![The Settings page: account and Silo servers](docs/images/settings.png)](docs/images/settings.png) |
 | **Make the missing badges** | **The BadgARR plug-in in Silo** |
 | [![Make the missing badges](docs/images/missing.png)](docs/images/missing.png) | [![The BadgARR plug-in page in Silo](docs/images/silo-plugin.jpg)](docs/images/silo-plugin.jpg) |
 

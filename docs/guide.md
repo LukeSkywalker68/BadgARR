@@ -21,6 +21,7 @@ You need:
 4. [Make a profile](#4-make-a-profile)
 5. [Fill in the badges a pack lacks](#5-fill-in-the-badges-a-pack-lacks)
 6. [Install the plug-in in Silo](#6-install-the-plug-in-in-silo)
+   - [Rating Icons](#rating-icons): rating logos, the Reception look and extra ratings
 7. [See it in Silo](#7-see-it-in-silo)
 8. [Studio: a set of your own](#8-studio-a-set-of-your-own)
 9. [If something is wrong](#if-something-is-wrong)
@@ -118,13 +119,25 @@ The first account is the admin. Sign-ups then close; let friends in with
 `BADGARR_ALLOWED_EMAILS`. GitHub and Google sign-in can be turned on too (see the
 [settings](../README.md#settings)).
 
+**Settings** in the side bar shows your account (email, role, the date you joined, your favorite
+packs) and, further down, your Silo servers and how their syncs went.
+
+![The Settings page](images/settings.png)
+
 ## 3. Pick a badge pack
 
-The **Packs** page lists every pack [nuviobadges.com](https://nuviobadges.com/) indexes, from
-Xperience, FR Badges, Badge Kit, Badger, the community, Weebzone and Master System. Filter by
-source, search, or sort by popularity.
+The **Packs** page opens with a search box and the number of packs, badges and creators. The
+**From your Silo** card runs your newest Silo titles (or samples, until Silo is connected) through
+popular packs one after another, so you see each pack's badges on real release names. Below it,
+**Quick start** sums up the steps, and a wall of posters shows badges the way Silo draws them.
 
-![The badge packs](images/packs.png)
+![The Packs page](images/home.png)
+
+Further down, **All packs** lists every pack [nuviobadges.com](https://nuviobadges.com/) indexes,
+from Xperience, FR Badges, Badge Kit, Badger, the community, Weebzone and Master System. Filter by
+source or type, search, or sort by popularity.
+
+![All packs](images/packs.png)
 
 **Preview & edit** opens a pack with a **live preview**: the pack's own rules run on a release
 name, so you see exactly which badges a poster gets. Once Silo is connected, the preview uses your
@@ -203,7 +216,7 @@ them to Silo.
 3. In BadgARR, open **Settings** and, under **Silo servers**, use **Add a server with a key**: give the server a name,
    pick its profile and press **Make a key**. Copy the **BadgARR key**.
 
-   ![The Silo servers page](images/servers.png)
+   ![Silo servers on the Settings page](images/servers.png)
 
 4. In Silo, make an **API key** for an administrator account.
 5. In Silo, open **Admin › Plugins › BadgARR**. Under **Set up once**, paste the **BadgARR key**
@@ -226,7 +239,10 @@ and approve the code on the website.
 ## Rating Icons
 
 **Rating Icons** in the side bar sets the rating icons for all your Silo servers at once, with the
-options of [Silo Rating Icons](https://github.com/jonatronnn/silo-rating-icons):
+options of [Silo Rating Icons](https://github.com/jonatronnn/silo-rating-icons). The preview at the
+top shows your choices on two made-up titles, in the web player and on a poster.
+
+![The Rating Icons page](images/ratings.png)
 
 - For each rating (IMDb, TMDB, Rotten Tomatoes critics and audience, Metacritic, Letterboxd,
   Trakt and TheTVDB): **Official** logo, **Alternative** icon (the ones mdblist.com uses),
