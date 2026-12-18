@@ -51,6 +51,8 @@ export type ProfileData = {
   badgeSize: number; manageRatings: boolean; ratings: RatingSetting[] | null;
   positions?: Record<string, string>;
   look?: Look | null;
+  /** Open badges shown only for values with an image (the others get an invisible one). */
+  imageOnly?: string[];
 };
 export type Profile = { id: number; name: string; packUrl: string; packName: string; data: ProfileData; updated: string };
 export type ProfileSummary = { id: number; name: string; packUrl: string; packName: string; badges: number; servers: number; updated: string };

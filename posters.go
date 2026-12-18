@@ -114,6 +114,23 @@ func (s *Store) Library(ctx context.Context, userID int64) (map[string][]badgeki
 	return out, nil
 }
 
+// ServerLibrary is the library values one server sent (none yet: empty).
+func (s *Store) ServerLibrary(ctx context.Context, serverID int64) (map[string][]badgekit.LibraryValue, error) {
+	var data string
+	err := s.db.QueryRowContext(ctx, `SELECT data FROM server_library WHERE server_id = ?`, serverID).Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return map[string][]badgekit.LibraryValue{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var lib map[string][]badgekit.LibraryValue
+	if json.Unmarshal([]byte(data), &lib) != nil {
+		return map[string][]badgekit.LibraryValue{}, nil
+	}
+	return badgekit.CleanLibrary(lib), nil
+}
+
 // GET /api/library: the library values of the user's Silo servers.
 func (a *App) getLibrary(w http.ResponseWriter, r *http.Request, u *User) {
 	lib, err := a.store.Library(r.Context(), u.ID)

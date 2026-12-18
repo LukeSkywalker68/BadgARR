@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 )
 
 // Library values reach the profile page, open badge values save, and an
@@ -150,6 +152,91 @@ func TestLogoLookup(t *testing.T) {
 	} {
 		if st, _ := h.do(c, "GET", "/api/logo?"+q, "", false); st != want {
 			t.Errorf("%s: %d, want %d", q, st, want)
+		}
+	}
+}
+
+func TestMatchLibrary(t *testing.T) {
+	rows := []Row{
+		{Name: "Netflix", ImageURL: "https://x/netflix.png", Status: StatusUnmapped},
+		{Name: "Netflix (Logo)", ImageURL: "https://x/logo-netflix.png", Status: StatusDisabled},
+		{Name: "Max / HBO Max", ImageURL: "https://x/max.png", Status: StatusUnmapped},
+		{Name: "Apple TV+", ImageURL: "https://x/atv.png", Status: StatusUnmapped},
+		{Name: "4K", ImageURL: "https://x/4k.png", Status: StatusMapped, Targets: []string{"resolution|2160p"}},
+		{Name: "Netflix again", ImageURL: "", Status: StatusTextOnly},
+	}
+	lib := map[string][]badgekit.LibraryValue{
+		"network": {{Key: "Netflix"}, {Key: "HBO"}, {Key: "Apple TV"}, {Key: "Hulu"}},
+		"studio":  {{Key: "Netflix"}},
+	}
+	got := MatchLibrary(rows, lib)
+	show := func(r Row) string { return fmt.Sprint(r.Status, r.Targets, r.Candidates) }
+	for i, want := range []string{
+		"mapped[network|Netflix studio|Netflix] [network|Netflix studio|Netflix]",
+		"disabled[] [network|Netflix studio|Netflix]", // offered, not chosen
+		"mapped[network|HBO] [network|HBO]",
+		"mapped[network|Apple TV] [network|Apple TV]",
+		"mapped[resolution|2160p] []",
+		"text-only[] []",
+	} {
+		if show(got[i]) != want {
+			t.Errorf("row %d %q: %s, want %s", i, got[i].Name, show(got[i]), want)
+		}
+	}
+	if rows[0].Status != StatusUnmapped || len(rows[0].Targets) != 0 {
+		t.Error("the cached rows were changed")
+	}
+}
+
+// A profile that hides values without an image sends blanks for the
+// server's other common values, to plug-ins that know them (0.9.16).
+func TestHiddenValues(t *testing.T) {
+	h := newHarness(t)
+	owner := newClient()
+	h.signIn(owner, "owner@x.test")
+	st, prof := h.do(owner, "POST", "/api/profiles", `{"name":"Neon","data":{"assignments":[
+	  {"target":"network|Netflix","name":"Netflix","imageURL":"https://example.com/netflix.png"}],"imageOnly":["network"]}}`, true)
+	if st != 200 {
+		t.Fatalf("profile: %d %v", st, prof)
+	}
+	if st, _ := h.do(owner, "POST", "/api/profiles", `{"name":"Bad","data":{"assignments":[],"imageOnly":["resolution"]}}`, true); st != 422 {
+		t.Errorf("imageOnly on a listed badge accepted: %d", st)
+	}
+	_, srv := h.do(owner, "POST", "/api/servers", fmt.Sprintf(`{"name":"Den","profileId":%d}`, int64(prof["id"].(float64))), true)
+	link := strings.Replace(srv["link"].(string), "http://localhost:7979", h.srv.URL, 1)
+	resp, err := http.Post(link+"/samples", "application/json", strings.NewReader(`{"items":[],"library":{"network":[{"key":"Netflix","count":9},{"key":"HBO","count":7},{"key":"Hulu","count":2}]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	get := func(agent string) (out []string) {
+		req, _ := http.NewRequest("GET", link, nil)
+		req.Header.Set("User-Agent", agent)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var p struct {
+			Apply struct {
+				Assignments []Assignment `json:"assignments"`
+			} `json:"apply"`
+		}
+		json.NewDecoder(resp.Body).Decode(&p)
+		for _, a := range p.Apply.Assignments {
+			out = append(out, fmt.Sprintf("%s:%v", a.Target, a.Blank && a.ImageURL == badgekit.BlankDataURI))
+		}
+		return out
+	}
+	if got := fmt.Sprint(get("silo-plugin-badgarr/0.9.16")); got != "[network|Netflix:false network|HBO:true network|Hulu:true]" {
+		t.Errorf("0.9.16: %s", got)
+	}
+	if got := fmt.Sprint(get("silo-plugin-badgarr/0.9.15")); got != "[network|Netflix:false]" {
+		t.Errorf("0.9.15 (no blanks): %s", got)
+	}
+	for v, want := range map[string]bool{"0.9.15": true, "0.9.16": false, "0.10.0": false, "1.0.0": false, "0.1.0": false, "x": false} {
+		if pluginBefore(v, 0, 9, 16) != want {
+			t.Errorf("pluginBefore(%s, 0.9.16) = %v", v, !want)
 		}
 	}
 }

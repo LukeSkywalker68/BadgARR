@@ -57,6 +57,10 @@ type ProfileData struct {
 	// Look draws every badge image the standard way (FR Glass size, plates
 	// behind bare logos); nil sends images as they are.
 	Look *badgekit.Look `json:"look,omitempty"`
+	// ImageOnly are the open badges shown only for the values with an
+	// image: the library's other common values get an invisible one
+	// (badgekit.HiddenValues), as Silo would draw their text.
+	ImageOnly []string `json:"imageOnly,omitempty"`
 }
 
 type Profile struct {

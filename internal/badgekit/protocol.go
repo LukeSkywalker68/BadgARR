@@ -24,11 +24,18 @@ type Assignment struct {
 	// (its ImageURL is then a PNG data: URI), so it can be edited again.
 	// The plug-in ignores it.
 	Design json.RawMessage `json:"design,omitempty"`
+	// Blank hides the value: the plug-in uploads BlankPNG as it is, with
+	// no plate or trimming (blank.go). Plug-ins before 0.9.16 do not know
+	// it; the website sends blanks only to newer ones.
+	Blank bool `json:"blank,omitempty"`
 }
 
 // ArtKey names the badge image an assignment uploads: the same image with
 // another plate is another upload.
 func (a Assignment) ArtKey() string {
+	if a.Blank {
+		return "blank"
+	}
 	if a.Plate == nil {
 		return a.ImageURL
 	}

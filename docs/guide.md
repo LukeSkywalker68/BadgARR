@@ -173,8 +173,13 @@ In the profile editor you can:
 - **Age rating, Language, Studio, Network and Show status**: Silo's badges beyond the file's
   details. Age rating, Language, Studio and Network list the values your own library has, with
   how many titles have each, most first: the BadgARR plug-in (0.9.15 or later) reads them from
-  Silo with its poster samples. Silo keeps up to 32 images a badge; the other values keep Silo's
-  text badge. Older plug-ins sync the other badges as before and leave these out.
+  Silo with its poster samples. A pack's streaming-service badges (Netflix, Max / HBO Max, …) go on
+  the networks and studios of the same name: **Use the pack's N** fills a section with them, and a
+  pack's logo-only versions are offered on each row. Silo keeps up to 32 images a badge; the other
+  values keep Silo's text badge. **Hide values without an image** shows nothing for them instead:
+  BadgARR gives your library's other common values an invisible image (plug-in 0.9.16 or later;
+  rarer values still get the text). Older plug-ins sync the other badges as before and leave these
+  out.
 
 ![The badges of the HDR / Dolby Vision values](images/values.png)
 
@@ -261,7 +266,8 @@ top shows your choices on two made-up titles, in the web player and on a poster.
   badge with a gold ring (**Official**) or MDBList's (**Alternative**).
 - **Title pages in the web player**: **Silo's row**, or **Reception**, a block like MDBList's with
   each score, its scale (74%, 67/100, 3.0/5) and the votes behind it. **Overall icon size** sets
-  its size too. With Reception, a movie's poster lines up with the top of its title.
+  its size too. With Reception, a movie's poster lines up with the top of its title logo, as on
+  MDBList.
 - **Badges**: Certified Fresh, Verified Hot and Metacritic Must-See from a score you choose, and
   the IMDb Top 250 rank.
 - **Silo's posters**: with **Set Silo's poster rating badges** on, IMDb, TMDB and Rotten Tomatoes

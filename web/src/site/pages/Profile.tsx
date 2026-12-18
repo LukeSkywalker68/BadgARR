@@ -132,6 +132,7 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
     return defaultRatings(kit.ratings).map((r) => ({ ...r, ...saved[r.id] }));
   });
   const [positions, setPositions] = useState<Record<string, string>>(d.positions || {});
+  const [imageOnly, setImageOnly] = useState<string[]>(d.imageOnly || []);
   const [look, setLook] = useState<Look | null>(d.look || null);
   const [showAll, setShowAll] = useState(false);
   // The value whose badge is being made in the maker.
@@ -270,7 +271,7 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
       const drawnRatings = manageRatings ? await withRatingLogos(ratings, kit.ratings, setSaveMsg) : ratings;
       const saved = await api.put<Profile>("/api/profiles/" + prof.id, {
         name, packUrl: prof.packUrl, packName: prof.packName,
-        data: { assignments: list, ...opts, badgeSize: manageSize ? level : 0, manageRatings, ratings: drawnRatings, positions, look },
+        data: { assignments: list, ...opts, badgeSize: manageSize ? level : 0, manageRatings, ratings: drawnRatings, positions, look, imageOnly },
       });
       const drawFailed = failed.length ? ` ${failed.length} SVG badge(s) could not be drawn: ${failed.join("; ")}` : "";
       if (edits.current === started) {
@@ -383,6 +384,8 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
           <Values kit={kit} assigned={assigned} suggested={suggested} choices={choices} showAll={showAll} onChange={setValue} look={look}
             onMake={(id, t) => setMaking({ id, label: t.label || t.key, text: textOf(t), parts: partsOf(t.badge, t) })}
             onMakeMany={makeMany} counts={counts}
+            onUsePack={(ids) => ids.forEach((id) => setValue(id, suggested[id][0]))}
+            imageOnly={imageOnly} onImageOnly={(badge, on) => (setImageOnly((cur) => (on ? [...cur.filter((b) => b !== badge), badge] : cur.filter((b) => b !== badge))), touched())}
             placeOf={placeOf} onPlace={(badge, pos) => (setPositions((p) => ({ ...p, [badge]: pos })), touched())} />
         </div>
         <aside className="sidecol">
@@ -423,9 +426,11 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
   );
 }
 
-function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look, onMake, onMakeMany, counts }: {
+function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look, onMake, onMakeMany, counts, imageOnly, onImageOnly, onUsePack }: {
   kit: Kit; assigned: Record<string, Assignment>; suggested: Record<string, string[]>; look: Look | null;
   counts: Record<string, LibraryValue>;
+  imageOnly: string[]; onImageOnly: (badge: string, on: boolean) => void;
+  onUsePack: (targets: string[]) => void;
   onMake: (target: string, t: Kit["targets"][number]) => void;
   onMakeMany: (badge: string, ts: Kit["targets"]) => void;
   choices: { name: string; imageURL: string; plate?: Plate }[]; showAll: boolean; onChange: (target: string, imageURL: string) => void;
@@ -454,10 +459,24 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
           <div className="phd">
             <h2>{kit.badges[badge] || badge}</h2>
             <span className="sub">{list.filter((t) => assigned[badge + "|" + t.key]).length} of {list.length} with an image</span>
+            {(() => {
+              // Values the pack has a badge for (a streaming service's logo for a network) that have none yet.
+              const ids = missing(list).map((t) => badge + "|" + t.key).filter((id) => (suggested[id] || []).length);
+              return ids.length > 0 && (
+                <button className="btn sm" onClick={() => onUsePack(ids)} title="Give these values the pack's own matching badges">
+                  Use the pack's {ids.length}
+                </button>
+              );
+            })()}
             {missing(list).length > 0 && (
               <button className="btn sm" onClick={() => onMakeMany(badge, missing(list))} title="Make the badges this pack lacks, in its style">
                 Make the {missing(list).length} missing
               </button>
+            )}
+            {kit.open?.[badge] && (
+              <label className="toggle small" title="Silo draws its text badge for a value without an image. With this on, your library's other common values get an invisible image instead, so only the values with an image show (up to 32 a badge; rarer values keep the text). Needs the BadgARR plug-in 0.9.16 or later.">
+                <input type="checkbox" checked={imageOnly.includes(badge)} onChange={(e) => onImageOnly(badge, e.target.checked)} /> Hide values without an image
+              </label>
             )}
             <label className="place">
               <span>Place</span>

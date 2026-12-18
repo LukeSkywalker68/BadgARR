@@ -63,7 +63,10 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
   **Show status** badges take images too. Studio and Network list your own library's studios and
   networks, most titles first (the plug-in reads them from Silo); **Make the missing** draws them
   with each company's logo from TMDB (with `TMDB_API_KEY`), languages with their flag, and the rest
-  in the pack's look. Silo keeps up to 32 images a badge; other values keep Silo's text badge.
+  in the pack's look. A pack's own streaming-service badges (Netflix, Max / HBO Max, Disney+, …)
+  go on the matching networks and studios by name. Silo keeps up to 32 images a badge; other
+  values keep Silo's text badge, or, with **Hide values without an image**, show nothing (BadgARR
+  gives your library's other common values an invisible image).
 - **Badge size** from 45% to 200%, and **Same size for every badge** to redraw a whole pack at one
   size.
 - **Rating Icons**, one set for all your Silo servers, with the options of
@@ -457,8 +460,8 @@ Silo's Android, Apple and Roku apps show the poster rating badges either way.
 ratings row with the icons) or **Reception**, a block like MDBList's: each source's icon, its score
 with its scale (74%, 67/100, 3.0/5, 1.5/4), the votes behind it, and the IMDb Top 250 rank on a line
 of its own. Reception takes the place of Silo's row, which stays in the page hidden; **Overall icon
-size** sets its size. On movie pages the poster's top then lines up with the title's (Silo lines up
-its bottom with the buttons', so a taller block moved it down). Series pages keep Silo's layout,
+size** sets its size. On movie pages the poster's top then lines up with the top of the title logo,
+as on MDBList (Silo lines up its bottom with the buttons', so a taller block moved it down). Series pages keep Silo's layout,
 which has no poster.
 
 ### Extra ratings

@@ -72,6 +72,10 @@ func (a *App) mapping(w http.ResponseWriter, r *http.Request, u *User) {
 		writePatternError(w, err)
 		return
 	}
+	// Streaming services and studios match the user's own library by name.
+	if lib, err := a.store.Library(r.Context(), u.ID); err == nil {
+		rows = MatchLibrary(rows, lib)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"rows": rows})
 }
 
@@ -210,6 +214,13 @@ func validateProfile(p *Profile) error {
 				return fmt.Errorf("badge %q: unknown plate style", as.Name)
 			}
 		}
+	}
+	seenOnly := map[string]bool{}
+	for _, badge := range p.Data.ImageOnly {
+		if !badgekit.OpenBadges[badge] || seenOnly[badge] {
+			return fmt.Errorf("%q cannot hide its values without an image", badge)
+		}
+		seenOnly[badge] = true
 	}
 	for badge, pos := range p.Data.Positions {
 		if BadgeLabels[badge] == "" {
@@ -569,6 +580,12 @@ func (a *App) buildPayload(ctx context.Context, v *Server, plugin string) (*Sync
 			}
 			if legacyPlugin(plugin) {
 				out.Apply.Assignments, out.Apply.Positions = legacyOnly(out.Apply.Assignments, out.Apply.Positions)
+			} else if len(p.Data.ImageOnly) > 0 && !pluginBefore(plugin, 0, 9, 16) {
+				hidden, err := a.hiddenValues(ctx, v, p.Data.ImageOnly, out.Apply.Assignments)
+				if err != nil {
+					return nil, err
+				}
+				out.Apply.Assignments = append(append([]Assignment{}, out.Apply.Assignments...), hidden...)
 			}
 		}
 	}
@@ -641,22 +658,61 @@ func (a *App) syncReport(w http.ResponseWriter, r *http.Request) {
 // first that knows the badges beyond badgekit.LegacyBadges. An unknown one
 // counts as current, and so does 0.1.0, the manifest's own version, which a
 // plug-in built without a release version reports.
-func legacyPlugin(plugin string) bool {
+func legacyPlugin(plugin string) bool { return pluginBefore(plugin, 0, 9, 15) }
+
+// pluginBefore says whether a plug-in (its User-Agent or version) is older
+// than major.minor.patch. An unknown one counts as current, and so does
+// 0.1.0, the manifest's own version, which a plug-in built without a
+// release version reports.
+func pluginBefore(plugin string, major, minor, patch int) bool {
 	v := strings.TrimPrefix(strings.TrimPrefix(plugin, "silo-plugin-badgarr/"), "v")
 	parts := strings.SplitN(v, ".", 3)
 	if len(parts) < 3 || v == "0.1.0" {
 		return false
 	}
-	patch, _, _ := strings.Cut(parts[2], "-")
+	p, _, _ := strings.Cut(parts[2], "-")
 	n := [3]int{}
-	for i, s := range []string{parts[0], parts[1], patch} {
+	for i, s := range []string{parts[0], parts[1], p} {
 		x, err := strconv.Atoi(s)
 		if err != nil {
 			return false
 		}
 		n[i] = x
 	}
-	return n[0] == 0 && (n[1] < 9 || (n[1] == 9 && n[2] < 15))
+	want := [3]int{major, minor, patch}
+	for i := range n {
+		if n[i] != want[i] {
+			return n[i] < want[i]
+		}
+	}
+	return false
+}
+
+// hiddenValues are the blank assignments that hide a server's common
+// values without an image of the badges a profile shows only with images
+// (plug-in 0.9.16 and later). The server's own library values are used,
+// else those of all the user's servers.
+func (a *App) hiddenValues(ctx context.Context, v *Server, badges []string, list []Assignment) ([]Assignment, error) {
+	lib, err := a.store.ServerLibrary(ctx, v.ID)
+	if err != nil {
+		return nil, err
+	}
+	if len(lib) == 0 {
+		if lib, err = a.store.Library(ctx, v.userID); err != nil {
+			return nil, err
+		}
+	}
+	var out []Assignment
+	for _, badge := range badges {
+		have := map[string]bool{}
+		for _, as := range list {
+			if tg, ok := badgekit.FindTarget(as.Target); ok && tg.Badge == badge {
+				have[tg.Key] = true
+			}
+		}
+		out = append(out, badgekit.HiddenValues(badge, lib[badge], have)...)
+	}
+	return out, nil
 }
 
 // legacyOnly keeps the assignments and positions of the badges older

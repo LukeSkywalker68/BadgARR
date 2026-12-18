@@ -40,6 +40,10 @@ type ApplyRequest struct {
 	// StyleSize, when above 0, is written as style.size in the same
 	// document write as the images (1 removes it: the preset's own size).
 	StyleSize float64
+	// blankRefs are the blank images (badgekit.BlankPNG) in Silo's
+	// library: a value they hide that the profile no longer hides gets
+	// Silo's text badge back.
+	blankRefs map[string]bool
 }
 
 // Job tracks one sync run; the page polls it.
@@ -224,6 +228,12 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 				first[uploadKey(a)] = a
 			}
 		}
+		req.blankRefs = map[string]bool{}
+		for _, img := range cfg.Images {
+			if img.Name == imageNamePrefix+badgekit.BlankName {
+				req.blankRefs[img.Ref] = true
+			}
+		}
 		if len(cfg.Images)+len(urls) > maxLibrarySize {
 			job.logf("Warning: Silo's image library holds %d of %d images; uploading %d more may hit the limit (images already in the library are reused).", len(cfg.Images), maxLibrarySize, len(urls))
 		}
@@ -260,6 +270,9 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 					default:
 						refs[key] = ref
 						res.scales[ref] = scale
+						if a.Blank {
+							req.blankRefs[ref] = true
+						}
 					}
 					refsMu.Unlock()
 					if err != nil && !errors.Is(err, errStale) {
@@ -288,7 +301,7 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 			}
 		}
 		for _, a := range req.Assignments {
-			if _, ok := refs[uploadKey(a)]; ok {
+			if _, ok := refs[uploadKey(a)]; ok && !a.Blank {
 				res.applied++
 			}
 		}
@@ -369,6 +382,10 @@ func failedTargets(req ApplyRequest, refs map[string]string) map[string]bool {
 // uploadOne uploads one badge image: drawn the standard way when the
 // profile has a Look (badgekit.RenderBadge), else trimmed and scaled.
 func uploadOne(ctx context.Context, client *SiloClient, pack string, a badgekit.Assignment, look *badgekit.Look, scale float64) (string, error) {
+	if a.Blank {
+		// As it is: no plate, no trimming, so nothing shows.
+		return client.UploadImage(ctx, imageNamePrefix+badgekit.BlankName, "blank.png", mediaTypes[".png"], badgekit.BlankPNG)
+	}
 	name, imageURL := a.Name, a.ImageURL
 	var data []byte
 	var err error
@@ -453,6 +470,24 @@ func mergeDocumentKeeping(stored string, req ApplyRequest, refs map[string]strin
 		}
 	}
 
+	// Values a blank hid that the profile no longer hides show Silo's text
+	// badge again.
+	for badge, raw := range items {
+		item, _ := raw.(map[string]any)
+		vi, _ := item["valueImages"].(map[string]any)
+		for key, ref := range vi {
+			if r, _ := ref.(string); req.blankRefs[r] && assigned[badge+"|"+key] == "" {
+				delete(vi, key)
+			}
+		}
+	}
+	hidden := map[string]bool{} // target ids a blank hides
+	for _, a := range req.Assignments {
+		if a.Blank && assigned[a.Target] != "" {
+			hidden[a.Target] = true
+		}
+	}
+
 	perBadge := map[string]map[string]string{}
 	for id, ref := range assigned {
 		tg, _ := badgekit.FindTarget(id)
@@ -500,8 +535,13 @@ func mergeDocumentKeeping(stored string, req ApplyRequest, refs map[string]strin
 			}
 		}
 		keys := make([]string, 0, len(perBadge[badge]))
+		nHidden := 0
 		for key, ref := range perBadge[badge] {
 			valueImages[key] = ref
+			if hidden[badge+"|"+key] {
+				nHidden++
+				continue
+			}
 			keys = append(keys, key)
 		}
 		if len(valueImages) > maxValueImages {
@@ -514,7 +554,14 @@ func mergeDocumentKeeping(stored string, req ApplyRequest, refs map[string]strin
 		if label == "" {
 			label = badge
 		}
-		lines = append(lines, fmt.Sprintf("  %s: %s", label, strings.Join(keys, ", ")))
+		line := fmt.Sprintf("  %s: %s", label, strings.Join(keys, ", "))
+		if nHidden > 0 {
+			line = fmt.Sprintf("  %s: %s (%d more hidden: no image)", label, strings.Join(keys, ", "), nHidden)
+			if len(keys) == 0 {
+				line = fmt.Sprintf("  %s: %d values hidden (no image)", label, nHidden)
+			}
+		}
+		lines = append(lines, line)
 	}
 
 	// The profile's places for badges: a badge Silo has an entry for moves;
@@ -543,7 +590,7 @@ func mergeDocumentKeeping(stored string, req ApplyRequest, refs map[string]strin
 
 	var summary []string
 	if len(assigned) > 0 {
-		summary = append(summary, fmt.Sprintf("Badge images: %s.", plural(len(assigned), "badge value")))
+		summary = append(summary, fmt.Sprintf("Badge images: %s.", plural(len(assigned)-len(hidden), "badge value")))
 		summary = append(summary, lines...)
 	}
 	if len(moved) > 0 {

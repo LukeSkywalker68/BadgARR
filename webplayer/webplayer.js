@@ -13,8 +13,9 @@
 //   working on it; the icons are painted by that script's stylesheet (any
 //   element with data-silo-ri), so they follow the choices made on BadgARR.
 //   Without Silo Rating Icons the sources show as text marks. On a movie
-//   page the poster's top then lines up with the title's (Silo lines its
-//   bottom up with the buttons', so a taller block moved it down).
+//   page the poster's top then lines up with the title's, as on MDBList
+//   (Silo lines its bottom up with the buttons', so a taller block moved it
+//   down).
 //
 // Called as badgarrWebPlayer(SETTINGS, onSilo, OPTS): SETTINGS are BadgARR's
 // saved rating icons (the userscript's own stored settings win, as they
@@ -421,19 +422,59 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   // The row that holds the poster and the info column with the block: Silo
   // draws the poster (.media-card-image) just before that column, and lines
   // their bottoms up from 1024px wide. Marked, the poster's top lines up with
-  // the title's instead. Series pages have no poster, so nothing is marked.
+  // the title's instead, as on MDBList: the top of the logo as drawn (Silo
+  // centres it in its box), or of the title text, below the "MOVIE ·
+  // STUDIO" line. Series pages have no poster, so nothing is marked.
   function alignPoster(block) {
-    var hero = null;
+    var hero = null, copy = null, poster = null;
     for (var n = block; n && n.parentElement; n = n.parentElement) {
       var prev = n.previousElementSibling;
       if (prev && prev.classList.contains("media-card-image")) {
         hero = n.parentElement;
+        copy = n;
+        poster = prev;
         break;
       }
     }
     var marked = document.querySelectorAll("[data-badgarr-hero]");
     for (var i = 0; i < marked.length; i++) if (marked[i] !== hero) marked[i].removeAttribute("data-badgarr-hero");
-    if (hero) setFlag(hero, "data-badgarr-hero", true);
+    var moved = document.querySelectorAll("[data-badgarr-poster]");
+    for (var j = 0; j < moved.length; j++) {
+      if (moved[j] !== poster) {
+        moved[j].style.marginTop = "";
+        moved[j].removeAttribute("data-badgarr-poster");
+      }
+    }
+    if (!hero) return;
+    setFlag(hero, "data-badgarr-hero", true);
+    var top = getComputedStyle(hero).flexDirection === "row" ? titleTop(copy) : 0;
+    var margin = top > 0 && top < 400 ? Math.round(top) + "px" : "";
+    if (poster.style.marginTop !== margin) poster.style.marginTop = margin;
+    setFlag(poster, "data-badgarr-poster", !!margin);
+  }
+
+  // How far below the top of the info column the title starts: its logo as
+  // drawn, or its text. 0 when there is no title yet.
+  function titleTop(copy) {
+    var t = copy.querySelector('img[src], h1:not(.sr-only), [data-testid="detail-hero-title-pending"]');
+    if (!t) return 0;
+    var box = t.getBoundingClientRect();
+    var top = box.top;
+    if (t.tagName === "IMG") {
+      if (!t.complete || !t.naturalWidth) {
+        t.addEventListener("load", schedule, { once: true });
+        return 0;
+      }
+      // object-fit: contain, at object-position's height (centre by default).
+      var cs = getComputedStyle(t);
+      if (cs.objectFit === "contain") {
+        var drawn = t.naturalHeight * Math.min(box.width / t.naturalWidth, box.height / t.naturalHeight);
+        var y = (cs.objectPosition.split(" ")[1] || "50%").trim();
+        var at = /%$/.test(y) ? Number.parseFloat(y) / 100 : 0.5;
+        top += Math.max(0, box.height - drawn) * at;
+      }
+    }
+    return top - copy.getBoundingClientRect().top;
   }
 
   // ------------------------------------------------------------------ run --
@@ -464,6 +505,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       addStyle();
       new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
       window.addEventListener("popstate", schedule);
+      window.addEventListener("resize", schedule);
       schedule();
     };
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch, { once: true });

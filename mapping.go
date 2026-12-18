@@ -281,3 +281,94 @@ func targetAliases(tg Target) []string {
 	}
 	return tg.Aliases
 }
+
+// ---------- library values (studios and networks)
+
+// platformAliases are other names a service goes by in TMDB's networks and
+// companies, by normalized pack badge name.
+var platformAliases = map[string][]string{
+	"primevideo":       {"amazonprimevideo", "amazon", "amazonvideo"},
+	"appletv+":         {"appletv"},
+	"max":              {"hbo"},
+	"hbomax":           {"hbo"},
+	"paramount+":       {"paramountplus"},
+	"peacock":          {"peacockpremium"},
+	"discovery+":       {"discoveryplus"},
+	"youtube":          {"youtubepremium", "youtubered"},
+	"freevee":          {"amazonfreevee", "imdbtv"},
+	"jiohotstar":       {"hotstar", "disney+hotstar"},
+	"criterionchannel": {"thecriterionchannel"},
+	"rakutentv":        {"rakuten"},
+	"plutotv":          {"pluto"},
+}
+
+// packNames are the normalized names a pack badge stands for: its name
+// without "(Logo)" and the like, each of "Max / HBO Max", and their aliases.
+func packNames(name string) []string {
+	if i := strings.LastIndex(name, "("); i > 0 && strings.HasSuffix(strings.TrimSpace(name), ")") {
+		name = name[:i]
+	}
+	var out []string
+	for _, part := range strings.Split(name, "/") {
+		if n := normalizeName(part); n != "" {
+			out = append(out, n)
+			out = append(out, platformAliases[n]...)
+		}
+	}
+	return out
+}
+
+// MatchLibrary links a pack's badges to the studios and networks of the
+// user's libraries by name, which a release name's pattern cannot do: a
+// "Netflix" badge goes on the Network value Netflix. An enabled badge the
+// pack's patterns left without a value takes the value (the first one for
+// each value); a badge the pack turns off is offered for it. rows is not
+// changed: the cached mapping serves everyone.
+func MatchLibrary(rows []Row, lib map[string][]badgekit.LibraryValue) []Row {
+	byName := map[string][]string{} // normalized value -> target ids
+	for _, badge := range []string{"network", "studio"} {
+		for _, v := range lib[badge] {
+			n := normalizeName(v.Key)
+			byName[n] = append(byName[n], badge+"|"+v.Key)
+		}
+	}
+	if len(byName) == 0 {
+		return rows
+	}
+	out := make([]Row, len(rows))
+	taken := map[string]bool{}
+	for i, row := range rows {
+		out[i] = row
+		if row.ImageURL == "" || (row.Status != StatusUnmapped && row.Status != StatusDisabled) {
+			continue
+		}
+		var ids []string
+		seen := map[string]bool{}
+		for _, n := range packNames(row.Name) {
+			for _, id := range byName[n] {
+				if !seen[id] {
+					seen[id] = true
+					ids = append(ids, id)
+				}
+			}
+		}
+		if len(ids) == 0 {
+			continue
+		}
+		out[i].Candidates = append(append([]string{}, row.Candidates...), ids...)
+		if row.Status != StatusUnmapped {
+			continue
+		}
+		targets := append([]string{}, row.Targets...)
+		for _, id := range ids {
+			if !taken[id] {
+				taken[id] = true
+				targets = append(targets, id)
+			}
+		}
+		if len(targets) > 0 {
+			out[i].Targets, out[i].Status, out[i].Note = targets, StatusMapped, "matched by name to your library's "+strings.SplitN(targets[0], "|", 2)[0]
+		}
+	}
+	return out
+}
