@@ -481,8 +481,9 @@ var errPrivateAddress = errors.New(`that address is on a private network; turn o
 // on the address DNS gave, so it covers every redirect too.
 var fetchClient = newFetchClient(fetchDialControl)
 
-// logoClient downloads the rating logos from Kometa's fixed address
-// (badgekit.KometaRatingDir), which no profile chooses.
+// logoClient downloads the rating logos from Kometa's and Silo Rating Icons'
+// fixed addresses (badgekit.KometaRatingDir, badgekit.RatingIconsDir), which
+// no profile chooses.
 var logoClient = newFetchClient(nil)
 
 func newFetchClient(control func(network, address string, c syscall.RawConn) error) *http.Client {
@@ -549,7 +550,7 @@ func fetchURL(ctx context.Context, rawURL string, limit int64) ([]byte, error) {
 	}
 	req.Header.Set("User-Agent", userAgent)
 	client := fetchClient
-	if strings.HasPrefix(rawURL, badgekit.KometaRatingDir) {
+	if strings.HasPrefix(rawURL, badgekit.KometaRatingDir) || strings.HasPrefix(rawURL, badgekit.RatingIconsDir) {
 		client = logoClient
 	}
 	resp, err := client.Do(req)

@@ -2666,6 +2666,7 @@ func TestLogoLabel(t *testing.T) {
 	for in, want := range map[string]string{
 		"IMDb logo": "IMDb logo", "TMDB logo": "TMDB logo", "Logo": "Logo",
 		"Star": "Star logo", "Tomato with RT": "Tomato with RT logo", "Popcorn": "Popcorn logo",
+		"TMDB icon": "TMDB icon", "Icon": "Icon", "Fresh tomato": "Fresh tomato logo", "Silicon": "Silicon logo",
 	} {
 		if got := logoLabel(in); got != want {
 			t.Errorf("logoLabel(%q) = %q, want %q", in, got, want)

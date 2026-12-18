@@ -40,9 +40,13 @@ type RatingSetting struct {
 	ID       string `json:"id"` // rating_imdb, rating_tmdb, rating_rt, rating_rt_audience
 	Enabled  bool   `json:"enabled"`
 	Position string `json:"position,omitempty"` // "" means the badge's default
-	// Logo is a Kometa logo key from RatingBadges, "" for Silo's own source
-	// mark, or KeepLogo to leave the image Silo has.
+	// Logo is a logo key from RatingBadges, "" for Silo's own source mark,
+	// or KeepLogo to leave the image Silo has.
 	Logo string `json:"logo"`
+	// ImageData is the PNG data: URI the browser drew of an SVG logo
+	// (RatingLogo.SVG): Silo takes PNG, JPEG and WebP only. Empty for the
+	// other logos. Older plug-ins ignore it.
+	ImageData string `json:"imageData,omitempty"`
 }
 
 // Apply is what a profile asks Silo to show.

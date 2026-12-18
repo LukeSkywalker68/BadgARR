@@ -218,16 +218,19 @@ func validateProfile(p *Profile) error {
 			return fmt.Errorf("%s: unknown position %q", BadgeLabels[badge], pos)
 		}
 	}
-	return validateRatings(p.Data.Ratings)
+	return validateRatings(p.Data.Ratings, p.Data.ManageRatings)
 }
 
-// validateRatings checks a profile's rating badges.
-func validateRatings(list []RatingSetting) error {
+// validateRatings checks a profile's rating badges. An SVG logo needs the
+// PNG the browser drew of it, which Silo can take, when the profile sets
+// Silo's rating badges (managed); other logos carry no drawing.
+func validateRatings(list []RatingSetting, managed bool) error {
 	if len(list) > len(badgekit.RatingBadges) {
 		return errors.New("too many rating badges")
 	}
 	seen := map[string]bool{}
-	for _, st := range list {
+	for i := range list {
+		st := &list[i]
 		b, ok := badgekit.RatingBadgeByID(st.ID)
 		if !ok || seen[st.ID] {
 			return fmt.Errorf("unknown rating badge %q", st.ID)
@@ -236,8 +239,19 @@ func validateRatings(list []RatingSetting) error {
 		if st.Position != "" && !badgekit.RatingPositions[st.Position] {
 			return fmt.Errorf("%s: unknown position %q", b.Label, st.Position)
 		}
-		if st.Logo != "" && st.Logo != badgekit.KeepLogo && !b.HasLogo(st.Logo) {
+		logo, known := b.Logo(st.Logo)
+		if st.Logo != "" && st.Logo != badgekit.KeepLogo && !known {
 			return fmt.Errorf("%s: unknown logo %q", b.Label, st.Logo)
+		}
+		switch {
+		case !logo.SVG:
+			st.ImageData = ""
+		case st.ImageData != "":
+			if _, ok := madePNG(st.ImageData); !ok {
+				return fmt.Errorf("%s: the drawn logo must be a PNG under 2 MiB and at most %d pixels on a side", b.Label, badgekit.MaxImageSide)
+			}
+		case managed && st.Enabled:
+			return fmt.Errorf("%s: the %s is an SVG, which your browser draws as PNG when it saves the profile; save the profile again on the BadgARR website", b.Label, logo.Name)
 		}
 	}
 	return nil

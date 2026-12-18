@@ -142,7 +142,12 @@ In the profile editor you can:
   XX small to XX large.
 - **Badge look**: with **Same size for every badge** on, BadgARR redraws every badge at one size.
   Logos without a plate of their own get one.
-- **Rating badges**: IMDb, TMDB and Rotten Tomatoes scores, each with its own place.
+- **Rating badges**: IMDb, TMDB and Rotten Tomatoes scores, each with its own place and logo:
+  the site's official logo, the icon mdblist.com uses (both from
+  [Silo Rating Icons](https://github.com/jonatronnn/silo-rating-icons)), one of Kometa's, or
+  Silo's own mark. Silo's posters have no badge for Metacritic, Letterboxd or Trakt; with the
+  [Extra Ratings](https://github.com/jonatronnn/silo-extra-ratings) plug-in those scores show on
+  Silo's title pages.
 - **Pick each value's badge**: every Silo value (2160p, DV, Atmos, …) has its own row. Choose a
   badge, or **Silo's own text badge**. **Show every Silo value** lists the ones the pack has no
   badge for, too. **Place** puts the whole group in a corner or on an edge.

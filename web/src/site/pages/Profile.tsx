@@ -5,7 +5,7 @@ import { Icon } from "../../shared/icons";
 import { api, useApp, useLoad } from "../state";
 import type { Assignment, Kit, Look, MappingRow, Pack, Plate, Profile, RatingSetting } from "../types";
 import { NeedUser } from "../App";
-import { defaultRatings, withPngs } from "../svg";
+import { defaultRatings, withPngs, withRatingLogos } from "../svg";
 import { useApply } from "../apply";
 import { posterLabel, usePosters } from "../posters";
 import { PosterStrip } from "../PosterStrip";
@@ -170,7 +170,15 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
     setMaking(null);
   };
   const setRating = (rid: string, patch: Partial<RatingSetting>) => {
-    setRatings((list) => list.map((r) => (r.id === rid ? { ...r, ...patch } : r)));
+    setRatings((list) =>
+      list.map((r) => {
+        if (r.id !== rid) return r;
+        const next = { ...r, ...patch };
+        // A drawing belongs to the logo it was drawn from.
+        if (patch.logo !== undefined && patch.logo !== r.logo) delete next.imageData;
+        return next;
+      }),
+    );
     touched();
   };
 
@@ -198,13 +206,15 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
     const started = edits.current;
     const failed = await withPngs(list, setSaveMsg);
     try {
+      const drawnRatings = manageRatings ? await withRatingLogos(ratings, kit.ratings, setSaveMsg) : ratings;
       const saved = await api.put<Profile>("/api/profiles/" + prof.id, {
         name, packUrl: prof.packUrl, packName: prof.packName,
-        data: { assignments: list, ...opts, badgeSize: manageSize ? level : 0, manageRatings, ratings, positions, look },
+        data: { assignments: list, ...opts, badgeSize: manageSize ? level : 0, manageRatings, ratings: drawnRatings, positions, look },
       });
       const drawFailed = failed.length ? ` ${failed.length} SVG badge(s) could not be drawn: ${failed.join("; ")}` : "";
       if (edits.current === started) {
         setAssigned(Object.fromEntries(saved.data.assignments.map((a) => [a.target, a])));
+        setRatings(drawnRatings);
         setDirty(false);
         setSaveMsg(drawFailed ? `Saved, but${drawFailed}` : "Saved. Silo servers using this profile pick it up within a minute.");
       } else {
@@ -296,9 +306,16 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
               <h2>Rating badges</h2>
               <label className="toggle"><input type="checkbox" checked={manageRatings} onChange={(e) => change(setManageRatings)(e.target.checked)} /> Set Silo's rating badges</label>
             </div>
-            <p className="muted small" style={{ margin: "0 0 12px" }}>
-              Ratings beside a logo, like <a href="https://kometa.wiki/en/latest/defaults/overlays/ratings/" target="_blank" rel="noopener">Kometa's rating overlays</a>. Silo fills in each title's score; the logos are Kometa's.
+            <p className="muted small" style={{ margin: "0 0 8px" }}>
+              Ratings beside a logo. Silo fills in each title's score. Pick each site's official logo or the icon mdblist.com uses, both from{" "}
+              <a href="https://github.com/jonatronnn/silo-rating-icons" target="_blank" rel="noopener">Silo Rating Icons</a>, or one of{" "}
+              <a href="https://kometa.wiki/en/latest/defaults/overlays/ratings/" target="_blank" rel="noopener">Kometa's</a>.
               {!manageRatings && " Off: Silo keeps its rating badges as they are."}
+            </p>
+            <p className="muted small" style={{ margin: "0 0 12px" }}>
+              Silo's posters have these four rating badges only. Metacritic, Letterboxd and Trakt scores from the{" "}
+              <a href="https://github.com/jonatronnn/silo-extra-ratings" target="_blank" rel="noopener">Extra Ratings</a> plug-in show on Silo's
+              title pages, where the Silo Rating Icons userscript gives them their logos.
             </p>
             <div className={"ratings" + (manageRatings ? "" : " off")}>
               {kit.ratings.map((b) => {
@@ -308,7 +325,8 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
                     <label className="toggle rtitle"><input type="checkbox" disabled={!manageRatings} checked={r.enabled} onChange={(e) => setRating(b.id, { enabled: e.target.checked })} /> {b.label}</label>
                     <div className="logos">
                       {b.logos.map((l) => (
-                        <button key={l.key} className={"logo" + (r.logo === l.key ? " on" : "")} disabled={!manageRatings} onClick={() => setRating(b.id, { logo: l.key })} title={l.name}>
+                        <button key={l.key} className={"logo" + (r.logo === l.key ? " on" : "")} disabled={!manageRatings} onClick={() => setRating(b.id, { logo: l.key })}
+                          title={`${l.name} · ${l.set === "Kometa" ? "Kometa" : l.set + ", Silo Rating Icons"}`}>
                           <img src={l.url} alt={l.name} loading="lazy" />
                         </button>
                       ))}

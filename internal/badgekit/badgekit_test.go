@@ -1,6 +1,10 @@
 package badgekit
 
-import "testing"
+import (
+	"regexp"
+	"strings"
+	"testing"
+)
 
 func TestSizeFor(t *testing.T) {
 	cases := []struct{ level, style, scale float64 }{
@@ -41,6 +45,48 @@ func TestTargetsAndRatings(t *testing.T) {
 		if got, ok := RatingBadgeByID(b.ID); !ok || got.Label != b.Label {
 			t.Errorf("RatingBadgeByID(%s)", b.ID)
 		}
+		if b.Logos[0].Set != SetOfficial {
+			t.Errorf("%s: the default logo is %s's, not the official one", b.ID, b.Logos[0].Set)
+		}
+		keys := map[string]bool{}
+		for _, l := range b.Logos {
+			if keys[l.Key] || l.Name == "" {
+				t.Errorf("%s: logo %q repeated or unnamed", b.ID, l.Key)
+			}
+			keys[l.Key] = true
+			if l.SVG != strings.HasSuffix(l.URL, ".svg") || l.URL != l.Source() {
+				t.Errorf("%s: logo %q: svg %v, url %s, source %s", b.ID, l.Key, l.SVG, l.URL, l.Source())
+			}
+			switch l.Set {
+			case SetKometa:
+				if l.Pack() != RatingsPack || l.From() != "Kometa" || !strings.HasPrefix(l.URL, KometaRatingDir) {
+					t.Errorf("%s: Kometa logo %q", b.ID, l.Key)
+				}
+			case SetOfficial, SetAlternative:
+				if l.Pack() != RatingIconsPack || l.From() != "Silo Rating Icons" || !strings.HasPrefix(l.URL, RatingIconsDir) {
+					t.Errorf("%s: icon %q", b.ID, l.Key)
+				}
+			default:
+				t.Errorf("%s: logo %q in unknown set %q", b.ID, l.Key, l.Set)
+			}
+		}
+	}
+	// The icons come from one fixed commit, so a change there cannot swap a
+	// logo unseen, and a test may point the address elsewhere.
+	if !regexp.MustCompile(`/silo-rating-icons/[0-9a-f]{40}/icons/$`).MatchString(RatingIconsDir) {
+		t.Errorf("RatingIconsDir is not pinned to a commit: %s", RatingIconsDir)
+	}
+	old := RatingIconsDir
+	RatingIconsDir = "https://example.test/"
+	defer func() { RatingIconsDir = old }()
+	if l, _ := RatingBadges[0].Logo("IMDb-Official"); l.Source() != "https://example.test/imdb.svg" {
+		t.Errorf("Source() = %s", l.Source())
+	}
+	if _, ok := RatingBadges[0].Logo("nope"); ok {
+		t.Error("Logo found an unknown key")
+	}
+	if !IsRatingsPack(RatingsPack) || !IsRatingsPack(RatingIconsPack) || IsRatingsPack("FR Glass") {
+		t.Error("IsRatingsPack")
 	}
 }
 

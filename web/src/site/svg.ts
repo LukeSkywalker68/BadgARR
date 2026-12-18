@@ -99,6 +99,31 @@ export async function withPngs(assignments: Assignment[], progress?: (t: string)
   return failed;
 }
 
+/** withRatingLogos gives each shown rating badge whose logo is an SVG the
+ * PNG the browser draws of it, as Silo takes no SVG, and drops drawings the
+ * other logos do not need. It returns a new list, and throws when a logo
+ * cannot be drawn, so no profile is saved with a logo the plug-in cannot
+ * upload. */
+export async function withRatingLogos(ratings: RatingSetting[], badges: RatingBadge[], progress?: (t: string) => void): Promise<RatingSetting[]> {
+  const out: RatingSetting[] = [];
+  for (const r of ratings) {
+    const logo = badges.find((b) => b.id === r.id)?.logos.find((l) => l.key === r.logo);
+    if (!logo?.svg) {
+      out.push({ id: r.id, enabled: r.enabled, position: r.position, logo: r.logo });
+    } else if (r.imageData || !r.enabled) {
+      out.push(r);
+    } else {
+      progress?.(`Drawing the ${logo.name} as PNG…`);
+      try {
+        out.push({ ...r, imageData: await svgToPng(logo.url) });
+      } catch (e) {
+        throw new Error(`The ${logo.name} could not be drawn: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+  }
+  return out;
+}
+
 /** defaultRatings is every rating badge, off, with its first logo. */
 export function defaultRatings(badges: RatingBadge[]): RatingSetting[] {
   return badges.map((b) => ({ id: b.id, enabled: false, position: b.defaultPosition, logo: b.logos[0]?.key || "" }));

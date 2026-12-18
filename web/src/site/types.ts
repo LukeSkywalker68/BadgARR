@@ -23,7 +23,8 @@ export type Filter = {
 export type Pack = { filters: Filter[]; groups?: { id: string; name: string }[] | null; broken?: string[] };
 
 export type Target = { badge: string; key: string; label: string; parts?: string[] };
-export type RatingLogo = { key: string; name: string; url: string };
+/** A rating logo; an SVG one is drawn as PNG in the browser before it is saved (Silo takes no SVG). */
+export type RatingLogo = { key: string; name: string; url: string; set: string; svg?: boolean };
 export type RatingBadge = { id: string; label: string; defaultPosition: string; logos: RatingLogo[] };
 export type Kit = {
   targets: Target[]; badges: Record<string, string>; order: string[];
@@ -35,7 +36,8 @@ export type Kit = {
 export type Plate = { fill?: string; border?: string; style?: string };
 export type Look = { standard: boolean; plate?: string; border?: string; shape?: string };
 export type Assignment = { target: string; name: string; imageURL: string; imageData?: string; plate?: Plate; design?: unknown };
-export type RatingSetting = { id: string; enabled: boolean; position?: string; logo: string };
+/** imageData is the PNG (a data: address) the browser drew of an SVG logo. */
+export type RatingSetting = { id: string; enabled: boolean; position?: string; logo: string; imageData?: string };
 export type ProfileData = {
   assignments: Assignment[]; enableBadges: boolean; replaceExisting: boolean; fillCombined: boolean;
   badgeSize: number; manageRatings: boolean; ratings: RatingSetting[] | null;

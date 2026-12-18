@@ -61,8 +61,13 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
   DV, …), and you can change any of them.
 - **Badge size** from 45% to 200%, and **Same size for every badge** to redraw a whole pack at one
   size.
-- **Rating badges** for IMDb, TMDB and Rotten Tomatoes, with
-  [Kometa's](https://github.com/Kometa-Team/Kometa) logos.
+- **Rating badges** for IMDb, TMDB and Rotten Tomatoes (critics and audience): each site's official
+  logo or the icon mdblist.com uses, from
+  [Silo Rating Icons](https://github.com/jonatronnn/silo-rating-icons), or
+  [Kometa's](https://github.com/Kometa-Team/Kometa) logos. Silo's posters have no badge for other
+  sources; Metacritic, Letterboxd and Trakt scores from the
+  [Extra Ratings](https://github.com/jonatronnn/silo-extra-ratings) plug-in show on Silo's title
+  pages.
 - **Placement**: put each group of badges in a corner or on an edge of the poster.
 
 ### Making badges
@@ -443,7 +448,9 @@ and does not re-host them.
   [Fontsource](https://fontsource.org).
 - Icons: [Phosphor](https://phosphoricons.com/) (MIT). Flags:
   [flag-icons](https://github.com/lipis/flag-icons) (MIT). Rating logos:
-  [Kometa](https://github.com/Kometa-Team/Kometa).
+  [Silo Rating Icons](https://github.com/jonatronnn/silo-rating-icons) and
+  [Kometa](https://github.com/Kometa-Team/Kometa), downloaded when a profile uses them. The logos
+  are trademarks of their owners.
 - Pack badges and FR's streaming logos are not bundled: the one you pick is downloaded from its
   creator's site into your badge.
 

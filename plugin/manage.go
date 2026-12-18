@@ -123,7 +123,7 @@ func ReadBadgeSettings(ctx context.Context, client *SiloClient) (BadgeSettings, 
 func rescalable(images []OverlayImage) []OverlayImage {
 	var out []OverlayImage
 	for _, img := range images {
-		if pack, _, ok := splitImageName(img.Name); ok && pack != badgekit.RatingsPack {
+		if pack, _, ok := splitImageName(img.Name); ok && !badgekit.IsRatingsPack(pack) {
 			out = append(out, img)
 		}
 	}

@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -154,5 +156,114 @@ func TestSaveRatings(t *testing.T) {
 	}
 	if !strings.Contains(msg, "IMDb") {
 		t.Errorf("message %q", msg)
+	}
+}
+
+// Silo Rating Icons' logos: a PNG logo is downloaded from the pinned icons
+// address, an SVG logo arrives as the PNG the website's browser drew, and
+// both are uploaded under their own pack, which the size setting leaves
+// alone.
+func TestSaveRatingIcons(t *testing.T) {
+	ctx := context.Background()
+	logo := pngLogo(t)
+	var asked []string
+	missing := false
+	icons := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path)
+		if missing || r.URL.Path != "/rt_fresh.png" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_, _ = w.Write(logo)
+	}))
+	defer icons.Close()
+	old := badgekit.RatingIconsDir
+	badgekit.RatingIconsDir = icons.URL + "/"
+	defer func() { badgekit.RatingIconsDir = old }()
+
+	var uploaded []string
+	saved := ""
+	silo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/admin/overlay-images":
+			_ = r.ParseMultipartForm(1 << 20)
+			uploaded = append(uploaded, r.FormValue("name"))
+			w.WriteHeader(http.StatusCreated)
+			_, _ = fmt.Fprintf(w, `{"ref":"ref%d.webp"}`, len(uploaded))
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/admin/settings":
+			w.Header().Set("ETag", `"e"`)
+			_ = json.NewEncoder(w).Encode(map[string]string{cardOverlaysKey: `{"version":2,"items":{}}`})
+		case r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/api/v2/admin/settings/"):
+			body, _ := io.ReadAll(r.Body)
+			var v struct{ Value string }
+			_ = json.Unmarshal(body, &v)
+			saved = v.Value
+			_, _ = w.Write([]byte(`{}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer silo.Close()
+	client := &SiloClient{BaseURL: silo.URL, Creds: APIKey("k"), HTTP: &http.Client{Timeout: 5 * time.Second}}
+	drawn := "data:image/png;base64," + base64.StdEncoding.EncodeToString(logo)
+
+	// An undrawn SVG logo, a drawing that is not a PNG, or a PNG logo that
+	// cannot be downloaded changes nothing.
+	for _, c := range []struct {
+		list []badgekit.RatingSetting
+		err  string
+	}{
+		{[]badgekit.RatingSetting{{ID: "rating_imdb", Enabled: true, Logo: "IMDb-Official"}}, "the IMDb logo has not been drawn yet: open the profile on the BadgARR website and save it again"},
+		{[]badgekit.RatingSetting{{ID: "rating_imdb", Enabled: true, Logo: "IMDb-Official", ImageData: "data:image/svg+xml;base64,PHN2Zy8+"}}, "IMDb: the drawn logo is not a PNG"},
+		{[]badgekit.RatingSetting{{ID: "rating_tmdb", Enabled: true, Logo: "TMDB-Alt", ImageData: "data:image/png;base64,%%%"}}, "the TMDB icon: unreadable inline image"},
+	} {
+		if _, err := SaveRatings(ctx, client, c.list); err == nil || !strings.Contains(err.Error(), c.err) {
+			t.Errorf("%+v: %v", c.list, err)
+		}
+	}
+	missing = true
+	if _, err := SaveRatings(ctx, client, []badgekit.RatingSetting{{ID: "rating_rt", Enabled: true, Logo: "RT-Official"}}); err == nil ||
+		!strings.Contains(err.Error(), "cannot download the Fresh tomato logo from Silo Rating Icons") {
+		t.Errorf("missing icon: %v", err)
+	}
+	missing = false
+	if saved != "" || len(uploaded) != 0 {
+		t.Fatalf("a refused list changed Silo: %q %v", saved, uploaded)
+	}
+
+	asked = nil
+	msg, err := SaveRatings(ctx, client, []badgekit.RatingSetting{
+		{ID: "rating_imdb", Enabled: true, Logo: "IMDb-Official", ImageData: drawn},
+		{ID: "rating_rt", Enabled: true, Logo: "RT-Official"},
+		{ID: "rating_rt_audience", Enabled: true, Position: "right-edge", Logo: "Popcorn-Alt", ImageData: drawn},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"BadgARR Silo Rating Icons: IMDb-Official", "BadgARR Silo Rating Icons: RT-Official", "BadgARR Silo Rating Icons: Popcorn-Alt"}
+	if strings.Join(uploaded, "|") != strings.Join(want, "|") {
+		t.Errorf("uploaded %q", uploaded)
+	}
+	if strings.Join(asked, "|") != "/rt_fresh.png" {
+		t.Errorf("downloaded %q; only the PNG logo should be", asked)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(saved), &doc); err != nil {
+		t.Fatal(err)
+	}
+	items := doc["items"].(map[string]any)
+	for id, ref := range map[string]string{"rating_imdb": "ref1.webp", "rating_rt": "ref2.webp", "rating_rt_audience": "ref3.webp"} {
+		if item := items[id].(map[string]any); item["image"] != ref || item["enabled"] != true {
+			t.Errorf("%s: %v", id, item)
+		}
+	}
+	if !strings.Contains(msg, "IMDb") {
+		t.Errorf("message %q", msg)
+	}
+
+	// The size setting shrinks pack badges, never rating logos.
+	got := rescalable([]OverlayImage{{Name: "BadgARR Silo Rating Icons: IMDb-Official"}, {Name: "BadgARR Kometa ratings: IMDb"}, {Name: "BadgARR FR Glass: 4K"}})
+	if len(got) != 1 || got[0].Name != "BadgARR FR Glass: 4K" {
+		t.Errorf("rescalable = %v", got)
 	}
 }
