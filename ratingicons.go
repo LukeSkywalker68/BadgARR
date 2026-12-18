@@ -35,8 +35,9 @@ CREATE TABLE IF NOT EXISTS rating_icons (
 );
 `
 
-// iconSources are the userscript's sources, in its panel's order.
-var iconSources = []string{"imdb", "tmdb", "rt_critic", "rt_audience", "metacritic", "letterboxd", "trakt", "tvdb"}
+// iconSources are the userscript's sources, in its panel's order, then Roger
+// Ebert, whose icon BadgARR's own web player script draws (webplayer.go).
+var iconSources = []string{"imdb", "tmdb", "rt_critic", "rt_audience", "metacritic", "letterboxd", "trakt", "tvdb", "rogerebert"}
 
 // iconModes are the userscript's choices for a source: its official logo,
 // the alternative (mdblist.com) icon, plain text, or nothing.
@@ -453,8 +454,9 @@ func (a *App) ratingIconsAddon(w http.ResponseWriter, r *http.Request) {
 // ratingIconsScript writes the add-on. Its version changes with every save,
 // so Tampermonkey's update check picks up new settings. On a Silo page it
 // writes the settings into Silo Rating Icons' storage once per version, so
-// changes made in that script's own panel stay until the next save here,
-// and shows the Reception look when it is chosen.
+// changes made in that script's own panel stay until the next save here.
+// It also runs BadgARR's web player script (Roger Ebert's icon, and the
+// Reception look when it is chosen).
 func ratingIconsScript(saved *savedIcons, self string) (string, error) {
 	settings, err := json.Marshal(saved.Icons.userscriptSettings()) // HTML-safe escaping, and only checked values
 	if err != nil {
@@ -512,17 +514,14 @@ func ratingIconsScript(saved *savedIcons, self string) (string, error) {
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", check, { once: true });
   else check();
-` + addonReception(saved.Icons) + `})();
+` + addonWebPlayer(saved.Icons) + `})();
 `, nil
 }
 
-// addonReception starts the Reception look in the add-on: at once on a page
-// known to be Silo, else once the page shows itself to be Silo.
-func addonReception(ri RatingIcons) string {
-	call := receptionCall(ri, "SETTINGS", "seen")
-	if call == "" {
-		return ""
-	}
+// addonWebPlayer starts BadgARR's web player script in the add-on: at once on
+// a page known to be Silo, else once the page shows itself to be Silo.
+func addonWebPlayer(ri RatingIcons) string {
+	call := webPlayerCall(ri, "SETTINGS", "seen")
 	return `  var seen = false;
   try {
     seen = localStorage.getItem(SEEN) === "1";

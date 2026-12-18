@@ -79,12 +79,16 @@ func TestRatingIconsCheck(t *testing.T) {
 	}
 }
 
-// The Reception look goes into the web player's scripts only when chosen.
-func TestReceptionScripts(t *testing.T) {
+// BadgARR's web player script goes into both scripts, with the chosen look
+// and Roger Ebert's icons.
+func TestWebPlayerScripts(t *testing.T) {
 	for _, look := range []string{"row", "reception"} {
 		ri := RatingIcons{Look: look}
 		if err := ri.check(); err != nil {
 			t.Fatal(err)
+		}
+		if ri.Modes["rogerebert"] != "logo" {
+			t.Errorf("Roger Ebert's default: %q", ri.Modes["rogerebert"])
 		}
 		saved := &savedIcons{Icons: ri}
 		addon, err := ratingIconsScript(saved, "https://badgarr.example/rating-icons/bri_x.user.js")
@@ -95,15 +99,19 @@ func TestReceptionScripts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		on := look == "reception"
 		for name, js := range map[string]string{"add-on": addon, "proxy": proxy} {
-			if strings.Contains(js, "data-badgarr-reception") != on {
-				t.Errorf("%s with look %q: Reception code present = %v", name, look, !on)
+			for _, want := range []string{"function badgarrWebPlayer", `"look":"` + look + `"`, `"rogerebert_up":"data:image/png;base64,iVBOR`, `"rogerebert_down":"data:image/png;base64,iVBOR`} {
+				if !strings.Contains(js, want) {
+					t.Errorf("%s with look %q lacks %s", name, look, want)
+				}
 			}
 		}
-		if on && (!strings.Contains(addon, ")(SETTINGS, seen);") || !strings.Contains(proxy, ")(SETTINGS, true);")) {
-			t.Errorf("Reception is not started with the settings:\n%s", proxy[len(proxy)-200:])
+		if !strings.Contains(addon, "(SETTINGS, seen, {") || !strings.Contains(proxy, "(SETTINGS, true, {") {
+			t.Errorf("the web player is not started with the settings")
 		}
+	}
+	if err := (&RatingIcons{Modes: map[string]string{"rogerebert": "text"}}).check(); err != nil {
+		t.Errorf("Roger Ebert as text: %v", err)
 	}
 }
 
@@ -197,7 +205,7 @@ func TestRatingIconsFlow(t *testing.T) {
 			t.Errorf("add-on lacks %q", want)
 		}
 	}
-	if strings.Contains(script, "drawn") || strings.Contains(script, "base64") {
+	if strings.Contains(script, `"drawn"`) || strings.Contains(script, base64.StdEncoding.EncodeToString(tinyPNG)) {
 		t.Error("the add-on carries the posters' drawings")
 	}
 	for _, bad := range []string{"/rating-icons/bri_nope.user.js", "/rating-icons/x.js", "/rating-icons/" + strings.TrimSuffix(addon[strings.LastIndex(addon, "/")+1:], ".user.js")} {

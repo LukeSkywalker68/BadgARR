@@ -247,9 +247,10 @@ top shows your choices on two made-up titles, in the web player and on a poster.
 - For each rating (IMDb, TMDB, Rotten Tomatoes critics and audience, Metacritic, Letterboxd,
   Trakt and TheTVDB): **Official** logo, **Alternative** icon (the ones mdblist.com uses),
   **Text** or **Hidden**, and its own size. **Overall icon size** scales them all. Roger Ebert
-  shows as text: Silo Rating Icons has no logo for it.
+  gets MDBList's thumbs up (3 stars of 4 and more) or thumbs down, drawn by BadgARR.
 - **Title pages in the web player**: **Silo's row**, or **Reception**, a block like MDBList's with
-  each score in large type, its scale (74%, 67/100, 3.0/5) and the votes behind it.
+  each score, its scale (74%, 67/100, 3.0/5) and the votes behind it. **Overall icon size** sets
+  its size too.
 - **Badges**: Certified Fresh, Verified Hot and Metacritic Must-See from a score you choose, and
   the IMDb Top 250 rank.
 - **Silo's posters**: with **Set Silo's poster rating badges** on, IMDb, TMDB and Rotten Tomatoes

@@ -263,7 +263,7 @@ func settingsScript(saved *savedIcons) (string, error) {
   } catch (e) {
     /* storage blocked */
   }
-` + receptionCall(saved.Icons, "SETTINGS", "true") + `})();
+` + webPlayerCall(saved.Icons, "SETTINGS", "true") + `})();
 `, nil
 }
 

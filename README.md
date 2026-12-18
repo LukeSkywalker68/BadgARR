@@ -450,8 +450,9 @@ Silo's Android, Apple and Roku apps show the poster rating badges either way.
 
 **Look:** the page's **Title pages in the web player** choice is either **Silo's row** (Silo's own
 ratings row with the icons) or **Reception**, a block like MDBList's: each source's icon, its score
-in large type with its scale (74%, 67/100, 3.0/5, 1.5/4), the votes behind it, and the IMDb Top 250
-rank on a line of its own. Reception takes the place of Silo's row, which stays in the page hidden.
+with its scale (74%, 67/100, 3.0/5, 1.5/4), the votes behind it, and the IMDb Top 250 rank on a line
+of its own. Reception takes the place of Silo's row, which stays in the page hidden; **Overall icon
+size** sets its size.
 
 ### Extra ratings
 
@@ -471,7 +472,7 @@ Silo: the plug-in asks your BadgARR, and the key stays in BadgARR's container.
 The Rating Icons page says whether it is on. MDBList's free key is for personal use, so only the
 Silo servers of this BadgARR's **admins** get scores. Answers are kept for 7 days, and one request
 covers up to 100 titles, well inside the free 1,000 requests a day. Use either this or the Extra
-Ratings plug-in, not both. Roger Ebert has no logo in Silo Rating Icons, so it shows as text.
+Ratings plug-in, not both. Roger Ebert shows MDBList's thumbs up or down in the web player.
 
 ## Privacy
 

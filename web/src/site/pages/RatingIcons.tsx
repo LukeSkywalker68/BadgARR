@@ -7,6 +7,8 @@ import { api, useApp, useLoad } from "../state";
 import { NeedUser } from "../App";
 import { svgToPng } from "../svg";
 import type { Kit, RatingIcons, RatingIconsState } from "../types";
+import ebertUp from "../../assets/ratings/rogerebert-up.png";
+import ebertDown from "../../assets/ratings/rogerebert-down.png";
 
 // One set of rating icons for all the user's Silo servers: Silo's poster
 // rating badges (every Silo app, set by the plug-in) and the settings of
@@ -19,10 +21,12 @@ const EXTRA_RATINGS = "https://github.com/jonatronnn/silo-extra-ratings";
 
 type Mode = "logo" | "mdblist" | "text" | "hide";
 const MODES: [Mode, string][] = [["logo", "Official"], ["mdblist", "Alternative"], ["text", "Text"], ["hide", "Hidden"]];
+/** The choices for a source with one icon of BadgARR's own. */
+const LOCAL_MODES: [Mode, string][] = [["logo", "Icon"], ["text", "Text"], ["hide", "Hidden"]];
 
 /** The sources, with Silo's text mark, the poster badge they set (if any) and their icon files.
- * textOnly: no icon in Silo Rating Icons, so Silo's text mark (BadgARR's extra ratings add it). */
-const SOURCES: { id: string; name: string; mark: string; badge?: string; logo: string; alt: string; textOnly?: boolean }[] = [
+ * local: not in Silo Rating Icons; BadgARR's own web player script draws its icon (MDBList's, for Roger Ebert). */
+const SOURCES: { id: string; name: string; mark: string; badge?: string; logo: string; alt: string; local?: boolean }[] = [
   { id: "imdb", name: "IMDb", mark: "IMDb", badge: "rating_imdb", logo: "imdb.svg", alt: "mdblist/imdb.svg" },
   { id: "tmdb", name: "TMDB", mark: "TMDB", badge: "rating_tmdb", logo: "tmdb.svg", alt: "mdblist/tmdb.svg" },
   { id: "rt_critic", name: "Rotten Tomatoes critics", mark: "RT", badge: "rating_rt", logo: "rt_fresh.png", alt: "mdblist/rotten-tomatoes.svg" },
@@ -31,7 +35,7 @@ const SOURCES: { id: string; name: string; mark: string; badge?: string; logo: s
   { id: "letterboxd", name: "Letterboxd", mark: "Letterboxd", logo: "letterboxd.png", alt: "mdblist/letterboxd.svg" },
   { id: "trakt", name: "Trakt", mark: "Trakt", logo: "trakt.svg", alt: "mdblist/trakt.svg" },
   { id: "tvdb", name: "TheTVDB", mark: "TVDB", logo: "tvdb.svg", alt: "mdblist/tvdb.svg" },
-  { id: "rogerebert", name: "Roger Ebert", mark: "Roger Ebert", logo: "", alt: "", textOnly: true },
+  { id: "rogerebert", name: "Roger Ebert", mark: "Roger Ebert", logo: ebertUp, alt: ebertUp, local: true },
 ];
 // The userscript's own sizes for official logos that look large beside the round icons.
 const DEFAULT_SCALES: Record<string, number> = { imdb: 0.9, tmdb: 0.9, letterboxd: 0.8 };
@@ -57,12 +61,18 @@ function scoreText(id: string, v: number) {
   return `${Math.round(v)}%`;
 }
 
-const modeOf = (ri: RatingIcons, id: string): Mode => (SOURCES.find((s) => s.id === id)?.textOnly ? "text" : (ri.modes[id] as Mode) || "logo");
+const modeOf = (ri: RatingIcons, id: string): Mode => (ri.modes[id] as Mode) || "logo";
 const scaleKey = (id: string, mode: Mode) => (id !== "top250" && mode === "mdblist" ? id + "@alt" : id);
 function scaleOf(ri: RatingIcons, id: string, mode: Mode) {
   const k = ri.scales[scaleKey(id, mode)];
   if (k > 0) return k;
   return mode === "logo" ? DEFAULT_SCALES[id] || 1 : 1;
+}
+
+/** iconURL is the picture a source shows for a score: Roger Ebert's thumb is up from 3 stars of 4. */
+function iconURL(ri: RatingIcons, dir: string, id: string, mode: Mode, score: number) {
+  if (id === "rogerebert") return score >= 3 ? ebertUp : ebertDown;
+  return dir + iconFile(ri, id, mode, score);
 }
 
 /** iconFile is the picture a source shows for a score, the way the userscript picks it. */
@@ -204,7 +214,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
                 {SAMPLES.map((t) => (look === "reception" ? <ReceptionPreview key={t.title} ri={ri} dir={dir} sample={t} /> : <PreviewRow key={t.title} ri={ri} dir={dir} sample={t} />))}
                 <p className="muted small" style={{ margin: 0 }}>
                   {look === "reception"
-                    ? "Like MDBList's Reception: big scores with their scale and the votes behind them, in place of Silo's row. Needs Silo Rating Icons for the icons."
+                    ? "Like MDBList's Reception: each score with its scale and the votes behind it, in place of Silo's row. Overall icon size sets its size; the icons need Silo Rating Icons."
                     : "The web player's title pages, with Silo Rating Icons and this add-on."}
                 </p>
               </div>
@@ -224,23 +234,8 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
             </div>
             <div className="ri-table">
               {SOURCES.map((s) => {
-                if (s.textOnly)
-                  return (
-                    <div className="ri-src" key={s.id}>
-                      <div className="ri-name">
-                        <span className="ri-thumb"><span className="ri-mark">{s.mark.split(" ").pop()}</span></span>
-                        <span>
-                          <b>{s.name}</b>
-                          <span className="ri-where">Web player · text</span>
-                        </span>
-                      </div>
-                      <span className="muted small ri-note">
-                        Silo Rating Icons has no logo for it, so it shows as text. To leave it out, untick it in Silo's ratings settings.
-                      </span>
-                    </div>
-                  );
                 const mode = modeOf(ri, s.id);
-                const icon = mode === "hide" || mode === "text" ? null : dir + (mode === "logo" ? s.logo : s.alt);
+                const icon = mode === "hide" || mode === "text" ? null : s.local ? s.logo : dir + (mode === "logo" ? s.logo : s.alt);
                 const k = scaleOf(ri, s.id, mode);
                 return (
                   <div className="ri-src" key={s.id}>
@@ -252,9 +247,10 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
                       </span>
                     </div>
                     <div className="seg" role="group" aria-label={s.name + " icon"}>
-                      {MODES.map(([m, label]) => (
-                        <button key={m} className={mode === m ? "on" : ""} aria-pressed={mode === m} onClick={() => setMode(s.id, m)}>{label}</button>
-                      ))}
+                      {(s.local ? LOCAL_MODES : MODES).map(([m, label]) => {
+                        const on = mode === m || (s.local && m === "logo" && mode === "mdblist");
+                        return <button key={m} className={on ? "on" : ""} aria-pressed={on} onClick={() => setMode(s.id, m)}>{label}</button>;
+                      })}
                     </div>
                     <div className={"ri-k" + (icon ? "" : " off")}>
                       <input type="range" min={0.3} max={3} step={0.05} value={k} disabled={!icon} onChange={(e) => setScale(scaleKey(s.id, mode), +e.target.value)} aria-label={s.name + " size"} />
@@ -422,7 +418,7 @@ function PreviewRow({ ri, dir, sample }: { ri: RatingIcons; dir: string; sample:
           const h = Math.round(base * ri.scale * scaleOf(ri, s.id, mode));
           return (
             <span className="ri-m" key={s.id}>
-              {mode === "text" ? <span className="ri-mark">{s.mark}</span> : <img src={dir + iconFile(ri, s.id, mode, v)} alt={s.name} style={{ height: h }} />}
+              {mode === "text" ? <span className="ri-mark">{s.mark}</span> : <img src={iconURL(ri, dir, s.id, mode, v)} alt={s.name} style={{ height: h }} />}
               <span>{scoreText(s.id, v)}</span>
               {s.id === "imdb" && ri.top250 && sample.rank && <Top250 ri={ri} rank={sample.rank} h={Math.round(base * ri.scale * 0.9 * (ri.scales.top250 || 1))} />}
               {s.id === "metacritic" && ri.mustSee && v >= ri.mustSeeAt && <img src={dir + "metacritic_must_see.png"} alt="Must-See" style={{ height: h }} />}
@@ -452,7 +448,7 @@ function votesText(n: number) {
 
 /** ReceptionPreview is a title page with the Reception look (webplayer/reception.js draws the real one). */
 function ReceptionPreview({ ri, dir, sample }: { ri: RatingIcons; dir: string; sample: (typeof SAMPLES)[number] }) {
-  const base = 20;
+  const base = 14; // as the web player: icons and scores 14px times the overall size
   const imdb = modeOf(ri, "imdb");
   return (
     <div className="ri-row rcp">
@@ -469,8 +465,8 @@ function ReceptionPreview({ ri, dir, sample }: { ri: RatingIcons; dir: string; s
           return (
             <div className="rcp-r" key={s.id} title={s.name}>
               <div className="rcp-top">
-                {mode === "text" ? <span className="rcp-mark">{s.mark}</span> : <img src={dir + iconFile(ri, s.id, mode, v)} alt={s.name} style={{ height: h }} />}
-                <span className="rcp-score">{num}<small>{unit}</small></span>
+                {mode === "text" ? <span className="rcp-mark">{s.mark}</span> : <img src={iconURL(ri, dir, s.id, mode, v)} alt={s.name} style={{ height: h }} />}
+                <span className="rcp-score" style={{ fontSize: base * ri.scale }}>{num}<small style={{ fontSize: 7.5 * ri.scale }}>{unit}</small></span>
                 {s.id === "metacritic" && ri.mustSee && v >= ri.mustSeeAt && <img src={dir + "metacritic_must_see.png"} alt="Must-See" style={{ height: h }} />}
               </div>
               {votes ? <span className="rcp-votes">{votesText(votes)}</span> : null}
@@ -480,7 +476,7 @@ function ReceptionPreview({ ri, dir, sample }: { ri: RatingIcons; dir: string; s
       </div>
       {ri.top250 && sample.rank && imdb !== "hide" && (
         <div className="rcp-rank">
-          {imdb === "text" ? <span className="rcp-mark">IMDb</span> : <img src={dir + (imdb === "mdblist" ? "mdblist/imdb.svg" : "imdb.svg")} alt="IMDb" style={{ height: Math.round(12 * ri.scale) }} />}
+          {imdb === "text" ? <span className="rcp-mark">IMDb</span> : <img src={dir + (imdb === "mdblist" ? "mdblist/imdb.svg" : "imdb.svg")} alt="IMDb" style={{ height: Math.round(10 * ri.scale) }} />}
           <b>#{sample.rank}</b>
           <span>Top 250</span>
         </div>
