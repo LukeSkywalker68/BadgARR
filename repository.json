@@ -3,7 +3,7 @@
     {
       "manifest": {
         "plugin_id": "community.badgarr",
-        "version": "0.9.12",
+        "version": "0.9.13",
         "silo_api_version": "v1",
         "supported_platforms": [
           {
@@ -92,7 +92,7 @@
                 {
                   "key": "badgarr_key",
                   "label": "BadgARR key",
-                  "description": "From your BadgARR website: Silo servers › Add a server with a key. Looks like http://…/sync/bgr_… Keep it secret.",
+                  "description": "From your BadgARR website: Settings › Silo servers › Add a server with a key. Looks like http://…/sync/bgr_… Keep it secret.",
                   "control": 3,
                   "secret": true
                 },
@@ -221,7 +221,7 @@
           "display_name": "BadgARR",
           "summary": "Connects Silo to your BadgARR website: poster badge packs, badge size and rating badges chosen on the website, applied to Silo automatically, plus optional Metacritic, Letterboxd, Trakt and Roger Ebert scores.",
           "description_markdown": "BadgARR is a self-hosted website where you build profiles for Silo's Poster badges: badge images from badge packs, the badge size and Kometa-style rating badges. This plug-in connects a Silo server to it.\n\n- **Connect to Silo:** the plug-in signs in to its own Silo the way Silo's TV apps do. An administrator approves an eight-digit code once.\n- **Pair with BadgARR:** enter your website's address and approve the code there. The plug-in collects its secret sync link by itself.\n- **Sync:** every minute (and at once on **Sync now**), the plug-in checks the profile the website chose for this server and applies it: it uploads the badge images to Silo's badge image library and writes the server-wide Poster badges default (Admin > Configure > Server > Appearance > Poster badges).\n- **Extra ratings (optional):** when the BadgARR website's owner sets an MDBList API key on its Docker container, the plug-in's **BadgARR extra ratings** provider gives Silo Metacritic, Letterboxd, Trakt and Roger Ebert scores. Tick them in Silo under Settings › Library & Metadata › Ratings and run Bulk Metadata Enrichment.\n\nThe plug-in page shows the badges Silo shows now. Everything else is chosen on the website. The plug-in always calls out; the website needs no access to Silo.",
-          "setup_markdown": "1. In BadgARR, open **Silo servers** › **Add a server with a key**, pick the profile and copy the **BadgARR key**.\n2. In Silo, make an API key for an administrator account.\n3. Paste both in this plug-in's settings (**Set up once**) and save. That's all: the plug-in syncs within a minute.\n\nWithout keys: open **BadgARR** from the admin sidebar, press **Connect to Silo** (approve the code) and **Pair with BadgARR** (approve on the website).",
+          "setup_markdown": "1. In BadgARR, open **Settings** › **Silo servers** › **Add a server with a key**, pick the profile and copy the **BadgARR key**.\n2. In Silo, make an API key for an administrator account.\n3. Paste both in this plug-in's settings (**Set up once**) and save. That's all: the plug-in syncs within a minute.\n\nWithout keys: open **BadgARR** from the admin sidebar, press **Connect to Silo** (approve the code) and **Pair with BadgARR** (approve on the website).",
           "source_url": "https://github.com/LukeSkywalker68/BadgARR",
           "support_url": "https://github.com/LukeSkywalker68/BadgARR/issues",
           "changelog_url": "https://github.com/LukeSkywalker68/BadgARR/releases",
@@ -230,31 +230,31 @@
         }
       },
       "repo_url": "https://github.com/LukeSkywalker68/BadgARR",
-      "checksums_url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.12/checksums.txt",
-      "bundle_url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.12/plugin.sigstore.json",
+      "checksums_url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.13/checksums.txt",
+      "bundle_url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.13/plugin.sigstore.json",
       "binaries": {
         "darwin/arm64": {
-          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.12/plugin-darwin-arm64",
-          "checksum": "0ff312116569ba97322c98c53229f4ab42b96485cb877bf2900bc1dadb93807c"
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.13/plugin-darwin-arm64",
+          "checksum": "0a3092e92fe44c2e4445216243e1c88afe964bee871a7ca62aeb9e70dba1df43"
         },
         "freebsd/amd64": {
-          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.12/plugin-freebsd-amd64",
-          "checksum": "98748b5d508b476ed29d2f6092306bbef5a566b7814f8d9f4c68af43c5aaa0d5"
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.13/plugin-freebsd-amd64",
+          "checksum": "0c5807d0184fb937f5bb01a762b1742320f1ef5a2eb72960001e178b351675ef"
         },
         "freebsd/arm64": {
-          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.12/plugin-freebsd-arm64",
-          "checksum": "ec25645476e06a7f600826d39d9cfebad5df32f38470562d3a10928023c1883b"
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.13/plugin-freebsd-arm64",
+          "checksum": "44e95dc12f439fc809324645606ebf7e76db1a6613dcf85bbbb22e9318915faa"
         },
         "linux/amd64": {
-          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.12/plugin-linux-amd64",
-          "checksum": "edd5f2ccd1832a34cfbb336d2685a16a4dff8475a47251585edab7bede3d7c14"
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.13/plugin-linux-amd64",
+          "checksum": "71b61351ac026076ac87a090d41bf7fbe8bd712ca9a94445b23d26ff2e9236a6"
         },
         "linux/arm64": {
-          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.12/plugin-linux-arm64",
-          "checksum": "10aaa210aa1422c4ecfc16d498e3b9dab1c45344aa56036042eb570d534b2853"
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.13/plugin-linux-arm64",
+          "checksum": "412e95afdf05844299e133d90e016f713be92476f1e85960248cd35df8d0ca87"
         }
       },
-      "tag": "v0.9.12"
+      "tag": "v0.9.13"
     }
   ]
 }
