@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Icon } from "../../shared/icons";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Icon, type IconName } from "../../shared/icons";
 import { copyText } from "../../shared/format";
 import { useApp, useLoad } from "../state";
 import { useApply } from "../apply";
@@ -21,6 +21,21 @@ export function Gallery({ favOnly }: { favOnly: boolean }) {
     redraw((n) => n + 1);
   };
   const colName = useMemo(() => Object.fromEntries((cat?.collections || []).map((c) => [c.id, c.name])), [cat]);
+  const heroSearch = useRef<HTMLInputElement>(null);
+  // "/" jumps to the search box on the packs page, unless the user is typing or a dialog is open.
+  useEffect(() => {
+    if (favOnly) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
+      if (document.querySelector(".modal")) return;
+      e.preventDefault();
+      heroSearch.current?.focus();
+    };
+    globalThis.addEventListener("keydown", onKey);
+    return () => globalThis.removeEventListener("keydown", onKey);
+  }, [favOnly]);
   if (error) return <div className="empty">{error.message}</div>;
   if (!cat) return <p className="muted">Loading packs…</p>;
 
@@ -45,21 +60,72 @@ export function Gallery({ favOnly }: { favOnly: boolean }) {
     )
     .sort(by[gallery.sort]);
 
+  const searchBox = (cls: string, hero: boolean) => (
+    <label className={cls}>
+      <Icon name="search" />
+      <input ref={hero ? heroSearch : undefined} className={hero ? undefined : "field"} type="search" placeholder="Search packs, creators, styles…"
+        value={gallery.q} onChange={(e) => set("q", e.target.value)} aria-label="Search" aria-keyshortcuts={hero ? "/" : undefined} />
+      {hero && <kbd className="hero-kbd" aria-hidden="true">/</kbd>}
+    </label>
+  );
+
   return (
     <>
-      <div className="phead">
-        <div className="grow">
-          <h1>{favOnly ? "Favorites" : "Badge packs"}</h1>
-          <p>{favOnly ? "Packs you starred. Star more from the full list." : "Every Nuvio badge pack in one place. Test them on real release names, then send your pick to Silo."}</p>
-        </div>
-        {!favOnly && (
-          <div className="stats">
-            <div className="stat"><b>{cat.packs.length}</b><span>packs</span></div>
-            <div className="stat"><b>{totalBadges.toLocaleString()}</b><span>badges</span></div>
-            <div className="stat"><b>{creators}</b><span>creators</span></div>
+      {favOnly ? (
+        <div className="phead">
+          <div className="grow">
+            <h1>Favorites</h1>
+            <p>Packs you starred. Star more from the full list.</p>
           </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        <>
+          <section className="hero">
+            <div className="hero-grid" aria-hidden="true" />
+            <div className="hero-glow a" aria-hidden="true" />
+            <div className="hero-glow b" aria-hidden="true" />
+            <div className="hero-inner">
+              <div className="hero-copy">
+                <span className="hero-pill"><span><Icon name="packs" /></span>Badge packs for Silo</span>
+                <h1>Every badge pack, ready for <span className="grad-text">Silo.</span></h1>
+                <p>Every Nuvio badge pack in one place. Test them on real release names, then send your pick to Silo.</p>
+                {searchBox("hero-search", true)}
+                <div className="hero-quick">
+                  <span>Jump to</span>
+                  {QUICK.map(([v, label]) => (
+                    <button key={v} className={"chip" + (gallery.type === v ? " on" : "")} aria-pressed={gallery.type === v} onClick={() => set("type", gallery.type === v ? "" : v)}>
+                      {label}
+                    </button>
+                  ))}
+                  <a className="chip" href="#/studio">Make your own</a>
+                </div>
+              </div>
+              <div className="hero-card">
+                <div className="hero-card-bar" aria-hidden="true"><i /><i /><i /><span>nuviobadges.com · catalog</span></div>
+                <div className="hero-code" role="group" aria-label="Catalog">
+                  <div><span className="k">catalog</span> {"{"}</div>
+                  <div className="in"><span className="p">packs</span>: <b>{cat.packs.length}</b>;</div>
+                  <div className="in"><span className="p">badges</span>: <b>{totalBadges.toLocaleString()}</b>;</div>
+                  <div className="in"><span className="p">creators</span>: <b>{creators}</b>;</div>
+                  <div className="in"><span className="p">collections</span>: <b>{(cat.collections || []).length}</b>;</div>
+                  <div>{"}"}</div>
+                </div>
+                <a className="hero-card-link" href="#/servers">
+                  <span><Icon name="link" />Send a pack to your Silo server</span>
+                  <span aria-hidden="true">→</span>
+                </a>
+              </div>
+            </div>
+          </section>
+          {!me.user && <QuickStart />}
+          <div className="sec-head">
+            <div>
+              <div className="eyebrow">Browse</div>
+              <h2>All packs</h2>
+            </div>
+          </div>
+        </>
+      )}
       <div className="toolbar">
         <div className="chips" role="tablist" aria-label="Source">
           <button className={"chip" + (gallery.collection ? "" : " on")} onClick={() => set("collection", "")}>
@@ -72,10 +138,7 @@ export function Gallery({ favOnly }: { favOnly: boolean }) {
           ))}
         </div>
         <div className="toolrow">
-          <label className="search">
-            <Icon name="search" />
-            <input className="field" type="search" placeholder="Search packs, creators, styles…" value={gallery.q} onChange={(e) => set("q", e.target.value)} aria-label="Search" />
-          </label>
+          {favOnly && searchBox("search", false)}
           <select className="field" value={gallery.type} onChange={(e) => set("type", e.target.value)} aria-label="Type">
             <option value="">All types</option>
             <option value="image">Image badges</option>
@@ -111,8 +174,65 @@ export function Gallery({ favOnly }: { favOnly: boolean }) {
           </div>
         )}
       </div>
+      {!favOnly && (
+        <section className="cta" aria-label="Help">
+          <span className="itile grad"><Icon name="help" /></span>
+          <div className="cta-copy">
+            <h2>Still stuck?</h2>
+            <p>Read the guide, or open an issue on GitHub and get a hand.</p>
+          </div>
+          <div className="cta-btns">
+            <a className="btn" href={GUIDE} target="_blank" rel="noopener">Read the guide</a>
+            <a className="btn primary" href="https://github.com/LukeSkywalker68/BadgARR/issues/new" target="_blank" rel="noopener">Open an issue</a>
+          </div>
+        </section>
+      )}
       {element}
     </>
+  );
+}
+
+const GUIDE = "https://github.com/LukeSkywalker68/BadgARR/blob/main/docs/guide.md";
+
+/** Type filters the hero offers as one-press shortcuts. */
+const QUICK: [string, string][] = [
+  ["animated", "Animated"],
+  ["light", "Light screens"],
+  ["mixed", "Image + text"],
+];
+
+const STEPS: { icon: IconName; title: string; text: string }[] = [
+  { icon: "packs", title: "Pick a pack", text: "Browse every pack below and preview it on real release names." },
+  { icon: "link", title: "Connect Silo", text: "Install the BadgARR plug-in in Silo, then pair it with this site." },
+  { icon: "check", title: "Apply", text: "Sign in and press Apply on a pack: the plug-in puts its badges on your posters within a minute." },
+];
+
+/** QuickStart tells a visitor who is not signed in how BadgARR works. */
+function QuickStart() {
+  return (
+    <section className="qs" aria-label="Quick start">
+      <div className="sec-head">
+        <div>
+          <div className="eyebrow">Quick start</div>
+          <h2>Up and running in three steps</h2>
+        </div>
+        <a className="sec-link" href={GUIDE} target="_blank" rel="noopener">
+          Read the full guide <span aria-hidden="true">→</span>
+        </a>
+      </div>
+      <div className="steps3">
+        {STEPS.map((s, i) => (
+          <div key={s.title} className="step3">
+            <div className="step3-top">
+              <span className="itile"><Icon name={s.icon} /></span>
+              <span className="step3-n" aria-hidden="true">0{i + 1}</span>
+            </div>
+            <h3>{s.title}</h3>
+            <p>{s.text}</p>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 

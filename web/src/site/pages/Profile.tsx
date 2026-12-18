@@ -411,7 +411,7 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
                 <div className="vrow" key={id}>
                   <span className="vkey">{t.label || t.key}</span>
                   <span className="vimg">
-                    {cur ? <img className="bimg" src={artSrc({ ...cur, plate: cur.plate || choices.find((c) => c.imageURL === cur.imageURL)?.plate }, look)} onError={fallback(cur.imageData || cur.imageURL)} alt={cur.name} /> : <span className="ttag" style={{ background: "#2a2735", color: "#cfcbe0" }}>{t.label || t.key}</span>}
+                    {cur ? <img className="bimg" src={artSrc({ ...cur, plate: cur.plate || choices.find((c) => c.imageURL === cur.imageURL)?.plate }, look)} onError={fallback(cur.imageData || cur.imageURL)} alt={cur.name} /> : <span className="ttag" style={{ background: "#2a2233", color: "#d3cfd9" }}>{t.label || t.key}</span>}
                   </span>
                   <select className="field" value={cur ? cur.imageURL : ""} onChange={(e) => onChange(id, e.target.value)} aria-label={"Badge for " + (t.label || t.key)}>
                     <option value="">Silo's own text badge</option>
