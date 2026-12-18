@@ -7,8 +7,10 @@ import { api, useApp, useLoad } from "../state";
 import { NeedUser } from "../App";
 import { svgToPng } from "../svg";
 import type { Kit, RatingIcons, RatingIconsState } from "../types";
-import ebertUp from "../../assets/ratings/rogerebert-up.png";
-import ebertDown from "../../assets/ratings/rogerebert-down.png";
+import ebertUp from "../../assets/ratings/rogerebert-up.svg";
+import ebertDown from "../../assets/ratings/rogerebert-down.svg";
+import ebertAltUp from "../../assets/ratings/rogerebert-mdblist-up.png";
+import ebertAltDown from "../../assets/ratings/rogerebert-mdblist-down.png";
 
 // One set of rating icons for all the user's Silo servers: Silo's poster
 // rating badges (every Silo app, set by the plug-in) and the settings of
@@ -21,11 +23,10 @@ const EXTRA_RATINGS = "https://github.com/jonatronnn/silo-extra-ratings";
 
 type Mode = "logo" | "mdblist" | "text" | "hide";
 const MODES: [Mode, string][] = [["logo", "Official"], ["mdblist", "Alternative"], ["text", "Text"], ["hide", "Hidden"]];
-/** The choices for a source with one icon of BadgARR's own. */
-const LOCAL_MODES: [Mode, string][] = [["logo", "Icon"], ["text", "Text"], ["hide", "Hidden"]];
 
 /** The sources, with Silo's text mark, the poster badge they set (if any) and their icon files.
- * local: not in Silo Rating Icons; BadgARR's own web player script draws its icon (MDBList's, for Roger Ebert). */
+ * local: not in Silo Rating Icons; BadgARR's own web player script draws its icons (Roger Ebert: rogerebert.com's
+ * thumb on a black badge, or MDBList's thumbs). */
 const SOURCES: { id: string; name: string; mark: string; badge?: string; logo: string; alt: string; local?: boolean }[] = [
   { id: "imdb", name: "IMDb", mark: "IMDb", badge: "rating_imdb", logo: "imdb.svg", alt: "mdblist/imdb.svg" },
   { id: "tmdb", name: "TMDB", mark: "TMDB", badge: "rating_tmdb", logo: "tmdb.svg", alt: "mdblist/tmdb.svg" },
@@ -35,7 +36,7 @@ const SOURCES: { id: string; name: string; mark: string; badge?: string; logo: s
   { id: "letterboxd", name: "Letterboxd", mark: "Letterboxd", logo: "letterboxd.png", alt: "mdblist/letterboxd.svg" },
   { id: "trakt", name: "Trakt", mark: "Trakt", logo: "trakt.svg", alt: "mdblist/trakt.svg" },
   { id: "tvdb", name: "TheTVDB", mark: "TVDB", logo: "tvdb.svg", alt: "mdblist/tvdb.svg" },
-  { id: "rogerebert", name: "Roger Ebert", mark: "Roger Ebert", logo: ebertUp, alt: ebertUp, local: true },
+  { id: "rogerebert", name: "Roger Ebert", mark: "Roger Ebert", logo: ebertUp, alt: ebertAltUp, local: true },
 ];
 // The userscript's own sizes for official logos that look large beside the round icons.
 const DEFAULT_SCALES: Record<string, number> = { imdb: 0.9, tmdb: 0.9, letterboxd: 0.8 };
@@ -71,7 +72,7 @@ function scaleOf(ri: RatingIcons, id: string, mode: Mode) {
 
 /** iconURL is the picture a source shows for a score: Roger Ebert's thumb is up from 3 stars of 4. */
 function iconURL(ri: RatingIcons, dir: string, id: string, mode: Mode, score: number) {
-  if (id === "rogerebert") return score >= 3 ? ebertUp : ebertDown;
+  if (id === "rogerebert") return mode === "mdblist" ? (score >= 3 ? ebertAltUp : ebertAltDown) : score >= 3 ? ebertUp : ebertDown;
   return dir + iconFile(ri, id, mode, score);
 }
 
@@ -235,7 +236,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
             <div className="ri-table">
               {SOURCES.map((s) => {
                 const mode = modeOf(ri, s.id);
-                const icon = mode === "hide" || mode === "text" ? null : s.local ? s.logo : dir + (mode === "logo" ? s.logo : s.alt);
+                const icon = mode === "hide" || mode === "text" ? null : (s.local ? "" : dir) + (mode === "logo" ? s.logo : s.alt);
                 const k = scaleOf(ri, s.id, mode);
                 return (
                   <div className="ri-src" key={s.id}>
@@ -247,10 +248,9 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
                       </span>
                     </div>
                     <div className="seg" role="group" aria-label={s.name + " icon"}>
-                      {(s.local ? LOCAL_MODES : MODES).map(([m, label]) => {
-                        const on = mode === m || (s.local && m === "logo" && mode === "mdblist");
-                        return <button key={m} className={on ? "on" : ""} aria-pressed={on} onClick={() => setMode(s.id, m)}>{label}</button>;
-                      })}
+                      {MODES.map(([m, label]) => (
+                        <button key={m} className={mode === m ? "on" : ""} aria-pressed={mode === m} onClick={() => setMode(s.id, m)}>{label}</button>
+                      ))}
                     </div>
                     <div className={"ri-k" + (icon ? "" : " off")}>
                       <input type="range" min={0.3} max={3} step={0.05} value={k} disabled={!icon} onChange={(e) => setScale(scaleKey(s.id, mode), +e.target.value)} aria-label={s.name + " size"} />

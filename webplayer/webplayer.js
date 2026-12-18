@@ -1,9 +1,10 @@
 // BadgARR in Silo's web player (MIT), next to Silo Rating Icons.
 //
 // - Roger Ebert: Silo Rating Icons has no icon for it, so on Silo's own
-//   ratings row this puts MDBList's thumbs up (3 stars of 4 and more) or
-//   thumbs down in place of Silo's "Roger Ebert" text mark, or hides the
-//   rating, as chosen on BadgARR's Rating Icons page.
+//   ratings row this puts a thumb up (3 stars of 4 and more) or down in place
+//   of Silo's "Roger Ebert" text mark, or hides the rating, as chosen on
+//   BadgARR's Rating Icons page: rogerebert.com's gold thumb on a black badge
+//   (Official) or MDBList's thumbs (Alternative).
 // - The Reception look (when chosen): on a title page, a block like MDBList's
 //   Reception in place of Silo's row: each source's icon, its score with its
 //   scale (74%, 67/100, 3.0/5, 1.5/4) and the votes behind it, with the IMDb
@@ -68,8 +69,8 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   }
 
   // Roger Ebert's thumb: up from 3 stars of 4 (75 of 100).
-  function ebertIcon(score100) {
-    var key = score100 >= 75 ? "rogerebert_up" : "rogerebert_down";
+  function ebertIcon(score100, mode) {
+    var key = (mode === "mdblist" ? "rogerebert_mdblist_" : "rogerebert_") + (score100 >= 75 ? "up" : "down");
     return LOCAL[key] ? key : "";
   }
 
@@ -124,7 +125,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         "flex:none;width:var(--bgr-h);height:var(--bgr-h);background:center/contain no-repeat;vertical-align:middle;font-style:normal;}",
     ];
     Object.keys(LOCAL).forEach(function (key) {
-      if (/^[a-z0-9_]+$/.test(key) && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(LOCAL[key])) {
+      if (/^[a-z0-9_]+$/.test(key) && /^data:image\/(png|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(LOCAL[key])) {
         css.push('[data-badgarr-icon="' + key + '"]{background-image:url("' + LOCAL[key] + '");}');
       }
     });
@@ -198,7 +199,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       setFlag(entry, "data-badgarr-off", mode === "hide");
       var prev = mark.previousElementSibling;
       var ours = prev && prev.hasAttribute("data-badgarr-icon") ? prev : null;
-      var key = mode === "text" ? "" : ebertIcon(stars * 25);
+      var key = mode === "text" ? "" : ebertIcon(stars * 25, mode);
       if (!key) {
         if (ours) ours.remove();
         setFlag(mark, "data-badgarr-hidden", false);
@@ -332,8 +333,8 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   function markFor(s, e, painted) {
     var title = TITLES[e.source] || e.name;
     var iconMode = e.mode === "logo" || e.mode === "mdblist";
-    if (e.source === "rogerebert" && iconMode && ebertIcon(e.score)) {
-      return icon("data-badgarr-icon", ebertIcon(e.score), "", scaleOf(s, e.source, e.mode), title);
+    if (e.source === "rogerebert" && iconMode && ebertIcon(e.score, e.mode)) {
+      return icon("data-badgarr-icon", ebertIcon(e.score, e.mode), "", scaleOf(s, e.source, e.mode), title);
     }
     if (painted && ICONS[e.source] && iconMode) {
       return icon("data-silo-ri", iconFor(s, e.source, e.score), e.mode === "mdblist" ? "mdblist" : "official", scaleOf(s, e.source, e.mode), title);

@@ -472,7 +472,8 @@ Silo: the plug-in asks your BadgARR, and the key stays in BadgARR's container.
 The Rating Icons page says whether it is on. MDBList's free key is for personal use, so only the
 Silo servers of this BadgARR's **admins** get scores. Answers are kept for 7 days, and one request
 covers up to 100 titles, well inside the free 1,000 requests a day. Use either this or the Extra
-Ratings plug-in, not both. Roger Ebert shows MDBList's thumbs up or down in the web player.
+Ratings plug-in, not both. In the web player Roger Ebert shows a thumb up or down: rogerebert.com's
+gold thumb on a black badge, or MDBList's.
 
 ## Privacy
 

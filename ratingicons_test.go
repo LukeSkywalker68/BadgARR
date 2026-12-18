@@ -100,7 +100,8 @@ func TestWebPlayerScripts(t *testing.T) {
 			t.Fatal(err)
 		}
 		for name, js := range map[string]string{"add-on": addon, "proxy": proxy} {
-			for _, want := range []string{"function badgarrWebPlayer", `"look":"` + look + `"`, `"rogerebert_up":"data:image/png;base64,iVBOR`, `"rogerebert_down":"data:image/png;base64,iVBOR`} {
+			for _, want := range []string{"function badgarrWebPlayer", `"look":"` + look + `"`, `"rogerebert_up":"data:image/svg+xml;base64,PHN2Zy`,
+				`"rogerebert_down":"data:image/svg+xml;base64,PHN2Zy`, `"rogerebert_mdblist_up":"data:image/png;base64,iVBOR`, `"rogerebert_mdblist_down":"data:image/png;base64,iVBOR`} {
 				if !strings.Contains(js, want) {
 					t.Errorf("%s with look %q lacks %s", name, look, want)
 				}

@@ -246,8 +246,9 @@ top shows your choices on two made-up titles, in the web player and on a poster.
 
 - For each rating (IMDb, TMDB, Rotten Tomatoes critics and audience, Metacritic, Letterboxd,
   Trakt and TheTVDB): **Official** logo, **Alternative** icon (the ones mdblist.com uses),
-  **Text** or **Hidden**, and its own size. **Overall icon size** scales them all. Roger Ebert
-  gets MDBList's thumbs up (3 stars of 4 and more) or thumbs down, drawn by BadgARR.
+  **Text** or **Hidden**, and its own size. **Overall icon size** scales them all. For Roger Ebert,
+  BadgARR draws a thumb up (3 stars of 4 and more) or down: rogerebert.com's gold thumb on a
+  black badge (**Official**) or MDBList's (**Alternative**).
 - **Title pages in the web player**: **Silo's row**, or **Reception**, a block like MDBList's with
   each score, its scale (74%, 67/100, 3.0/5) and the votes behind it. **Overall icon size** sets
   its size too.

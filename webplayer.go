@@ -14,17 +14,24 @@ import (
 //go:embed webplayer/webplayer.js
 var webPlayerJS string
 
-// Roger Ebert's icons: MDBList's thumbs up (mdblist.com/static/ratings/), and
-// the same turned over for a thumbs down. The website's Rating Icons page
-// uses the same files.
+// Roger Ebert's icons, up from 3 stars of 4 and down below. Official:
+// rogerebert.com's gold thumb on a black badge with a gold ring.
+// Alternative: MDBList's thumbs up (mdblist.com/static/ratings/), and the
+// same turned over. The website's Rating Icons page uses the same files.
 var (
-	//go:embed web/src/assets/ratings/rogerebert-up.png
+	//go:embed web/src/assets/ratings/rogerebert-up.svg
 	ebertUp []byte
-	//go:embed web/src/assets/ratings/rogerebert-down.png
+	//go:embed web/src/assets/ratings/rogerebert-down.svg
 	ebertDown []byte
+	//go:embed web/src/assets/ratings/rogerebert-mdblist-up.png
+	ebertAltUp []byte
+	//go:embed web/src/assets/ratings/rogerebert-mdblist-down.png
+	ebertAltDown []byte
 )
 
-func pngURI(b []byte) string { return "data:image/png;base64," + base64.StdEncoding.EncodeToString(b) }
+func dataURI(mime string, b []byte) string {
+	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(b)
+}
 
 // webPlayerCall runs the web player script with the saved settings. settings
 // and onSilo are JavaScript expressions.
@@ -34,8 +41,11 @@ func webPlayerCall(ri RatingIcons, settings, onSilo string) string {
 		look = "reception"
 	}
 	opts, _ := json.Marshal(map[string]any{
-		"look":  look,
-		"icons": map[string]string{"rogerebert_up": pngURI(ebertUp), "rogerebert_down": pngURI(ebertDown)},
+		"look": look,
+		"icons": map[string]string{
+			"rogerebert_up": dataURI("image/svg+xml", ebertUp), "rogerebert_down": dataURI("image/svg+xml", ebertDown),
+			"rogerebert_mdblist_up": dataURI("image/png", ebertAltUp), "rogerebert_mdblist_down": dataURI("image/png", ebertAltDown),
+		},
 	})
 	return "(" + strings.TrimSpace(webPlayerJS) + ")(" + settings + ", " + onSilo + ", " + string(opts) + ");\n"
 }
