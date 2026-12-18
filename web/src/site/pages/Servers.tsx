@@ -10,7 +10,8 @@ export const REPOSITORY_URL = "https://raw.githubusercontent.com/LukeSkywalker68
 
 type Loaded = { servers: Server[]; checkSeconds: number; secure: boolean; profiles: ProfileSummary[] };
 
-export function Servers() {
+/** Servers lists the user's Silo servers; embedded, it is a section of Settings. */
+export function Servers({ embedded = false }: { embedded?: boolean }) {
   const { me } = useApp();
   const { data, error, reload } = useLoad<Loaded>(async () => {
     if (!me.user) return { servers: [], checkSeconds: 600, secure: true, profiles: [] };
@@ -32,17 +33,30 @@ export function Servers() {
   if (!me.user) return <NeedUser what="connect Silo servers" />;
   if (error) return <div className="empty">{error.message}</div>;
   if (!data) return <p className="muted">Loading…</p>;
+  const seen = data.servers.filter((s) => s.lastSeen).map((s) => s.lastSeen!).sort();
+  const failing = data.servers.filter((s) => s.report && !s.report.ok).length;
+  const waitingN = data.servers.filter((s) => !s.lastSeen || s.pending).length;
+  const inSync = data.servers.length - failing - waitingN;
   return (
     <>
       <div className="phead">
         <div className="grow">
-          <h1>Silo servers</h1>
+          {embedded ? <h2 className="settings-h">Silo servers</h2> : <h1>Silo servers</h1>}
           <p>
             Each Silo server runs the BadgARR plug-in, which shows the profile you pick here. It checks for changes every
             {data.checkSeconds >= 120 ? ` ${Math.round(data.checkSeconds / 60)} minutes` : " minute"}, so a change reaches Silo within a minute or two.
           </p>
         </div>
       </div>
+      {data.servers.length > 0 && (
+        <div className="stats sync-sum" aria-label="Sync status">
+          <div className="stat"><b>{data.servers.length}</b><span>{data.servers.length === 1 ? "server" : "servers"}</span></div>
+          <div className="stat"><b className={inSync > 0 ? "ok" : ""}>{Math.max(0, inSync)}</b><span>in sync</span></div>
+          <div className="stat"><b className={waitingN > 0 ? "wait" : ""}>{waitingN}</b><span>waiting</span></div>
+          <div className="stat"><b className={failing > 0 ? "bad" : ""}>{failing}</b><span>with errors</span></div>
+          <div className="stat"><b>{seen.length ? ago(seen.at(-1)) : "never"}</b><span>last check</span></div>
+        </div>
+      )}
       {!data.secure && (
         <div className="msg warn" style={{ marginBottom: 16 }}>
           BadgARR runs on plain <b>http</b>, so sync links travel unencrypted. That is fine on your home network; on the internet put BadgARR behind HTTPS

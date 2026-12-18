@@ -48,6 +48,28 @@ type Config struct {
 	// TMDBKey (optional) finds posters for typed file names and the built-in
 	// samples; posters from Silo need no key.
 	TMDBKey string
+
+	// SiloURL (BADGARR_SILO_URL, optional) is Silo's address as BadgARR
+	// reaches it, such as http://host.docker.internal:8080. Set, BadgARR also
+	// serves Silo's web player on SiloProxyListen with the rating icons added
+	// (siloproxy.go). nil: no proxy.
+	SiloURL         *url.URL
+	SiloProxyListen string // BADGARR_SILO_PROXY_LISTEN, default ":7980"
+	// SiloProxyURL (BADGARR_SILO_PROXY_URL, optional) is the proxy's address
+	// as people open it, for the Rating Icons page. nil: this site's address
+	// with the proxy's port.
+	SiloProxyURL *url.URL
+}
+
+// parseAddress reads an http or https address with no query or fragment,
+// for the setting name.
+func parseAddress(name, raw string) (*url.URL, error) {
+	raw = strings.TrimRight(raw, "/")
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || strings.ContainsAny(raw, "?#") {
+		return nil, fmt.Errorf("%s must be a full address like http://silo:8080, got %q", name, raw)
+	}
+	return u, nil
 }
 
 func env(key, def string) string {
@@ -75,6 +97,16 @@ func LoadConfig() (*Config, error) {
 		TrustProxy:         env("BADGARR_TRUST_PROXY", "") == "1",
 		AllowPrivateFetch:  env("BADGARR_ALLOW_PRIVATE_FETCH", "") == "1",
 		TMDBKey:            env("TMDB_API_KEY", ""),
+		SiloProxyListen:    env("BADGARR_SILO_PROXY_LISTEN", ":7980"),
+	}
+	for name, dst := range map[string]**url.URL{"BADGARR_SILO_URL": &c.SiloURL, "BADGARR_SILO_PROXY_URL": &c.SiloProxyURL} {
+		if raw := env(name, ""); raw != "" {
+			u, err := parseAddress(name, raw)
+			if err != nil {
+				return nil, err
+			}
+			*dst = u
+		}
 	}
 	if base := strings.TrimRight(env("BADGARR_BASE_URL", ""), "/"); base != "" {
 		u, err := url.Parse(base)

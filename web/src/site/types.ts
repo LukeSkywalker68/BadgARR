@@ -1,4 +1,4 @@
-export type User = { id: number; email: string; name: string; avatar?: string; isAdmin: boolean };
+export type User = { id: number; email: string; name: string; avatar?: string; isAdmin: boolean; created?: string };
 export type Me = {
   user: User | null;
   version: string;
@@ -58,3 +58,14 @@ export type PosterItem = {
   series?: string; season?: number; episode?: number; fileName: string; image?: string;
   badges?: Record<string, string>; ratings?: Record<string, number>;
 };
+
+/** A user's rating icons: Silo's poster rating badges and the Silo Rating Icons userscript's settings. */
+export type RatingIcons = {
+  scale: number; modes: Record<string, string>; scales: Record<string, number>;
+  certifiedFresh: boolean; certifiedFreshAt: number; verifiedHot: boolean; verifiedHotAt: number;
+  mustSee: boolean; mustSeeAt: number; top250: boolean; top250Style: "icon" | "badge";
+  posters: boolean; positions: Record<string, string>; drawn: Record<string, string>;
+};
+/** GET /api/rating-icons: dir is where the icons are; addon is the add-on's address once saved. */
+/** proxy is BadgARR's Silo proxy address when it is set up; proxyMine says it shows this user's icons. */
+export type RatingIconsState = { icons: RatingIcons; saved: boolean; addon?: string; updated?: string; dir: string; proxy?: string; proxyMine?: boolean };

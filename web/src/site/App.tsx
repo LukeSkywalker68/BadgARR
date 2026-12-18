@@ -6,10 +6,11 @@ import { api, AppProvider, rememberNext, useApp, useHash } from "./state";
 import type { Me, User } from "./types";
 import { Gallery } from "./pages/Gallery";
 import { PackPage } from "./pages/Pack";
-import { SignIn, Account } from "./pages/Account";
+import { SignIn } from "./pages/Account";
 import { Profiles } from "./pages/Profiles";
 import { ProfileEditor } from "./pages/Profile";
-import { Servers } from "./pages/Servers";
+import { Settings } from "./pages/Settings";
+import { RatingIconsPage } from "./pages/RatingIcons";
 import { PairPage } from "./pages/Pair";
 import { Studio } from "./pages/Studio";
 
@@ -28,14 +29,14 @@ export function App() {
   );
 }
 
-type Tab = "packs" | "favorites" | "studio" | "profiles" | "servers" | "account";
+type Tab = "packs" | "favorites" | "studio" | "profiles" | "ratings" | "settings";
 
 function tabOf(h: string): Tab {
   if (h === "#/favorites") return "favorites";
-  if (h.startsWith("#/account") || h.startsWith("#/signin")) return "account";
   if (h.startsWith("#/profile")) return "profiles";
   if (h.startsWith("#/studio")) return "studio";
-  if (h.startsWith("#/servers") || h.startsWith("#/pair")) return "servers";
+  if (h.startsWith("#/ratings")) return "ratings";
+  if (["#/settings", "#/account", "#/signin", "#/servers", "#/pair"].some((p) => h.startsWith(p))) return "settings";
   return "packs";
 }
 
@@ -58,11 +59,12 @@ function route(h: string) {
   // Keyed by the pack, so moving to another pack starts its page afresh.
   if ((m = path.match(/^\/pack\/(.+)$/)) && (packUrl = decoded(m[1])) !== null) return <PackPage key={packUrl} url={packUrl} />;
   if (path === "/signin") return <SignIn error={params.get("error") || ""} />;
-  if (path === "/account") return <Account />;
+  if (path === "/settings" || path === "/account") return <Settings />;
+  if (path === "/ratings") return <RatingIconsPage />;
   if (path === "/profiles") return <Profiles />;
   if (path === "/studio") return <Studio />;
   if ((m = path.match(/^\/profile\/(\d+)$/))) return <ProfileEditor key={m[1]} id={+m[1]} />;
-  if (path === "/servers") return <Servers />;
+  if (path === "/servers") return <Settings focus="servers" />;
   if (path === "/pair") return <PairPage code={params.get("code") || ""} />;
   return (
     <div className="empty">
@@ -76,7 +78,8 @@ const NAV: { tab: Tab; href: string; icon: IconName; label: string; short: strin
   { tab: "favorites", href: "#/favorites", icon: "star", label: "Favorites", short: "Favorites" },
   { tab: "studio", href: "#/studio", icon: "studio", label: "Studio", short: "Studio" },
   { tab: "profiles", href: "#/profiles", icon: "profiles", label: "Profiles", short: "Profiles" },
-  { tab: "servers", href: "#/servers", icon: "link", label: "Silo servers", short: "Silo" },
+  { tab: "ratings", href: "#/ratings", icon: "ratings", label: "Rating Icons", short: "Ratings" },
+  { tab: "settings", href: "#/settings", icon: "settings", label: "Settings", short: "Settings" },
 ];
 
 export function Avatar({ user, size }: { user: User; size?: number }) {
@@ -117,7 +120,7 @@ function Shell() {
         <div className="who">
           {u ? (
             <>
-              <a className="user" href="#/account" style={{ textDecoration: "none", color: "inherit" }}>
+              <a className="user" href="#/settings" style={{ textDecoration: "none", color: "inherit" }}>
                 <Avatar user={u} />
                 <span className="nm">
                   <b>{u.name || u.email}</b>
@@ -142,7 +145,7 @@ function Shell() {
         </a>
         <div className="mwho">
           {u ? (
-            <a href="#/account" title="Account" style={{ textDecoration: "none" }}>
+            <a href="#/settings" title="Settings" style={{ textDecoration: "none" }}>
               <Avatar user={u} />
             </a>
           ) : (
@@ -165,7 +168,7 @@ function Shell() {
         </footer>
       </main>
       <nav className="tabbar" aria-label="Main">
-        {[...NAV, { tab: "account" as Tab, href: "#/account", icon: "user" as IconName, label: "Account", short: "Account" }].map((n) => (
+        {NAV.map((n) => (
           <a key={n.tab} href={n.href} className={tab === n.tab ? "on" : ""}>
             <Icon name={n.icon} />
             <span>{n.short}</span>

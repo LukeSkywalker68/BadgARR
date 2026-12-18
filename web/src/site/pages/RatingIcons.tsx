@@ -1,0 +1,406 @@
+import { useEffect, useState } from "react";
+import { Icon } from "../../shared/icons";
+import { copyText } from "../../shared/format";
+import { errText } from "../../shared/api";
+import { Poster, type PosterBadge } from "../../shared/Poster";
+import { api, useApp, useLoad } from "../state";
+import { NeedUser } from "../App";
+import { svgToPng } from "../svg";
+import type { Kit, RatingIcons, RatingIconsState } from "../types";
+
+// One set of rating icons for all the user's Silo servers: Silo's poster
+// rating badges (every Silo app, set by the plug-in) and the settings of
+// the Silo Rating Icons userscript (the web player), which BadgARR's add-on
+// loads into it. The choices mirror that userscript's own panel.
+
+const USERSCRIPT = "https://raw.githubusercontent.com/jonatronnn/silo-rating-icons/main/silo-rating-icons.user.js";
+const USERSCRIPT_HOME = "https://github.com/jonatronnn/silo-rating-icons";
+const EXTRA_RATINGS = "https://github.com/jonatronnn/silo-extra-ratings";
+
+type Mode = "logo" | "mdblist" | "text" | "hide";
+const MODES: [Mode, string][] = [["logo", "Official"], ["mdblist", "Alternative"], ["text", "Text"], ["hide", "Hidden"]];
+
+/** The sources, with Silo's text mark, the poster badge they set (if any) and their icon files. */
+const SOURCES: { id: string; name: string; mark: string; badge?: string; logo: string; alt: string }[] = [
+  { id: "imdb", name: "IMDb", mark: "IMDb", badge: "rating_imdb", logo: "imdb.svg", alt: "mdblist/imdb.svg" },
+  { id: "tmdb", name: "TMDB", mark: "TMDB", badge: "rating_tmdb", logo: "tmdb.svg", alt: "mdblist/tmdb.svg" },
+  { id: "rt_critic", name: "Rotten Tomatoes critics", mark: "RT", badge: "rating_rt", logo: "rt_fresh.png", alt: "mdblist/rotten-tomatoes.svg" },
+  { id: "rt_audience", name: "Rotten Tomatoes audience", mark: "RT Audience", badge: "rating_rt_audience", logo: "rt_audience_fresh.svg", alt: "mdblist/popcorn.svg" },
+  { id: "metacritic", name: "Metacritic", mark: "Metacritic", logo: "metacritic.svg", alt: "mdblist/metacritic.svg" },
+  { id: "letterboxd", name: "Letterboxd", mark: "Letterboxd", logo: "letterboxd.png", alt: "mdblist/letterboxd.svg" },
+  { id: "trakt", name: "Trakt", mark: "Trakt", logo: "trakt.svg", alt: "mdblist/trakt.svg" },
+  { id: "tvdb", name: "TheTVDB", mark: "TVDB", logo: "tvdb.svg", alt: "mdblist/tvdb.svg" },
+];
+// The userscript's own sizes for official logos that look large beside the round icons.
+const DEFAULT_SCALES: Record<string, number> = { imdb: 0.9, tmdb: 0.9, letterboxd: 0.8 };
+const FRESH_AT = 60;
+
+/** Two made-up titles for the preview: one well liked, one not. */
+const SAMPLES: { title: string; scores: Record<string, number>; rank?: number }[] = [
+  { title: "Northern Lights (2025)", rank: 43, scores: { imdb: 8.5, tmdb: 82, rt_critic: 93, rt_audience: 95, metacritic: 84, letterboxd: 4.2, trakt: 86, tvdb: 8.4 } },
+  { title: "Paper Moon Club (2025)", scores: { imdb: 5.1, tmdb: 56, rt_critic: 38, rt_audience: 49, metacritic: 41, letterboxd: 2.3, trakt: 54, tvdb: 5.6 } },
+];
+
+function scoreText(id: string, v: number) {
+  if (id === "imdb" || id === "tvdb" || id === "letterboxd") return v.toFixed(1);
+  if (id === "metacritic") return String(Math.round(v));
+  return `${Math.round(v)}%`;
+}
+
+const modeOf = (ri: RatingIcons, id: string): Mode => (ri.modes[id] as Mode) || "logo";
+const scaleKey = (id: string, mode: Mode) => (id !== "top250" && mode === "mdblist" ? id + "@alt" : id);
+function scaleOf(ri: RatingIcons, id: string, mode: Mode) {
+  const k = ri.scales[scaleKey(id, mode)];
+  if (k > 0) return k;
+  return mode === "logo" ? DEFAULT_SCALES[id] || 1 : 1;
+}
+
+/** iconFile is the picture a source shows for a score, the way the userscript picks it. */
+function iconFile(ri: RatingIcons, id: string, mode: Mode, score: number) {
+  const s = SOURCES.find((x) => x.id === id)!;
+  const alt = mode === "mdblist";
+  if (id === "rt_critic") {
+    if (ri.certifiedFresh && score >= ri.certifiedFreshAt) return alt ? "mdblist/certified-fresh.svg" : "rt_certified.svg";
+    if (score < FRESH_AT) return alt ? "mdblist/rotten.svg" : "rt_rotten.png";
+  }
+  if (id === "rt_audience") {
+    if (ri.verifiedHot && score >= ri.verifiedHotAt) return alt ? "mdblist/popcorn-hot.svg" : "rt_verified_hot.svg";
+    if (score < FRESH_AT) return "rt_audience_rotten.svg"; // the alternatives have no spilled popcorn
+  }
+  return alt ? s.alt : s.logo;
+}
+
+export function RatingIconsPage() {
+  const { me } = useApp();
+  const { data, error } = useLoad(async () => {
+    if (!me.user) return null;
+    const [state, kit] = await Promise.all([api.get<RatingIconsState>("/api/rating-icons"), api.get<Kit>("/api/targets")]);
+    return { state, kit };
+  }, [me.user]);
+  if (!me.user) return <NeedUser what="choose your rating icons" />;
+  if (error) return <div className="empty">{error.message}</div>;
+  if (!data) return <p className="muted">Loading…</p>;
+  return <Editor initial={data.state} kit={data.kit} />;
+}
+
+function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
+  const { toast } = useApp();
+  const [state, setState] = useState(initial);
+  const [ri, setRi] = useState<RatingIcons>(() => withMaps(initial.icons));
+  const [dirty, setDirty] = useState(!initial.saved);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState("");
+  const dir = state.dir;
+  const change = (patch: Partial<RatingIcons>) => {
+    setRi((cur) => ({ ...cur, ...patch }));
+    setDirty(true);
+    setMsg("");
+  };
+  const setMode = (id: string, mode: Mode) => change({ modes: { ...ri.modes, [id]: mode } });
+  const setScale = (key: string, v: number) => change({ scales: { ...ri.scales, [key]: v } });
+  const setPos = (badge: string, pos: string) => change({ positions: { ...ri.positions, [badge]: pos } });
+
+  // Warn before leaving with unsaved changes.
+  useEffect(() => {
+    if (!dirty) return;
+    const stop = (e: BeforeUnloadEvent) => e.preventDefault();
+    globalThis.addEventListener("beforeunload", stop);
+    return () => globalThis.removeEventListener("beforeunload", stop);
+  }, [dirty]);
+
+  const save = async () => {
+    setSaving(true);
+    setMsg("");
+    try {
+      // Silo takes no SVG: the browser draws each SVG logo the posters use as PNG.
+      const drawn: Record<string, string> = { ...ri.drawn };
+      if (ri.posters)
+        for (const s of SOURCES.filter((x) => x.badge)) {
+          const mode = modeOf(ri, s.id);
+          if (mode !== "logo" && mode !== "mdblist") continue;
+          const key = `${posterPrefix(s.id)}-${mode === "logo" ? "Official" : "Alt"}`;
+          const logo = kit.ratings.find((b) => b.id === s.badge)?.logos.find((l) => l.key === key);
+          if (logo?.svg && !drawn[key]) {
+            setMsg(`Drawing the ${s.name} logo for Silo's posters…`);
+            try {
+              drawn[key] = await svgToPng(logo.url);
+            } catch (e) {
+              throw new Error(`The ${s.name} logo could not be drawn: ${errText(e)}`);
+            }
+          }
+        }
+      const saved = await api.put<RatingIconsState>("/api/rating-icons", { icons: { ...ri, drawn } });
+      setState(saved);
+      setRi(withMaps(saved.icons));
+      setDirty(false);
+      setMsg("Saved. Silo's posters change at the plug-in's next check; the web player at its next load.");
+      toast("Rating icons saved.");
+    } catch (e) {
+      setMsg(errText(e));
+    }
+    setSaving(false);
+  };
+  const newLink = async () => {
+    if (!confirm("Make a new add-on address? The add-on installed now stops getting your changes, so install it again from the new address.")) return;
+    try {
+      setState(await api.post<RatingIconsState>("/api/rating-icons/addon"));
+      toast("New add-on address made.");
+    } catch (e) {
+      toast(errText(e));
+    }
+  };
+
+  const posterBadges = iconPosterBadges(ri, dir, kit, (badge) => {
+    const s = SOURCES.find((x) => x.badge === badge);
+    return s ? scoreText(s.id, SAMPLES[0].scores[s.id]) : undefined;
+  });
+
+  return (
+    <>
+      <div className="phead">
+        <div className="grow">
+          <h1>Rating Icons</h1>
+          <p>
+            One set of rating icons for all your Silo servers. IMDb, TMDB and Rotten Tomatoes go on Silo's posters in every Silo app; everything here also goes to
+            Silo's web player through{" "}
+            <a href={USERSCRIPT_HOME} target="_blank" rel="noopener">Silo Rating Icons</a>.
+          </p>
+        </div>
+        <div className="ri-save">
+          <button className="btn primary" onClick={() => void save()} disabled={saving}>{saving ? "Saving…" : dirty ? "Save rating icons" : "Saved"}</button>
+        </div>
+      </div>
+      {msg && <div className={"msg" + (/^Saved/.test(msg) || /…$/.test(msg) ? "" : " bad")} style={{ marginBottom: 16 }}>{msg}</div>}
+      {!state.saved && (
+        <div className="msg warn" style={{ marginBottom: 16 }}>
+          Not saved yet. These start from your profiles' rating badges; once you save, this page sets the rating badges for all your Silo servers.
+        </div>
+      )}
+
+      <div className="layout">
+        <div className="stackp">
+          <section className="panel">
+            <div className="phd"><h2>Preview</h2><span className="muted small">Made-up titles</span></div>
+            <div className="ri-preview">
+              <div className="ri-rows">
+                {SAMPLES.map((t) => <PreviewRow key={t.title} ri={ri} dir={dir} sample={t} />)}
+                <p className="muted small" style={{ margin: 0 }}>The web player's title pages, with Silo Rating Icons and this add-on.</p>
+              </div>
+              <div className="ri-poster">
+                <Poster width={170} title={SAMPLES[0].title} badges={posterBadges} />
+                <span className="muted small">{ri.posters ? "Silo's posters, every app" : "Posters: left as Silo has them"}</span>
+              </div>
+            </div>
+          </section>
+
+          <section className="panel">
+            <div className="phd"><h2>Ratings</h2></div>
+            <div className="ri-size">
+              <span>Overall icon size</span>
+              <input type="range" min={0.8} max={3} step={0.05} value={ri.scale} onChange={(e) => change({ scale: +e.target.value })} aria-label="Overall icon size" />
+              <b>{ri.scale.toFixed(2)}x</b>
+            </div>
+            <div className="ri-table">
+              {SOURCES.map((s) => {
+                const mode = modeOf(ri, s.id);
+                const icon = mode === "hide" || mode === "text" ? null : dir + (mode === "logo" ? s.logo : s.alt);
+                const k = scaleOf(ri, s.id, mode);
+                return (
+                  <div className="ri-src" key={s.id}>
+                    <div className="ri-name">
+                      <span className="ri-thumb">{icon ? <img src={icon} alt="" /> : <span className="ri-mark">{mode === "text" ? s.mark : "—"}</span>}</span>
+                      <span>
+                        <b>{s.name}</b>
+                        <span className={"ri-where" + (s.badge ? " both" : "")}>{s.badge ? "Posters + web player" : "Web player"}</span>
+                      </span>
+                    </div>
+                    <div className="seg" role="group" aria-label={s.name + " icon"}>
+                      {MODES.map(([m, label]) => (
+                        <button key={m} className={mode === m ? "on" : ""} aria-pressed={mode === m} onClick={() => setMode(s.id, m)}>{label}</button>
+                      ))}
+                    </div>
+                    <div className={"ri-k" + (icon ? "" : " off")}>
+                      <input type="range" min={0.3} max={3} step={0.05} value={k} disabled={!icon} onChange={(e) => setScale(scaleKey(s.id, mode), +e.target.value)} aria-label={s.name + " size"} />
+                      <span>{k.toFixed(2)}x</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="muted small" style={{ margin: "10px 0 0" }}>
+              Sizes are for the web player, as a share of the overall size. On posters Silo draws each logo at its badge size, which your profile sets. Metacritic,
+              Letterboxd and Trakt need the <a href={EXTRA_RATINGS} target="_blank" rel="noopener">Extra Ratings</a> plug-in in Silo.
+            </p>
+          </section>
+
+          <section className="panel">
+            <div className="phd"><h2>Badges</h2><span className="tag">Web player</span></div>
+            <p className="muted small" style={{ margin: "0 0 10px" }}>
+              Silo doesn't know review counts or whether a site certified a title, so these show from a score only: close to the real rules, not the same.
+            </p>
+            <div className="ri-badges">
+              <BadgeRow label="Certified Fresh" sub="Rotten Tomatoes critics at or above" on={ri.certifiedFresh} at={ri.certifiedFreshAt} unit="%" img={dir + "rt_certified.svg"}
+                onToggle={(v) => change({ certifiedFresh: v })} onAt={(v) => change({ certifiedFreshAt: v })} />
+              <BadgeRow label="Verified Hot" sub="Rotten Tomatoes audience at or above" on={ri.verifiedHot} at={ri.verifiedHotAt} unit="%" img={dir + "rt_verified_hot.svg"}
+                onToggle={(v) => change({ verifiedHot: v })} onAt={(v) => change({ verifiedHotAt: v })} />
+              <BadgeRow label="Metacritic Must-See" sub="Metascore at or above (Must-Watch for TV)" on={ri.mustSee} at={ri.mustSeeAt} unit="" img={dir + "metacritic_must_see.png"}
+                onToggle={(v) => change({ mustSee: v })} onAt={(v) => change({ mustSeeAt: v })} />
+              <div className="ri-badge">
+                <label className="toggle"><input type="checkbox" checked={ri.top250} onChange={(e) => change({ top250: e.target.checked })} /> <b>IMDb Top 250</b></label>
+                <span className="muted small">Rank beside the IMDb rating, from IMDb's charts, refreshed daily</span>
+                <div className="ri-badge-ctl">
+                  <div className="seg" role="group" aria-label="Top 250 look">
+                    <button className={ri.top250Style === "icon" ? "on" : ""} onClick={() => change({ top250Style: "icon" })}>Top 250 #N</button>
+                    <button className={ri.top250Style === "badge" ? "on" : ""} onClick={() => change({ top250Style: "badge" })}>#N</button>
+                  </div>
+                  <div className="ri-k">
+                    <input type="range" min={0.3} max={3} step={0.05} value={ri.scales.top250 || 1} onChange={(e) => setScale("top250", +e.target.value)} aria-label="Top 250 size" />
+                    <span>{(ri.scales.top250 || 1).toFixed(2)}x</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <aside className="sidecol">
+          <section className="panel">
+            <div className="phd"><h2>Silo's posters</h2><span className="tag hl">Every app</span></div>
+            <label className="toggle" style={{ marginBottom: 10 }}>
+              <input type="checkbox" checked={ri.posters} onChange={(e) => change({ posters: e.target.checked })} /> Set Silo's poster rating badges
+            </label>
+            <p className="muted small" style={{ margin: "0 0 10px" }}>
+              {ri.posters ? "Each rating's icon choice above goes on Silo's posters; Hidden turns its badge off." : "Off: Silo keeps its poster rating badges as they are."}
+            </p>
+            <div className={"stack" + (ri.posters ? "" : " ri-dim")}>
+              {SOURCES.filter((s) => s.badge).map((s) => (
+                <label key={s.id} className="ri-pos">
+                  <span>{s.name}</span>
+                  <select className="field" disabled={!ri.posters} value={ri.positions[s.badge!] || kit.ratings.find((b) => b.id === s.badge)?.defaultPosition}
+                    onChange={(e) => setPos(s.badge!, e.target.value)}>
+                    {kit.positions.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                  </select>
+                </label>
+              ))}
+            </div>
+          </section>
+          <section className="panel">
+            <div className="phd"><h2>Silo's web player</h2></div>
+            {state.proxy && (
+              <div className="ri-proxy">
+                <b>No installs: open Silo through BadgARR</b>
+                <a href={state.proxy} target="_blank" rel="noopener">{state.proxy}</a>
+                <span className="muted small">
+                  {state.proxyMine ? "Shows these rating icons" : "Shows the rating icons an admin saved"} in any browser. Sign-in and video go straight
+                  through to Silo. On this address, leave Silo Rating Icons off in Tampermonkey, or the icons show twice.
+                </span>
+              </div>
+            )}
+            {state.proxy && <p className="muted small" style={{ margin: "12px 0 0" }}>Or, on Silo's own address, in each browser:</p>}
+            <ol className="steps">
+              <li>
+                Install <b>Tampermonkey</b> (or Violentmonkey) in your browser, then{" "}
+                <a href={USERSCRIPT} target="_blank" rel="noopener">install Silo Rating Icons</a>.
+              </li>
+              <li>
+                {state.addon ? (
+                  <>
+                    <a href={state.addon} target="_blank" rel="noopener">Install BadgARR's add-on</a>: it loads these settings into Silo Rating Icons and
+                    picks up each change you save here.
+                  </>
+                ) : (
+                  <>Save this page, then install BadgARR's add-on from here.</>
+                )}
+              </li>
+              <li>Reload Silo.</li>
+            </ol>
+            {state.addon && (
+              <div className="pbtns">
+                <button className="btn sm" onClick={() => void copyText(state.addon!, toast, "Add-on address copied.")}><Icon name="copy" />Copy address</button>
+                <button className="btn ghost sm" onClick={() => void newLink()}>New address</button>
+              </div>
+            )}
+            <p className="muted small" style={{ margin: "10px 0 0" }}>
+              Works in browsers only: Silo's Android, Apple and Roku apps show the poster badges. Changes made in Silo Rating Icons' own panel stay until you save here again.
+            </p>
+          </section>
+        </aside>
+      </div>
+    </>
+  );
+}
+
+/** iconPosterBadges are Silo's poster rating badges as the rating icons set
+ * them, for a poster preview; score gives each badge's score. */
+export function iconPosterBadges(ri: RatingIcons, dir: string, kit: Kit, score: (badge: string) => string | undefined): PosterBadge[] {
+  const out: PosterBadge[] = [];
+  if (!ri.posters) return out;
+  for (const s of SOURCES.filter((x) => x.badge)) {
+    const mode = modeOf(ri, s.id);
+    if (mode === "hide") continue;
+    const pos = ri.positions?.[s.badge!] || kit.ratings.find((b) => b.id === s.badge)?.defaultPosition || "left-edge";
+    out.push(mode === "text"
+      ? { key: s.badge!, text: s.mark, score: score(s.badge!), position: pos, rating: true }
+      : { key: s.badge!, image: dir + (mode === "logo" ? s.logo : s.alt), text: s.name, score: score(s.badge!), position: pos, rating: true });
+  }
+  return out;
+}
+
+/** withMaps gives every map a value, so the page never reads a missing one. */
+const withMaps = (i: RatingIcons): RatingIcons => ({ ...i, modes: i.modes || {}, scales: i.scales || {}, positions: i.positions || {}, drawn: i.drawn || {} });
+
+function posterPrefix(id: string) {
+  return { imdb: "IMDb", tmdb: "TMDB", rt_critic: "RT", rt_audience: "Popcorn" }[id] || id;
+}
+
+function BadgeRow({ label, sub, on, at, unit, img, onToggle, onAt }: {
+  label: string; sub: string; on: boolean; at: number; unit: string; img: string; onToggle: (v: boolean) => void; onAt: (v: number) => void;
+}) {
+  return (
+    <div className="ri-badge">
+      <label className="toggle"><input type="checkbox" checked={on} onChange={(e) => onToggle(e.target.checked)} /> <b>{label}</b></label>
+      <span className="muted small">{sub}</span>
+      <div className="ri-badge-ctl">
+        <img className="ri-bimg" src={img} alt="" />
+        <input className="field ri-at" type="number" min={0} max={100} value={at} disabled={!on} aria-label={label + " score"}
+          onChange={(e) => onAt(Math.max(0, Math.min(100, Math.round(+e.target.value || 0))))} />
+        <span className="muted small">{unit}</span>
+      </div>
+    </div>
+  );
+}
+
+function PreviewRow({ ri, dir, sample }: { ri: RatingIcons; dir: string; sample: (typeof SAMPLES)[number] }) {
+  const base = 14;
+  return (
+    <div className="ri-row">
+      <b>{sample.title}</b>
+      <div className="ri-marks">
+        {SOURCES.map((s) => {
+          const mode = modeOf(ri, s.id);
+          const v = sample.scores[s.id];
+          if (mode === "hide" || v == null) return null;
+          const h = Math.round(base * ri.scale * scaleOf(ri, s.id, mode));
+          return (
+            <span className="ri-m" key={s.id}>
+              {mode === "text" ? <span className="ri-mark">{s.mark}</span> : <img src={dir + iconFile(ri, s.id, mode, v)} alt={s.name} style={{ height: h }} />}
+              <span>{scoreText(s.id, v)}</span>
+              {s.id === "imdb" && ri.top250 && sample.rank && <Top250 ri={ri} rank={sample.rank} h={Math.round(base * ri.scale * 0.9 * (ri.scales.top250 || 1))} />}
+              {s.id === "metacritic" && ri.mustSee && v >= ri.mustSeeAt && <img src={dir + "metacritic_must_see.png"} alt="Must-See" style={{ height: h }} />}
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function Top250({ ri, rank, h }: { ri: RatingIcons; rank: number; h: number }) {
+  if (ri.top250Style === "badge") return <span className="ri-top" style={{ height: h, fontSize: h * 0.62 }}>#{rank}</span>;
+  return (
+    <>
+      <span className="ri-top" style={{ height: h, fontSize: h * 0.5 }}>Top 250</span>
+      <span>#{rank}</span>
+    </>
+  );
+}

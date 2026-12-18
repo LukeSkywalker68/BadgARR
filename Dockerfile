@@ -24,6 +24,6 @@ COPY --from=build /out/badgarr /badgarr
 COPY --from=build --chown=65532:65532 /out/data /data
 ENV BADGARR_DATA=/data BADGARR_LISTEN=:7979
 VOLUME /data
-EXPOSE 7979
+EXPOSE 7979 7980
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["/badgarr", "healthcheck"]
 ENTRYPOINT ["/badgarr"]

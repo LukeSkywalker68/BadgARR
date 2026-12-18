@@ -61,13 +61,14 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
   DV, …), and you can change any of them.
 - **Badge size** from 45% to 200%, and **Same size for every badge** to redraw a whole pack at one
   size.
-- **Rating badges** for IMDb, TMDB and Rotten Tomatoes (critics and audience): each site's official
-  logo or the icon mdblist.com uses, from
-  [Silo Rating Icons](https://github.com/jonatronnn/silo-rating-icons), or
-  [Kometa's](https://github.com/Kometa-Team/Kometa) logos. Silo's posters have no badge for other
-  sources; Metacritic, Letterboxd and Trakt scores from the
-  [Extra Ratings](https://github.com/jonatronnn/silo-extra-ratings) plug-in show on Silo's title
-  pages.
+- **Rating Icons**, one set for all your Silo servers, with the options of
+  [Silo Rating Icons](https://github.com/jonatronnn/silo-rating-icons): for IMDb, TMDB, Rotten
+  Tomatoes (critics and audience), Metacritic, Letterboxd, Trakt and TheTVDB, the official logo,
+  the icon mdblist.com uses, text or nothing, each at its own size; Certified Fresh, Verified Hot,
+  Metacritic Must-See and the IMDb Top 250 rank. IMDb, TMDB and Rotten Tomatoes go on Silo's
+  posters in every Silo app; the rest is for Silo's web player, where a small BadgARR add-on loads
+  your choices into the Silo Rating Icons userscript. Metacritic, Letterboxd and Trakt scores come
+  from the [Extra Ratings](https://github.com/jonatronnn/silo-extra-ratings) plug-in.
 - **Placement**: put each group of badges in a corner or on an edge of the poster.
 
 ### Making badges
@@ -191,6 +192,12 @@ services:
     network_mode: ${BADGARR_NETWORK_MODE:-bridge}
     ports:
       - "${BADGARR_PORT:-7979}:7979"
+      # Silo through BadgARR, with the rating icons (only when BADGARR_SILO_URL is set).
+      - "${BADGARR_SILO_PROXY_PORT:-7980}:7980"
+    # Lets BADGARR_SILO_URL reach a Silo published on this host:
+    # http://host.docker.internal:<Silo's port>.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       BADGARR_BASE_URL: ${BADGARR_BASE_URL:-}
       BADGARR_SIGNUPS: ${BADGARR_SIGNUPS:-closed}
@@ -209,6 +216,8 @@ services:
       BADGARR_TRUSTED_PROXIES: ${BADGARR_TRUSTED_PROXIES:-}
       BADGARR_ALLOW_PRIVATE_FETCH: ${BADGARR_ALLOW_PRIVATE_FETCH:-0}
       TMDB_API_KEY: ${TMDB_API_KEY:-}
+      BADGARR_SILO_URL: ${BADGARR_SILO_URL:-}
+      BADGARR_SILO_PROXY_URL: ${BADGARR_SILO_PROXY_URL:-}
     volumes:
       - badgarr-data:/data
 
@@ -253,7 +262,7 @@ The first account becomes the admin, and sign-ups then close. Let friends in wit
    Every release updates it. The release's own copy,
    `https://github.com/LukeSkywalker68/BadgARR/releases/latest/download/repository.json`, works
    too. Add only one of them.
-2. **Set it up once.** On BadgARR's **Silo servers** page, press **Add a server with a key**, pick
+2. **Set it up once.** On BadgARR's **Settings** page, under **Silo servers**, press **Add a server with a key**, pick
    a profile and copy the **BadgARR key**. In Silo, make an API key for an administrator account.
    Paste both in the plug-in's settings (**Admin › Plugins › BadgARR › Set up once**) and save.
    The same form has **Allow badge images from private addresses**: leave it off unless your
@@ -291,6 +300,9 @@ Every setting is optional. They go in `.env` (or the stack's variables); see
 | `BADGARR_TRUSTED_PROXIES` | The proxies' addresses or ranges, comma-separated, such as `172.18.0.5`. Default: any loopback or private address. |
 | `BADGARR_ALLOW_PRIVATE_FETCH` | `1` to allow packs hosted on your private network. Off by default. |
 | `TMDB_API_KEY` | Optional [TMDB](https://www.themoviedb.org/settings/api) key: posters for the sample releases. Posters from your own Silo need no key. |
+| `BADGARR_SILO_URL` | Optional: Silo's address as BadgARR reaches it, such as `http://host.docker.internal:8080` when Silo is published on the same host. Set, BadgARR also serves Silo's web player on port 7980 with the [rating icons](#rating-icons-in-silos-web-player) added. |
+| `BADGARR_SILO_PROXY_URL` | Optional: that proxy's address as people open it (behind HTTPS, for example), shown on the Rating Icons page. Default: this site's address with port 7980. |
+| `BADGARR_SILO_PROXY_PORT` | The host port for that proxy (default `7980`). |
 | `BADGARR_PORT` | The port on the host (default `7979`). |
 | `BADGARR_TAG` | The image tag (default `latest`); see the image tags under [Docker](#docker). |
 | `BADGARR_NETWORK_MODE` | The Docker network (default `bridge`). |
@@ -411,6 +423,23 @@ variables, not in the volume.
 Please don't post security problems in a public issue. Open an issue that asks for a private
 contact, without the details.
 
+### Rating icons in Silo's web player
+
+The Rating Icons page sets Silo's poster rating badges for every Silo app. Its other options (more
+sources, Certified Fresh and the other badges, IMDb Top 250, sizes) are drawn by the
+[Silo Rating Icons](https://github.com/jonatronnn/silo-rating-icons) userscript in Silo's web
+player. Two ways to get them:
+
+- **No installs (Silo on the same machine or network):** set `BADGARR_SILO_URL`. BadgARR then
+  serves Silo's web player on port 7980: every request goes to Silo as it is (sign-in, live
+  updates, video), and BadgARR adds two scripts to Silo's page, the admin's saved rating icons and
+  the userscript, so anyone who opens Silo at that address sees the icons in any browser. Silo's
+  own address keeps working as before.
+- **In each browser:** install Tampermonkey, Silo Rating Icons and BadgARR's add-on from the
+  Rating Icons page.
+
+Silo's Android, Apple and Roku apps show the poster rating badges either way.
+
 ## Privacy
 
 BadgARR sends nothing to its developers. What it does contact:
@@ -423,6 +452,9 @@ BadgARR sends nothing to its developers. What it does contact:
 - **GitHub or Google**, only when you sign in with them. BadgARR reads your account's email
   address.
 - **Your SMTP server**, to send sign-in codes.
+- **GitHub**, only if you set `BADGARR_SILO_URL`: the Silo Rating Icons userscript, once per start.
+- **Your Silo**, only if you set `BADGARR_SILO_URL`: the proxy passes your Silo web traffic
+  through and keeps none of it.
 
 The Silo plug-in talks only to your Silo, your BadgARR and the hosts of the badge images your
 profile uses. For the live preview it sends your BadgARR up to 12 of your newest titles: name,

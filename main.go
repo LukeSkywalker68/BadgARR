@@ -46,8 +46,10 @@ type App struct {
 	pairLimit *rateLimiter
 	pollLimit *rateLimiter
 	posters   *posterCache
-	art       *artCache
-	artLimit  *rateLimiter
+	// userscript is Silo Rating Icons for the Silo proxy (siloproxy.go).
+	userscript *userscriptCache
+	art        *artCache
+	artLimit   *rateLimiter
 	// patterns limits the work of running pack patterns.
 	patterns *patternRunner
 	// recall lets a plug-in collect its pairing link again for a moment.
@@ -115,14 +117,24 @@ func run() error {
 		address = cfg.BaseURL.String()
 	}
 	slog.Info("Badgarr is running", "version", version, "listen", cfg.Listen, "address", address, "signIn", strings.Join(signIn, ", "), "signups", cfg.Signups, "email", map[bool]string{true: "SMTP", false: "codes go to this log"}[cfg.HasSMTP()])
-	errc := make(chan error, 1)
+	errc := make(chan error, 2)
 	go func() { errc <- srv.ListenAndServe() }()
+	// The Silo proxy, when set up: no write timeout, as it carries video.
+	var proxy *http.Server
+	if cfg.SiloURL != nil {
+		proxy = &http.Server{Addr: cfg.SiloProxyListen, Handler: app.SiloProxy(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
+		go func() { errc <- fmt.Errorf("silo proxy: %w", proxy.ListenAndServe()) }()
+		slog.Info("Silo proxy is running", "listen", cfg.SiloProxyListen, "silo", cfg.SiloURL.String())
+	}
 	select {
 	case err := <-errc:
 		return err
 	case <-ctx.Done():
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
+		if proxy != nil {
+			_ = proxy.Shutdown(sctx)
+		}
 		return srv.Shutdown(sctx)
 	}
 }
@@ -135,17 +147,18 @@ func NewApp(cfg *Config, store *Store) *App {
 	}
 	return &App{
 		cfg: cfg, store: store, mailer: m, fetch: f,
-		catalog:   &CatalogCache{fetch: f},
-		packs:     &PackCache{fetch: f},
-		ipLimit:   newRateLimiter(20, 10*time.Minute),
-		syncLimit: newRateLimiter(150, 10*time.Minute),
-		pairLimit: newRateLimiter(10, 10*time.Minute),
-		pollLimit: newRateLimiter(400, 10*time.Minute),
-		art:       newArtCache(),
-		artLimit:  newRateLimiter(1500, 10*time.Minute),
-		patterns:  newPatternRunner(),
-		recall:    newPairRecall(),
-		posters:   &posterCache{m: map[string]posterCacheEntry{}, http: &http.Client{Timeout: 15 * time.Second}, base: "https://api.themoviedb.org/3"},
+		catalog:    &CatalogCache{fetch: f},
+		packs:      &PackCache{fetch: f},
+		ipLimit:    newRateLimiter(20, 10*time.Minute),
+		syncLimit:  newRateLimiter(150, 10*time.Minute),
+		pairLimit:  newRateLimiter(10, 10*time.Minute),
+		pollLimit:  newRateLimiter(400, 10*time.Minute),
+		art:        newArtCache(),
+		artLimit:   newRateLimiter(1500, 10*time.Minute),
+		patterns:   newPatternRunner(),
+		recall:     newPairRecall(),
+		posters:    &posterCache{m: map[string]posterCacheEntry{}, http: &http.Client{Timeout: 15 * time.Second}, base: "https://api.themoviedb.org/3"},
+		userscript: &userscriptCache{http: &http.Client{Timeout: 20 * time.Second}},
 	}
 }
 
@@ -204,6 +217,9 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/servers/{id}", requireUser(a.deleteServer))
 	mux.HandleFunc("GET /api/pair", requireUser(a.getPairing))
 	mux.HandleFunc("GET /api/posters", requireUser(a.listPosters))
+	mux.HandleFunc("GET /api/rating-icons", requireUser(a.getRatingIcons))
+	mux.HandleFunc("PUT /api/rating-icons", requireUser(a.saveRatingIcons))
+	mux.HandleFunc("POST /api/rating-icons/addon", requireUser(a.newRatingIconsAddon))
 	mux.HandleFunc("GET /api/poster-lookup", requireUser(a.posterLookup))
 	mux.HandleFunc("GET /api/posters/{server}/{index}", requireUser(a.posterImage))
 	mux.HandleFunc("POST /api/profiles/{id}/apply", requireUser(a.applyProfile))
@@ -214,6 +230,7 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("GET /sync/{token}", a.syncGet)
 	mux.HandleFunc("POST /sync/{token}/report", a.syncReport)
 	mux.HandleFunc("POST /sync/{token}/samples", a.syncSamples)
+	mux.HandleFunc("GET /rating-icons/{file}", a.ratingIconsAddon)
 	mux.HandleFunc("POST /pair/start", a.pairStart)
 	mux.HandleFunc("POST /pair/poll", a.pairPoll)
 	return securityHeaders(csrf(a.withUser(mux)))

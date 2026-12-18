@@ -3,7 +3,8 @@ import { errText } from "../../shared/api";
 import { Poster, type PosterBadge } from "../../shared/Poster";
 import { Icon } from "../../shared/icons";
 import { api, useApp, useLoad } from "../state";
-import type { Assignment, Kit, Look, MappingRow, Pack, Plate, Profile, RatingSetting } from "../types";
+import type { Assignment, Kit, Look, MappingRow, Pack, Plate, Profile, RatingIconsState, RatingSetting } from "../types";
+import { iconPosterBadges } from "./RatingIcons";
 import { NeedUser } from "../App";
 import { defaultRatings, withPngs, withRatingLogos } from "../svg";
 import { useApply } from "../apply";
@@ -82,7 +83,17 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
   const [opts, setOpts] = useState({ enableBadges: d.enableBadges, replaceExisting: d.replaceExisting, fillCombined: d.fillCombined });
   const [level, setLevel] = useState(d.badgeSize || 1);
   const [manageSize, setManageSize] = useState(d.badgeSize > 0);
-  const [manageRatings, setManageRatings] = useState(d.manageRatings);
+  // Rating badges are set on the Rating Icons page; a profile keeps its own
+  // only until that page is saved, and they are no longer edited here.
+  const [manageRatings] = useState(d.manageRatings);
+  const [icons, setIcons] = useState<RatingIconsState | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.get<RatingIconsState>("/api/rating-icons").then((r) => live && setIcons(r), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
   const [ratings, setRatings] = useState<RatingSetting[]>(() => {
     const saved = Object.fromEntries((d.ratings || []).map((r) => [r.id, r]));
     return defaultRatings(kit.ratings).map((r) => ({ ...r, ...saved[r.id] }));
@@ -169,18 +180,6 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
     touched();
     setMaking(null);
   };
-  const setRating = (rid: string, patch: Partial<RatingSetting>) => {
-    setRatings((list) =>
-      list.map((r) => {
-        if (r.id !== rid) return r;
-        const next = { ...r, ...patch };
-        // A drawing belongs to the logo it was drawn from.
-        if (patch.logo !== undefined && patch.logo !== r.logo) delete next.imageData;
-        return next;
-      }),
-    );
-    touched();
-  };
 
   // The poster shows one image per badge, as a title with those values would.
   const posterBadges: PosterBadge[] = [];
@@ -191,7 +190,8 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
     const a = assigned[badge + "|" + t.key];
     posterBadges.push({ key: badge, image: artSrc(a, look), text: a.name, position: placeOf(badge) });
   }
-  if (manageRatings)
+  if (icons?.saved) posterBadges.push(...iconPosterBadges(icons.icons, icons.dir, kit, (id) => scoreOf(id, sample?.ratings)));
+  else if (manageRatings)
     for (const r of ratings.filter((r) => r.enabled)) {
       const b = kit.ratings.find((x) => x.id === r.id)!;
       const logo = b.logos.find((l) => l.key === r.logo);
@@ -304,41 +304,15 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
           <section className="panel">
             <div className="phd">
               <h2>Rating badges</h2>
-              <label className="toggle"><input type="checkbox" checked={manageRatings} onChange={(e) => change(setManageRatings)(e.target.checked)} /> Set Silo's rating badges</label>
+              <a className="btn sm" href="#/ratings"><Icon name="ratings" />Rating Icons</a>
             </div>
-            <p className="muted small" style={{ margin: "0 0 8px" }}>
-              Ratings beside a logo. Silo fills in each title's score. Pick each site's official logo or the icon mdblist.com uses, both from{" "}
-              <a href="https://github.com/jonatronnn/silo-rating-icons" target="_blank" rel="noopener">Silo Rating Icons</a>, or one of{" "}
-              <a href="https://kometa.wiki/en/latest/defaults/overlays/ratings/" target="_blank" rel="noopener">Kometa's</a>.
-              {!manageRatings && " Off: Silo keeps its rating badges as they are."}
+            <p className="muted small" style={{ margin: 0 }}>
+              {icons?.saved
+                ? "Set on the Rating Icons page, for all your Silo servers: IMDb, TMDB and Rotten Tomatoes on posters, and more in Silo's web player."
+                : manageRatings
+                  ? "This profile sets Silo's rating badges until you save the Rating Icons page, which sets them for all your Silo servers."
+                  : "Choose Silo's rating badges on the Rating Icons page, once for all your Silo servers."}
             </p>
-            <p className="muted small" style={{ margin: "0 0 12px" }}>
-              Silo's posters have these four rating badges only. Metacritic, Letterboxd and Trakt scores from the{" "}
-              <a href="https://github.com/jonatronnn/silo-extra-ratings" target="_blank" rel="noopener">Extra Ratings</a> plug-in show on Silo's
-              title pages, where the Silo Rating Icons userscript gives them their logos.
-            </p>
-            <div className={"ratings" + (manageRatings ? "" : " off")}>
-              {kit.ratings.map((b) => {
-                const r = ratings.find((x) => x.id === b.id)!;
-                return (
-                  <div className={"rcard" + (r.enabled ? " on" : "")} key={b.id}>
-                    <label className="toggle rtitle"><input type="checkbox" disabled={!manageRatings} checked={r.enabled} onChange={(e) => setRating(b.id, { enabled: e.target.checked })} /> {b.label}</label>
-                    <div className="logos">
-                      {b.logos.map((l) => (
-                        <button key={l.key} className={"logo" + (r.logo === l.key ? " on" : "")} disabled={!manageRatings} onClick={() => setRating(b.id, { logo: l.key })}
-                          title={`${l.name} · ${l.set === "Kometa" ? "Kometa" : l.set + ", Silo Rating Icons"}`}>
-                          <img src={l.url} alt={l.name} loading="lazy" />
-                        </button>
-                      ))}
-                      <button className={"logo txt" + (r.logo === "" ? " on" : "")} disabled={!manageRatings} onClick={() => setRating(b.id, { logo: "" })} title="Silo's own source mark">Silo's own</button>
-                    </div>
-                    <select className="field" disabled={!manageRatings} value={r.position || b.defaultPosition} onChange={(e) => setRating(b.id, { position: e.target.value })} aria-label={b.label + " position"}>
-                      {kit.positions.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-                    </select>
-                  </div>
-                );
-              })}
-            </div>
           </section>
 
           <div className="phd" style={{ margin: "4px 0 0" }}>

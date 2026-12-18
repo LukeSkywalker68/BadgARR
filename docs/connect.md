@@ -64,7 +64,8 @@ and samples count only while the sync link that sent them is still the server's.
 
 `apply` carries the profile: badge images per Silo value (`assignments`), `badgeSize` (0.45 to
 2; absent leaves Silo's size as it is), `ratings` (absent leaves Silo's rating badges as they
-are) and `positions` (badge id to `top-left`, `bottom-left`, `bottom-right`, `left-edge` or
+are; once the user saves the Rating Icons page they come from there, the same for all the user's
+servers, and its web-player settings go to `/rating-icons/{token}.user.js` instead) and `positions` (badge id to `top-left`, `bottom-left`, `bottom-right`, `left-edge` or
 `right-edge`; badges not named keep their place) and `look`. `checkSeconds` is 60, so a change made on the
 website (**Apply**, **Sync now**) reaches Silo within a minute. `locked` asks the plug-in to
 delete the badge images it imported that no badge shows any more, so Silo's 256-image library
@@ -174,7 +175,7 @@ Errors answer `{"error": "…"}` in plain words.
   the address changes, `silo.message` asks to press Connect to Silo again.
 
 **Set up once instead:** the plug-in's settings (one form, *Set up once*) take a **BadgARR key**
-(the server's sync link, made on the website's Silo servers page) and a **Silo API key** (an
+(the server's sync link, made under Silo servers on the website's Settings page) and a **Silo API key** (an
 administrator's). With them the plug-in needs neither the sign-in nor pairing, and they take
 precedence over both; `silo.method` is then `apikey` and `badgarr.source` `settings`. The form
 also has an optional Silo address, for when the address Silo gives the plug-in is not reachable,

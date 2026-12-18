@@ -56,6 +56,12 @@ services:
     network_mode: ${BADGARR_NETWORK_MODE:-bridge}
     ports:
       - "${BADGARR_PORT:-7979}:7979"
+      # Silo through BadgARR, with the rating icons (only when BADGARR_SILO_URL is set).
+      - "${BADGARR_SILO_PROXY_PORT:-7980}:7980"
+    # Lets BADGARR_SILO_URL reach a Silo published on this host:
+    # http://host.docker.internal:<Silo's port>.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       BADGARR_BASE_URL: ${BADGARR_BASE_URL:-}
       BADGARR_SIGNUPS: ${BADGARR_SIGNUPS:-closed}
@@ -74,6 +80,8 @@ services:
       BADGARR_TRUSTED_PROXIES: ${BADGARR_TRUSTED_PROXIES:-}
       BADGARR_ALLOW_PRIVATE_FETCH: ${BADGARR_ALLOW_PRIVATE_FETCH:-0}
       TMDB_API_KEY: ${TMDB_API_KEY:-}
+      BADGARR_SILO_URL: ${BADGARR_SILO_URL:-}
+      BADGARR_SILO_PROXY_URL: ${BADGARR_SILO_PROXY_URL:-}
     volumes:
       - badgarr-data:/data
 
@@ -142,12 +150,8 @@ In the profile editor you can:
   XX small to XX large.
 - **Badge look**: with **Same size for every badge** on, BadgARR redraws every badge at one size.
   Logos without a plate of their own get one.
-- **Rating badges**: IMDb, TMDB and Rotten Tomatoes scores, each with its own place and logo:
-  the site's official logo, the icon mdblist.com uses (both from
-  [Silo Rating Icons](https://github.com/jonatronnn/silo-rating-icons)), one of Kometa's, or
-  Silo's own mark. Silo's posters have no badge for Metacritic, Letterboxd or Trakt; with the
-  [Extra Ratings](https://github.com/jonatronnn/silo-extra-ratings) plug-in those scores show on
-  Silo's title pages.
+- **Rating badges** are set once for all your Silo servers on the **Rating Icons** page (below),
+  not in each profile.
 - **Pick each value's badge**: every Silo value (2160p, DV, Atmos, …) has its own row. Choose a
   badge, or **Silo's own text badge**. **Show every Silo value** lists the ones the pack has no
   badge for, too. **Place** puts the whole group in a corner or on an edge.
@@ -194,7 +198,7 @@ them to Silo.
    ```
 
 2. Install **BadgARR** from the plug-in catalog.
-3. In BadgARR, open **Silo servers** and use **Add a server with a key**: give the server a name,
+3. In BadgARR, open **Settings** and, under **Silo servers**, use **Add a server with a key**: give the server a name,
    pick its profile and press **Make a key**. Copy the **BadgARR key**.
 
    ![The Silo servers page](images/servers.png)
@@ -216,6 +220,28 @@ Further down, it shows every badge Silo uses now, group by group:
 **No keys?** Leave **Set up once** empty. On the plug-in's page press **Connect to Silo** and
 approve the code (Silo's own device sign-in), then **Pair with BadgARR**: enter your BadgARR address
 and approve the code on the website.
+
+## Rating Icons
+
+**Rating Icons** in the side bar sets the rating icons for all your Silo servers at once, with the
+options of [Silo Rating Icons](https://github.com/jonatronnn/silo-rating-icons):
+
+- For each rating (IMDb, TMDB, Rotten Tomatoes critics and audience, Metacritic, Letterboxd,
+  Trakt and TheTVDB): **Official** logo, **Alternative** icon (the ones mdblist.com uses),
+  **Text** or **Hidden**, and its own size. **Overall icon size** scales them all.
+- **Badges**: Certified Fresh, Verified Hot and Metacritic Must-See from a score you choose, and
+  the IMDb Top 250 rank.
+- **Silo's posters**: with **Set Silo's poster rating badges** on, IMDb, TMDB and Rotten Tomatoes
+  show their icon on Silo's posters in every Silo app, each in the place you pick. Silo draws
+  them at the badge size your profile sets.
+- **Silo's web player**: with `BADGARR_SILO_URL` set (Silo on the same machine or network), open
+  Silo at the address the page shows: BadgARR passes everything to Silo and adds the icons, with
+  nothing to install. Otherwise install the Silo Rating Icons userscript, then **Install BadgARR's
+  add-on**, which loads these settings into the userscript and picks up each change you save.
+  Metacritic, Letterboxd and Trakt need the
+  [Extra Ratings](https://github.com/jonatronnn/silo-extra-ratings) plug-in in Silo.
+
+Until you save this page, each profile's own rating badges stay as they were.
 
 ## 7. See it in Silo
 

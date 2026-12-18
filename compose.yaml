@@ -14,6 +14,12 @@ services:
     network_mode: ${BADGARR_NETWORK_MODE:-bridge}
     ports:
       - "${BADGARR_PORT:-7979}:7979"
+      # Silo through BadgARR, with the rating icons (only when BADGARR_SILO_URL is set).
+      - "${BADGARR_SILO_PROXY_PORT:-7980}:7980"
+    # Lets BADGARR_SILO_URL reach a Silo published on this host:
+    # http://host.docker.internal:<Silo's port>.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       BADGARR_BASE_URL: ${BADGARR_BASE_URL:-}
       BADGARR_SIGNUPS: ${BADGARR_SIGNUPS:-closed}
@@ -32,6 +38,8 @@ services:
       BADGARR_TRUSTED_PROXIES: ${BADGARR_TRUSTED_PROXIES:-}
       BADGARR_ALLOW_PRIVATE_FETCH: ${BADGARR_ALLOW_PRIVATE_FETCH:-0}
       TMDB_API_KEY: ${TMDB_API_KEY:-}
+      BADGARR_SILO_URL: ${BADGARR_SILO_URL:-}
+      BADGARR_SILO_PROXY_URL: ${BADGARR_SILO_PROXY_URL:-}
     volumes:
       - badgarr-data:/data
 

@@ -540,6 +540,16 @@ func (a *App) buildPayload(ctx context.Context, v *Server) (*SyncPayload, error)
 			if p.Data.ManageRatings {
 				out.Apply.Ratings = append([]RatingSetting{}, p.Data.Ratings...)
 			}
+			// Saved rating icons are one set for all the user's servers and
+			// take the place of the profile's own rating badges.
+			if icons, err := a.store.RatingIcons(ctx, v.userID); err == nil {
+				out.Apply.Ratings = nil
+				if icons.Icons.Posters {
+					out.Apply.Ratings = icons.Icons.posterRatings()
+				}
+			} else if !errors.Is(err, ErrNotFound) {
+				return nil, err
+			}
 			if out.Apply.Assignments == nil {
 				out.Apply.Assignments = []Assignment{}
 			}

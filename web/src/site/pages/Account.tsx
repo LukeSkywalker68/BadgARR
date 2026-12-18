@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Icon } from "../../shared/icons";
 import { errText } from "../../shared/api";
 import { api, useApp } from "../state";
-import { Avatar, useSignOut } from "../App";
 
 export function SignIn({ error }: { error: string }) {
   const { me, reloadMe, toast } = useApp();
@@ -88,39 +86,6 @@ export function SignIn({ error }: { error: string }) {
             This server has no email set up yet, so codes are written to its log: run <code>docker logs badgarr</code>.
           </p>
         )}
-      </div>
-    </div>
-  );
-}
-
-export function Account() {
-  const { me, favorites } = useApp();
-  const signOut = useSignOut();
-  const u = me.user;
-  if (!u) {
-    location.hash = "#/signin";
-    return null;
-  }
-  return (
-    <div className="auth">
-      <div className="panel">
-        <div className="user" style={{ padding: "0 0 16px" }}>
-          <Avatar user={u} size={44} />
-          <span className="nm">
-            <b style={{ fontSize: 16 }}>{u.name || u.email}</b>
-            <span>{u.email}</span>
-          </span>
-        </div>
-        <div className="facts" style={{ marginBottom: 16 }}>
-          <div className="stat"><b>{favorites.size}</b><span>favorites</span></div>
-          <div className="stat"><b>{u.isAdmin ? "Admin" : "Member"}</b><span>role</span></div>
-        </div>
-        <div className="stack">
-          <a className="btn" href="#/favorites"><Icon name="star" />Your favorites</a>
-          <a className="btn" href="#/servers"><Icon name="link" />Your Silo servers</a>
-          <button className="btn ghost" onClick={signOut}>Sign out</button>
-        </div>
-        <p className="muted small" style={{ margin: "14px 0 0" }}>BadgARR {me.version}</p>
       </div>
     </div>
   );

@@ -1,0 +1,217 @@
+package main
+
+import (
+	"encoding/base64"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+)
+
+func TestRatingIconsCheck(t *testing.T) {
+	drawn := "data:image/png;base64," + base64.StdEncoding.EncodeToString(tinyPNG)
+
+	ri := RatingIcons{}
+	if err := ri.check(); err != nil {
+		t.Fatal(err)
+	}
+	if ri.Scale != 1.5 || ri.Top250Style != "icon" || len(ri.Modes) != len(iconSources) || ri.Modes["tvdb"] != "logo" {
+		t.Errorf("defaults not filled in: %+v", ri)
+	}
+
+	for name, bad := range map[string]RatingIcons{
+		"scale":        {Scale: 5},
+		"source":       {Modes: map[string]string{"netflix": "logo"}},
+		"mode":         {Modes: map[string]string{"imdb": "sparkly"}},
+		"size key":     {Scales: map[string]float64{"top250@alt": 1}},
+		"size":         {Scales: map[string]float64{"imdb": 4}},
+		"threshold":    {MustSeeAt: 120},
+		"top250 look":  {Top250Style: "big"},
+		"position":     {Positions: map[string]string{"rating_imdb": "middle"}},
+		"position id":  {Positions: map[string]string{"rating_nope": "left-edge"}},
+		"undrawn logo": {Posters: true},
+		"drawing":      {Posters: true, Modes: map[string]string{"imdb": "text", "tmdb": "text", "rt_audience": "text"}, Drawn: map[string]string{}},
+		"not a png":    {Drawn: map[string]string{"IMDb-Official": "data:image/png;base64,bm90"}},
+	} {
+		if name == "drawing" {
+			// rt_critic's official logo is a PNG: nothing to draw, so this one is fine.
+			if err := bad.check(); err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+			continue
+		}
+		if err := bad.check(); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+
+	// The posters keep only the drawings they use.
+	ri = RatingIcons{
+		Posters: true,
+		Modes:   map[string]string{"imdb": "logo", "tmdb": "mdblist", "rt_critic": "logo", "rt_audience": "hide"},
+		Scales:  map[string]float64{"imdb": 0.93, "letterboxd@alt": 1.2, "top250": 2},
+		Drawn:   map[string]string{"IMDb-Official": drawn, "TMDB-Alt": drawn, "Popcorn-Official": drawn, "IMDb-Alt": drawn},
+	}
+	if err := ri.check(); err != nil {
+		t.Fatal(err)
+	}
+	if len(ri.Drawn) != 2 || ri.Drawn["IMDb-Official"] == "" || ri.Drawn["TMDB-Alt"] == "" {
+		t.Errorf("drawn = %v", keys(ri.Drawn))
+	}
+	if ri.Scales["imdb"] != 0.95 {
+		t.Errorf("sizes are not rounded: %v", ri.Scales["imdb"])
+	}
+
+	got := ri.posterRatings()
+	want := []RatingSetting{
+		{ID: "rating_imdb", Enabled: true, Logo: "IMDb-Official", ImageData: drawn},
+		{ID: "rating_tmdb", Enabled: true, Logo: "TMDB-Alt", ImageData: drawn},
+		{ID: "rating_rt", Enabled: true, Logo: "RT-Official"},
+		{ID: "rating_rt_audience", Enabled: false},
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("posterRatings\n got %v\nwant %v", got, want)
+	}
+	if err := validateRatings(got, true); err != nil {
+		t.Errorf("the posters' settings are not ones a profile accepts: %v", err)
+	}
+}
+
+func keys(m map[string]string) []string {
+	var out []string
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
+}
+
+func TestFromProfileRatings(t *testing.T) {
+	ri := fromProfileRatings([]RatingSetting{
+		{ID: "rating_imdb", Enabled: true, Logo: "IMDb", Position: "right-edge"}, // a Kometa logo
+		{ID: "rating_tmdb", Enabled: true, Logo: "TMDB-Alt", ImageData: "data:x"},
+		{ID: "rating_rt", Enabled: true, Logo: ""},
+		{ID: "rating_rt_audience", Enabled: false},
+	})
+	if !ri.Posters || ri.Modes["imdb"] != "logo" || ri.Modes["tmdb"] != "mdblist" || ri.Modes["rt_critic"] != "text" || ri.Modes["rt_audience"] != "hide" {
+		t.Errorf("modes = %v", ri.Modes)
+	}
+	if ri.Positions["rating_imdb"] != "right-edge" || ri.Drawn["TMDB-Alt"] != "data:x" || ri.Modes["metacritic"] != "logo" {
+		t.Errorf("carried over: %+v", ri)
+	}
+}
+
+// The page's API, the add-on and the sync link working together.
+func TestRatingIconsFlow(t *testing.T) {
+	h := newHarness(t)
+	owner, other := newClient(), newClient()
+	h.signIn(owner, "owner@x.test")
+	h.signIn(other, "friend@x.test")
+	drawn := "data:image/png;base64," + base64.StdEncoding.EncodeToString(tinyPNG)
+
+	// A profile that sets the rating badges, used by a server.
+	prof := `{"name":"Mine","data":{"manageRatings":true,"ratings":[{"id":"rating_imdb","enabled":true,"logo":"IMDb","position":"right-edge"},{"id":"rating_rt","enabled":false}]}}`
+	st, p := h.do(owner, "POST", "/api/profiles", prof, true)
+	if st != 200 {
+		t.Fatalf("profile: %d %v", st, p)
+	}
+	st, out := h.do(owner, "POST", "/api/servers", fmt.Sprintf(`{"name":"Silo","profileId":%d}`, int64(p["id"].(float64))), true)
+	if st != 200 {
+		t.Fatalf("server: %d %v", st, out)
+	}
+	link := strings.Replace(out["link"].(string), "http://localhost:7979", h.srv.URL, 1)
+	_, _, before := syncGet(t, link, "")
+	if r := before["apply"].(map[string]any)["ratings"].([]any); len(r) != 2 {
+		t.Fatalf("the profile's own ratings: %v", r)
+	}
+
+	// Before the first save the page starts from that profile.
+	st, got := h.do(owner, "GET", "/api/rating-icons", "", false)
+	icons := got["icons"].(map[string]any)
+	if st != 200 || got["saved"] != false || got["addon"] != nil || icons["posters"] != true || icons["positions"].(map[string]any)["rating_imdb"] != "right-edge" ||
+		icons["modes"].(map[string]any)["rt_critic"] != "hide" || !strings.Contains(got["dir"].(string), "silo-rating-icons") {
+		t.Fatalf("unsaved: %d %v", st, got)
+	}
+
+	// An undrawn SVG logo on the posters is refused.
+	if st, _ := h.do(owner, "PUT", "/api/rating-icons", `{"icons":{"posters":true}}`, true); st != 422 {
+		t.Fatalf("undrawn logo saved: %d", st)
+	}
+	body := `{"icons":{"scale":2,"posters":true,"modes":{"tmdb":"text","rt_critic":"hide","rt_audience":"mdblist","trakt":"hide"},
+	  "scales":{"letterboxd":0.8},"certifiedFresh":true,"top250":true,"top250Style":"badge",
+	  "positions":{"rating_imdb":"bottom-left"},"drawn":{"IMDb-Official":"` + drawn + `","Popcorn-Alt":"` + drawn + `"}}}`
+	st, got = h.do(owner, "PUT", "/api/rating-icons", body, true)
+	if st != 200 || got["saved"] != true {
+		t.Fatalf("save: %d %v", st, got)
+	}
+	addon, _ := got["addon"].(string)
+	if !strings.Contains(addon, "/rating-icons/bri_") || !strings.HasSuffix(addon, ".user.js") {
+		t.Fatalf("addon = %q", addon)
+	}
+
+	// The sync link now carries the page's poster badges, not the profile's.
+	_, _, after := syncGet(t, link, "")
+	ratings := after["apply"].(map[string]any)["ratings"].([]any)
+	if len(ratings) != 4 || after["revision"] == before["revision"] {
+		t.Fatalf("ratings = %v", ratings)
+	}
+	imdb, rt, aud := ratings[0].(map[string]any), ratings[2].(map[string]any), ratings[3].(map[string]any)
+	if imdb["logo"] != "IMDb-Official" || imdb["imageData"] != drawn || imdb["position"] != "bottom-left" || rt["enabled"] != false || aud["logo"] != "Popcorn-Alt" {
+		t.Fatalf("ratings = %v", ratings)
+	}
+
+	// The add-on carries the web player's settings, and nobody else's link works.
+	addonURL := strings.Replace(addon, "http://localhost:7979", h.srv.URL, 1)
+	script := fetchText(t, addonURL, 200)
+	for _, want := range []string{"@updateURL    " + addon, `"silo-rating-icons:settings"`, `"scale":2`, `"rt_critic":"hide"`, `"letterboxd":0.8`, `"top250Style":"badge"`, `"certifiedFresh":true`} {
+		if !strings.Contains(script, want) {
+			t.Errorf("add-on lacks %q", want)
+		}
+	}
+	if strings.Contains(script, "drawn") || strings.Contains(script, "base64") {
+		t.Error("the add-on carries the posters' drawings")
+	}
+	for _, bad := range []string{"/rating-icons/bri_nope.user.js", "/rating-icons/x.js", "/rating-icons/" + strings.TrimSuffix(addon[strings.LastIndex(addon, "/")+1:], ".user.js")} {
+		fetchText(t, h.srv.URL+bad, 404)
+	}
+	if st, got := h.do(other, "GET", "/api/rating-icons", "", false); st != 200 || got["saved"] != false {
+		t.Fatalf("another user sees these icons: %d %v", st, got)
+	}
+
+	// A new link retires the old one.
+	if st, _ := h.do(other, "POST", "/api/rating-icons/addon", "", true); st != 404 {
+		t.Fatalf("new link before saving: %d", st)
+	}
+	st, got = h.do(owner, "POST", "/api/rating-icons/addon", "", true)
+	if st != 200 || got["addon"] == addon {
+		t.Fatalf("new link: %d %v", st, got)
+	}
+	fetchText(t, addonURL, 404)
+
+	// Posters off leaves Silo's rating badges alone, whatever the profile says.
+	off := `{"icons":{"posters":false}}`
+	if st, _ := h.do(owner, "PUT", "/api/rating-icons", off, true); st != 200 {
+		t.Fatalf("posters off: %d", st)
+	}
+	_, _, last := syncGet(t, link, "")
+	if _, ok := last["apply"].(map[string]any)["ratings"]; ok {
+		t.Fatalf("ratings sent with posters off: %v", last["apply"])
+	}
+}
+
+func fetchText(t *testing.T, url string, want int) string {
+	t.Helper()
+	resp, err := http.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != want {
+		t.Fatalf("GET %s: %d, want %d: %s", url, resp.StatusCode, want, body)
+	}
+	if want == 200 && !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/javascript") {
+		t.Errorf("content type %q", resp.Header.Get("Content-Type"))
+	}
+	return string(body)
+}
