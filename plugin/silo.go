@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +17,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -142,9 +145,53 @@ func (c *SiloClient) do(ctx context.Context, method, path string, body []byte, c
 	return c.send(ctx, method, path, body, contentType, headers, true)
 }
 
+// actingProfiles remembers, per token, the profile requests act as when
+// the credentials name none (an API key): Silo refuses a request about what
+// a viewer sees, such as its catalog, that names no profile (422 "The
+// X-Profile-Id header is required").
+var actingProfiles sync.Map // tokenKey(token) -> profile id
+
+func tokenKey(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:8])
+}
+
+// needsProfile says whether Silo refused a request for naming no profile.
+func needsProfile(resp *http.Response, data []byte) bool {
+	return (resp.StatusCode == http.StatusUnprocessableEntity || resp.StatusCode == http.StatusBadRequest) &&
+		bytes.Contains(data, []byte("X-Profile-Id"))
+}
+
+// viewerProfile is the profile to act as for credentials that name none:
+// the primary one, unless a PIN locks it, else the first without a PIN,
+// else the primary one anyway ("" when the account has none).
+func (c *SiloClient) viewerProfile(ctx context.Context) (string, error) {
+	list, err := c.Profiles(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, p := range list {
+		if p.IsPrimary && !p.HasPIN && p.ID != "" {
+			return string(p.ID), nil
+		}
+	}
+	for _, p := range list {
+		if !p.HasPIN && p.ID != "" {
+			return string(p.ID), nil
+		}
+	}
+	for _, p := range list {
+		if p.IsPrimary {
+			return string(p.ID), nil
+		}
+	}
+	return "", nil
+}
+
 // send calls Silo with the client's credentials. actAs sends the profile the
 // credentials act as and, after a 403, retries once as the account's primary
-// profile; without it the request names no profile.
+// profile; without it the request names no profile. Credentials that act as
+// no profile (an API key) take one when Silo asks for it (viewerProfile).
 func (c *SiloClient) send(ctx context.Context, method, path string, body []byte, contentType string, headers map[string]string, actAs bool) (*http.Response, []byte, error) {
 	if !c.HasCredentials() {
 		return nil, nil, errNotConnected
@@ -155,6 +202,10 @@ func (c *SiloClient) send(ctx context.Context, method, path string, body []byte,
 	}
 	if !actAs {
 		profile = ""
+	} else if profile == "" {
+		if v, ok := actingProfiles.Load(tokenKey(token)); ok {
+			profile = v.(string)
+		}
 	}
 	refreshed, reprofiled := false, false
 	for attempt := 1; ; attempt++ {
@@ -186,6 +237,13 @@ func (c *SiloClient) send(ctx context.Context, method, path string, body []byte,
 				if !actAs {
 					profile = ""
 				}
+				continue
+			}
+		case actAs && profile == "" && !reprofiled && needsProfile(resp, data):
+			reprofiled = true
+			if next, err := c.viewerProfile(ctx); err == nil && next != "" {
+				actingProfiles.Store(tokenKey(token), next)
+				profile = next
 				continue
 			}
 		case resp.StatusCode == http.StatusForbidden && actAs && !reprofiled:

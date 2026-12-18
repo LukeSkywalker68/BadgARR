@@ -26,6 +26,7 @@ import (
 
 const (
 	samplesEvery  = 12 * time.Hour
+	samplesRetry  = time.Hour // after a round that had nothing to send
 	sampleMovies  = 7
 	sampleEpisode = 5
 )
@@ -324,6 +325,11 @@ func (s *Syncer) maybeSamples(f fence, force bool) {
 		if err != nil || len(items) == 0 {
 			s.logger.Info("no poster samples for BadgARR", "error", err)
 			if len(lib) == 0 {
+				// Nothing to send: try again in an hour, not samplesEvery.
+				s.mu.Lock()
+				s.st.SamplesSent = time.Now().Add(samplesRetry - samplesEvery)
+				s.mu.Unlock()
+				s.save(ctx)
 				return
 			}
 			items = nil

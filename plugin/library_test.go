@@ -105,3 +105,66 @@ func TestMergeHiddenValues(t *testing.T) {
 		t.Error("blanks are not one upload")
 	}
 }
+
+// A Silo that wants a viewer profile on its catalog (422 "The X-Profile-Id
+// header is required"): with an API key, which names none, the plug-in
+// acts as the primary profile, or one without a PIN when the primary has
+// one, and remembers it.
+func TestCatalogNeedsProfile(t *testing.T) {
+	for _, tc := range []struct {
+		name, key, profiles, want string
+	}{
+		{"primary", "key-a", `[{"id":"p1","is_primary":true,"has_pin":false},{"id":"p2"}]`, "p1"},
+		{"primary has a PIN", "key-b", `{"items":[{"id":7,"is_primary":true,"has_pin":true},{"id":9,"has_pin":false}]}`, "9"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var profileCalls, refused int
+			var used []string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Authorization") != "Bearer "+tc.key {
+					w.WriteHeader(http.StatusUnauthorized)
+					return
+				}
+				if r.URL.Path == "/api/v2/profiles" {
+					profileCalls++
+					if r.Header.Get("X-Profile-Id") != "" {
+						http.Error(w, "profiles take no profile", 400)
+						return
+					}
+					io.WriteString(w, tc.profiles)
+					return
+				}
+				p := r.Header.Get("X-Profile-Id")
+				if p == "" {
+					refused++
+					w.WriteHeader(http.StatusUnprocessableEntity)
+					io.WriteString(w, `{"title":"Unprocessable Entity","status":422,"detail":"The X-Profile-Id header is required."}`)
+					return
+				}
+				used = append(used, p)
+				switch r.URL.Path {
+				case "/api/v2/catalog/filters/search":
+					io.WriteString(w, `{"values":[{"value":"HBO","count":3}]}`)
+				case "/api/v2/catalog":
+					io.WriteString(w, `{"items":[{"networks":["HBO"],"tmdb_id":"1398"}],"page":{"has_more":false}}`)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer srv.Close()
+			c := &SiloClient{BaseURL: srv.URL, Creds: APIKey(tc.key), HTTP: &http.Client{Timeout: 5 * time.Second}}
+			lib := CollectLibrary(context.Background(), c)
+			if fmt.Sprint(lib["network"]) != "[{HBO 3 1398}]" {
+				t.Fatalf("library: %v", lib)
+			}
+			if profileCalls != 1 || refused != 1 {
+				t.Errorf("profiles listed %d times, %d requests refused: the profile should be found once and kept", profileCalls, refused)
+			}
+			for _, p := range used {
+				if p != tc.want {
+					t.Fatalf("acted as %v, want %s", used, tc.want)
+				}
+			}
+		})
+	}
+}
