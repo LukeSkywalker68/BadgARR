@@ -493,10 +493,13 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
               const known = cur && !isMade(cur.imageURL) && !choices.some((c) => c.imageURL === cur.imageURL);
               return (
                 <div className="vrow" key={id}>
-                  <span className="vkey">
-                    {t.label || t.key}
-                    {badge === "original_language" && t.label && t.label !== t.key && <span className="muted small"> {t.key}</span>}
-                    {counts[id] && <span className="muted small" title="Titles in your Silo libraries"> · {counts[id].count}</span>}
+                  <span className="vkey" title={t.label || t.key}>
+                    <span className="vname">{t.label || t.key}</span>
+                    {(counts[id] || (badge === "original_language" && t.label && t.label !== t.key)) && (
+                      <span className="vsub">
+                        {[badge === "original_language" && t.label !== t.key ? t.key : "", counts[id] ? `${counts[id].count} title${counts[id].count === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")}
+                      </span>
+                    )}
                   </span>
                   <span className="vimg">
                     {cur ? <img className="bimg" src={artSrc({ ...cur, plate: cur.plate || choices.find((c) => c.imageURL === cur.imageURL)?.plate }, look)} onError={fallback(cur.imageData || cur.imageURL)} alt={cur.name} /> : <span className="ttag" style={{ background: "#2a2233", color: "#d3cfd9" }}>{t.label || t.key}</span>}

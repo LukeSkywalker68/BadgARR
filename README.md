@@ -115,6 +115,10 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
 | [![The Rating Icons page with the Reception look](docs/images/ratings.png)](docs/images/ratings.png) | [![The Settings page: account and Silo servers](docs/images/settings.png)](docs/images/settings.png) |
 | **Make the missing badges** | **The BadgARR plug-in in Silo** |
 | [![Make the missing badges](docs/images/missing.png)](docs/images/missing.png) | [![The BadgARR plug-in page in Silo](docs/images/silo-plugin.jpg)](docs/images/silo-plugin.jpg) |
+| **Reception in Silo's web player** | **Awards on a series** |
+| [![A movie in Silo with the Reception look: poster level with the title, Top 250 and Must-See](docs/images/silo-movie.jpg)](docs/images/silo-movie.jpg) | [![A series in Silo with the Reception look and Must-Watch](docs/images/silo-series.jpg)](docs/images/silo-series.jpg) |
+| **Studio and Network badges** | |
+| [![Studio and Network in a profile: networks matched to the pack's streaming badges](docs/images/networks.png)](docs/images/networks.png) | |
 
 More in the [guide](docs/guide.md).
 

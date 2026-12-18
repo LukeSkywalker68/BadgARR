@@ -183,6 +183,8 @@ In the profile editor you can:
 
 ![The badges of the HDR / Dolby Vision values](images/values.png)
 
+![Studio and Network: the networks take the FR Neon pack's streaming badges, and Studio hides its values without an image](images/networks.png)
+
 **Sync now** saves the profile and sends it to your Silo servers.
 
 ## 5. Fill in the badges a pack lacks
@@ -269,7 +271,12 @@ top shows your choices on two made-up titles, in the web player and on a poster.
   its size too. With Reception, a movie's poster lines up with the top of its title logo, as on
   MDBList.
 - **Badges**: Certified Fresh, Verified Hot and Metacritic Must-See from a score you choose, and
-  the IMDb Top 250 rank.
+  the IMDb Top 250 rank. With Reception, the Top 250 rank and Must-See (Must-Watch on a series)
+  sit on a line of their own, named.
+
+![A movie in Silo with the Reception look](images/silo-movie.jpg)
+
+![A series in Silo with Must-Watch on the awards line](images/silo-series.jpg)
 - **Silo's posters**: with **Set Silo's poster rating badges** on, IMDb, TMDB and Rotten Tomatoes
   show their icon on Silo's posters in every Silo app, each in the place you pick. Silo draws
   them at the badge size your profile sets.

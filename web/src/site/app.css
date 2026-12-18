@@ -264,6 +264,9 @@ select.field { padding-right: 30px; appearance: none; cursor: pointer;
 .vrows { display: flex; flex-direction: column; gap: 6px; }
 .vrow { display: grid; grid-template-columns: 130px 150px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 8px; border-radius: var(--rs); background: var(--bg2); border: 1px solid var(--line); }
 .vkey { font: 600 12.5px var(--mono); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vkey .vname, .vkey .vsub { display: block; overflow: hidden; text-overflow: ellipsis; }
+.vkey .vname { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.vkey .vsub { margin-top: 2px; font-size: 11px; font-weight: 500; color: var(--muted); }
 .vimg { height: 34px; display: flex; align-items: center; justify-content: center; background: var(--screenDark); border-radius: 7px; padding: 0 8px; overflow: hidden; }
 .vimg .bimg { max-width: 100%; }
 .vrow .field { height: 34px; font-size: 13px; width: 100%; }
