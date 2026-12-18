@@ -64,8 +64,14 @@ export type RatingIcons = {
   scale: number; modes: Record<string, string>; scales: Record<string, number>;
   certifiedFresh: boolean; certifiedFreshAt: number; verifiedHot: boolean; verifiedHotAt: number;
   mustSee: boolean; mustSeeAt: number; top250: boolean; top250Style: "icon" | "badge";
+  /** look: the web player's title pages: Silo's own row, or a Reception block like MDBList's. */
+  look?: "row" | "reception";
   posters: boolean; positions: Record<string, string>; drawn: Record<string, string>;
 };
 /** GET /api/rating-icons: dir is where the icons are; addon is the add-on's address once saved. */
 /** proxy is BadgARR's Silo proxy address when it is set up; proxyMine says it shows this user's icons. */
-export type RatingIconsState = { icons: RatingIcons; saved: boolean; addon?: string; updated?: string; dir: string; proxy?: string; proxyMine?: boolean };
+/** scores: extra ratings (an MDBList key on BadgARR's container): on, from Trakt itself, and for this user's servers. */
+export type RatingIconsState = {
+  icons: RatingIcons; saved: boolean; addon?: string; updated?: string; dir: string; proxy?: string; proxyMine?: boolean;
+  scores?: { on: boolean; trakt: boolean; mine: boolean };
+};

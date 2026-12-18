@@ -40,6 +40,8 @@ services:
       TMDB_API_KEY: ${TMDB_API_KEY:-}
       BADGARR_SILO_URL: ${BADGARR_SILO_URL:-}
       BADGARR_SILO_PROXY_URL: ${BADGARR_SILO_PROXY_URL:-}
+      MDBLIST_API_KEY: ${MDBLIST_API_KEY:-}
+      TRAKT_CLIENT_ID: ${TRAKT_CLIENT_ID:-}
     volumes:
       - badgarr-data:/data
 

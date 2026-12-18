@@ -28,8 +28,8 @@
   ],
   "presentation": {
     "display_name": "BadgARR",
-    "summary": "Connects Silo to your BadgARR website: poster badge packs, badge size and Kometa-style rating badges chosen on the website, applied to Silo automatically.",
-    "description_markdown": "BadgARR is a self-hosted website where you build profiles for Silo's Poster badges: badge images from badge packs, the badge size and Kometa-style rating badges. This plug-in connects a Silo server to it.\n\n- **Connect to Silo:** the plug-in signs in to its own Silo the way Silo's TV apps do. An administrator approves an eight-digit code once.\n- **Pair with BadgARR:** enter your website's address and approve the code there. The plug-in collects its secret sync link by itself.\n- **Sync:** every minute (and at once on **Sync now**), the plug-in checks the profile the website chose for this server and applies it: it uploads the badge images to Silo's badge image library and writes the server-wide Poster badges default (Admin > Configure > Server > Appearance > Poster badges).\n\nThe plug-in page shows the badges Silo shows now. Everything else is chosen on the website. The plug-in always calls out; the website needs no access to Silo.",
+    "summary": "Connects Silo to your BadgARR website: poster badge packs, badge size and rating badges chosen on the website, applied to Silo automatically, plus optional Metacritic, Letterboxd, Trakt and Roger Ebert scores.",
+    "description_markdown": "BadgARR is a self-hosted website where you build profiles for Silo's Poster badges: badge images from badge packs, the badge size and Kometa-style rating badges. This plug-in connects a Silo server to it.\n\n- **Connect to Silo:** the plug-in signs in to its own Silo the way Silo's TV apps do. An administrator approves an eight-digit code once.\n- **Pair with BadgARR:** enter your website's address and approve the code there. The plug-in collects its secret sync link by itself.\n- **Sync:** every minute (and at once on **Sync now**), the plug-in checks the profile the website chose for this server and applies it: it uploads the badge images to Silo's badge image library and writes the server-wide Poster badges default (Admin > Configure > Server > Appearance > Poster badges).\n- **Extra ratings (optional):** when the BadgARR website's owner sets an MDBList API key on its Docker container, the plug-in's **BadgARR extra ratings** provider gives Silo Metacritic, Letterboxd, Trakt and Roger Ebert scores. Tick them in Silo under Settings › Library & Metadata › Ratings and run Bulk Metadata Enrichment.\n\nThe plug-in page shows the badges Silo shows now. Everything else is chosen on the website. The plug-in always calls out; the website needs no access to Silo.",
     "setup_markdown": "1. In BadgARR, open **Silo servers** › **Add a server with a key**, pick the profile and copy the **BadgARR key**.\n2. In Silo, make an API key for an administrator account.\n3. Paste both in this plug-in's settings (**Set up once**) and save. That's all: the plug-in syncs within a minute.\n\nWithout keys: open **BadgARR** from the admin sidebar, press **Connect to Silo** (approve the code) and **Pair with BadgARR** (approve on the website).",
     "source_url": "https://github.com/LukeSkywalker68/BadgARR",
     "support_url": "https://github.com/LukeSkywalker68/BadgARR/issues",
@@ -44,6 +44,51 @@
       "display_name": "BadgARR",
       "description": "Admin page that connects Silo to a BadgARR website and shows the badges Silo shows now.",
       "icon_url": "https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/main/plugin/assets/logo.png"
+    },
+    {
+      "type": "metadata_provider.v1",
+      "id": "ratings",
+      "display_name": "BadgARR extra ratings",
+      "description": "Metacritic, Letterboxd, Trakt and Roger Ebert scores, looked up by your BadgARR website with the MDBList key set on its Docker container. Off until that key is set.",
+      "icon_url": "https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/main/plugin/assets/logo.png",
+      "metadata": {
+        "lookup_provider_ids": [
+          "imdb",
+          "tmdb"
+        ],
+        "bulk_lookup_limit": 100,
+        "default_priority": {
+          "movie": 9,
+          "series": 9
+        },
+        "rating_sources": [
+          {
+            "id": "metacritic",
+            "name": "Metacritic",
+            "label": "Metacritic",
+            "scale": 100
+          },
+          {
+            "id": "letterboxd",
+            "name": "Letterboxd",
+            "label": "Letterboxd",
+            "scale": 5
+          },
+          {
+            "id": "trakt",
+            "name": "Trakt",
+            "label": "Trakt",
+            "scale": 100,
+            "percent": true
+          },
+          {
+            "id": "rogerebert",
+            "name": "Roger Ebert",
+            "label": "Roger Ebert",
+            "scale": 4
+          }
+        ]
+      }
     }
   ],
   "http_routes": [

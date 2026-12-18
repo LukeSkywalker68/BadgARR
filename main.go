@@ -49,8 +49,12 @@ type App struct {
 	posters   *posterCache
 	// userscript is Silo Rating Icons for the Silo proxy (siloproxy.go).
 	userscript *userscriptCache
-	art        *artCache
-	artLimit   *rateLimiter
+	// ratings looks up extra ratings (extraratings.go); nil without an
+	// MDBList key.
+	ratings      *extraRatings
+	ratingsLimit *rateLimiter
+	art          *artCache
+	artLimit     *rateLimiter
 	// patterns limits the work of running pack patterns.
 	patterns *patternRunner
 	// recall lets a plug-in collect its pairing link again for a moment.
@@ -163,6 +167,10 @@ func NewApp(cfg *Config, store *Store) *App {
 		recall:     newPairRecall(),
 		posters:    &posterCache{m: map[string]posterCacheEntry{}, http: &http.Client{Timeout: 15 * time.Second}, base: "https://api.themoviedb.org/3"},
 		userscript: &userscriptCache{http: &http.Client{Timeout: 20 * time.Second}},
+		ratings:    newExtraRatings(cfg, store),
+		// Silo's bulk pass asks for 100 titles at a time, and matches and
+		// refreshes one at a time.
+		ratingsLimit: newRateLimiter(1200, 10*time.Minute),
 	}
 }
 
@@ -234,6 +242,7 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("GET /sync/{token}", a.syncGet)
 	mux.HandleFunc("POST /sync/{token}/report", a.syncReport)
 	mux.HandleFunc("POST /sync/{token}/samples", a.syncSamples)
+	mux.HandleFunc("POST /sync/{token}/ratings", a.syncRatings)
 	mux.HandleFunc("GET /rating-icons/{file}", a.ratingIconsAddon)
 	mux.HandleFunc("POST /pair/start", a.pairStart)
 	mux.HandleFunc("POST /pair/poll", a.pairPoll)

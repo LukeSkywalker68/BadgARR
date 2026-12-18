@@ -20,8 +20,9 @@ const EXTRA_RATINGS = "https://github.com/jonatronnn/silo-extra-ratings";
 type Mode = "logo" | "mdblist" | "text" | "hide";
 const MODES: [Mode, string][] = [["logo", "Official"], ["mdblist", "Alternative"], ["text", "Text"], ["hide", "Hidden"]];
 
-/** The sources, with Silo's text mark, the poster badge they set (if any) and their icon files. */
-const SOURCES: { id: string; name: string; mark: string; badge?: string; logo: string; alt: string }[] = [
+/** The sources, with Silo's text mark, the poster badge they set (if any) and their icon files.
+ * textOnly: no icon in Silo Rating Icons, so Silo's text mark (BadgARR's extra ratings add it). */
+const SOURCES: { id: string; name: string; mark: string; badge?: string; logo: string; alt: string; textOnly?: boolean }[] = [
   { id: "imdb", name: "IMDb", mark: "IMDb", badge: "rating_imdb", logo: "imdb.svg", alt: "mdblist/imdb.svg" },
   { id: "tmdb", name: "TMDB", mark: "TMDB", badge: "rating_tmdb", logo: "tmdb.svg", alt: "mdblist/tmdb.svg" },
   { id: "rt_critic", name: "Rotten Tomatoes critics", mark: "RT", badge: "rating_rt", logo: "rt_fresh.png", alt: "mdblist/rotten-tomatoes.svg" },
@@ -30,24 +31,33 @@ const SOURCES: { id: string; name: string; mark: string; badge?: string; logo: s
   { id: "letterboxd", name: "Letterboxd", mark: "Letterboxd", logo: "letterboxd.png", alt: "mdblist/letterboxd.svg" },
   { id: "trakt", name: "Trakt", mark: "Trakt", logo: "trakt.svg", alt: "mdblist/trakt.svg" },
   { id: "tvdb", name: "TheTVDB", mark: "TVDB", logo: "tvdb.svg", alt: "mdblist/tvdb.svg" },
+  { id: "rogerebert", name: "Roger Ebert", mark: "Roger Ebert", logo: "", alt: "", textOnly: true },
 ];
 // The userscript's own sizes for official logos that look large beside the round icons.
 const DEFAULT_SCALES: Record<string, number> = { imdb: 0.9, tmdb: 0.9, letterboxd: 0.8 };
 const FRESH_AT = 60;
 
-/** Two made-up titles for the preview: one well liked, one not. */
-const SAMPLES: { title: string; scores: Record<string, number>; rank?: number }[] = [
-  { title: "Northern Lights (2025)", rank: 43, scores: { imdb: 8.5, tmdb: 82, rt_critic: 93, rt_audience: 95, metacritic: 84, letterboxd: 4.2, trakt: 86, tvdb: 8.4 } },
-  { title: "Paper Moon Club (2025)", scores: { imdb: 5.1, tmdb: 56, rt_critic: 38, rt_audience: 49, metacritic: 41, letterboxd: 2.3, trakt: 54, tvdb: 5.6 } },
+/** Two made-up titles for the preview: one well liked, one not, each score on its site's own scale. */
+const SAMPLES: { title: string; scores: Record<string, number>; votes: Record<string, number>; rank?: number }[] = [
+  {
+    title: "Northern Lights (2025)", rank: 43,
+    scores: { imdb: 8.5, tmdb: 82, rt_critic: 93, rt_audience: 95, metacritic: 84, letterboxd: 4.2, trakt: 86, tvdb: 8.4, rogerebert: 3.5 },
+    votes: { imdb: 412000, tmdb: 3900, rt_critic: 286, rt_audience: 2500, metacritic: 52, letterboxd: 304400, trakt: 1800 },
+  },
+  {
+    title: "Paper Moon Club (2025)",
+    scores: { imdb: 5.1, tmdb: 56, rt_critic: 38, rt_audience: 49, metacritic: 41, letterboxd: 2.3, trakt: 54, tvdb: 5.6, rogerebert: 1.5 },
+    votes: { imdb: 18300, tmdb: 392, rt_critic: 61, rt_audience: 1000, metacritic: 21, letterboxd: 9100, trakt: 240 },
+  },
 ];
 
 function scoreText(id: string, v: number) {
-  if (id === "imdb" || id === "tvdb" || id === "letterboxd") return v.toFixed(1);
+  if (id === "imdb" || id === "tvdb" || id === "letterboxd" || id === "rogerebert") return v.toFixed(1);
   if (id === "metacritic") return String(Math.round(v));
   return `${Math.round(v)}%`;
 }
 
-const modeOf = (ri: RatingIcons, id: string): Mode => (ri.modes[id] as Mode) || "logo";
+const modeOf = (ri: RatingIcons, id: string): Mode => (SOURCES.find((s) => s.id === id)?.textOnly ? "text" : (ri.modes[id] as Mode) || "logo");
 const scaleKey = (id: string, mode: Mode) => (id !== "top250" && mode === "mdblist" ? id + "@alt" : id);
 function scaleOf(ri: RatingIcons, id: string, mode: Mode) {
   const k = ri.scales[scaleKey(id, mode)];
@@ -150,6 +160,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
     }
   };
 
+  const look = ri.look === "reception" ? "reception" : "row";
   const posterBadges = iconPosterBadges(ri, dir, kit, (badge) => {
     const s = SOURCES.find((x) => x.badge === badge);
     return s ? scoreText(s.id, SAMPLES[0].scores[s.id]) : undefined;
@@ -181,10 +192,21 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
         <div className="stackp">
           <section className="panel">
             <div className="phd"><h2>Preview</h2><span className="muted small">Made-up titles</span></div>
+            <div className="ri-look">
+              <span>Title pages in the web player</span>
+              <div className="seg" role="group" aria-label="Ratings look">
+                <button className={look === "row" ? "on" : ""} aria-pressed={look === "row"} onClick={() => change({ look: "row" })}>Silo's row</button>
+                <button className={look === "reception" ? "on" : ""} aria-pressed={look === "reception"} onClick={() => change({ look: "reception" })}>Reception</button>
+              </div>
+            </div>
             <div className="ri-preview">
               <div className="ri-rows">
-                {SAMPLES.map((t) => <PreviewRow key={t.title} ri={ri} dir={dir} sample={t} />)}
-                <p className="muted small" style={{ margin: 0 }}>The web player's title pages, with Silo Rating Icons and this add-on.</p>
+                {SAMPLES.map((t) => (look === "reception" ? <ReceptionPreview key={t.title} ri={ri} dir={dir} sample={t} /> : <PreviewRow key={t.title} ri={ri} dir={dir} sample={t} />))}
+                <p className="muted small" style={{ margin: 0 }}>
+                  {look === "reception"
+                    ? "Like MDBList's Reception: big scores with their scale and the votes behind them, in place of Silo's row. Needs Silo Rating Icons for the icons."
+                    : "The web player's title pages, with Silo Rating Icons and this add-on."}
+                </p>
               </div>
               <div className="ri-poster">
                 <Poster width={170} title={SAMPLES[0].title} badges={posterBadges} />
@@ -202,6 +224,21 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
             </div>
             <div className="ri-table">
               {SOURCES.map((s) => {
+                if (s.textOnly)
+                  return (
+                    <div className="ri-src" key={s.id}>
+                      <div className="ri-name">
+                        <span className="ri-thumb"><span className="ri-mark">{s.mark.split(" ").pop()}</span></span>
+                        <span>
+                          <b>{s.name}</b>
+                          <span className="ri-where">Web player · text</span>
+                        </span>
+                      </div>
+                      <span className="muted small ri-note">
+                        Silo Rating Icons has no logo for it, so it shows as text. To leave it out, untick it in Silo's ratings settings.
+                      </span>
+                    </div>
+                  );
                 const mode = modeOf(ri, s.id);
                 const icon = mode === "hide" || mode === "text" ? null : dir + (mode === "logo" ? s.logo : s.alt);
                 const k = scaleOf(ri, s.id, mode);
@@ -229,7 +266,8 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
             </div>
             <p className="muted small" style={{ margin: "10px 0 0" }}>
               Sizes are for the web player, as a share of the overall size. On posters Silo draws each logo at its badge size, which your profile sets. Metacritic,
-              Letterboxd and Trakt need the <a href={EXTRA_RATINGS} target="_blank" rel="noopener">Extra Ratings</a> plug-in in Silo.
+              Letterboxd, Trakt and Roger Ebert come from BadgARR's extra ratings (see <b>Extra ratings</b>) or the{" "}
+              <a href={EXTRA_RATINGS} target="_blank" rel="noopener">Extra Ratings</a> plug-in in Silo.
             </p>
           </section>
 
@@ -264,6 +302,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
         </div>
 
         <aside className="sidecol">
+          <ExtraRatings scores={state.scores} />
           <section className="panel">
             <div className="phd"><h2>Silo's posters</h2><span className="tag hl">Every app</span></div>
             <label className="toggle" style={{ marginBottom: 10 }}>
@@ -392,6 +431,98 @@ function PreviewRow({ ri, dir, sample }: { ri: RatingIcons; dir: string; sample:
         })}
       </div>
     </div>
+  );
+}
+
+/** receptionText is a score the way the Reception look shows it: the number, then its scale. */
+function receptionText(id: string, v: number): [string, string] {
+  if (id === "imdb" || id === "tvdb") return [v.toFixed(1), "/10"];
+  if (id === "letterboxd") return [v.toFixed(1), "/5"];
+  if (id === "rogerebert") return [v.toFixed(1), "/4"];
+  if (id === "rt_critic" || id === "rt_audience" || id === "trakt") return [String(Math.round(v)), "%"];
+  return [String(Math.round(v)), "/100"];
+}
+
+function votesText(n: number) {
+  const short = (v: number) => v.toFixed(1).replace(/\.0$/, "");
+  if (n >= 1e6) return short(n / 1e6) + "M votes";
+  if (n >= 1e3) return short(n / 1e3) + "K votes";
+  return `${n} ${n === 1 ? "vote" : "votes"}`;
+}
+
+/** ReceptionPreview is a title page with the Reception look (webplayer/reception.js draws the real one). */
+function ReceptionPreview({ ri, dir, sample }: { ri: RatingIcons; dir: string; sample: (typeof SAMPLES)[number] }) {
+  const base = 20;
+  const imdb = modeOf(ri, "imdb");
+  return (
+    <div className="ri-row rcp">
+      <b>{sample.title}</b>
+      <div className="rcp-h">Reception</div>
+      <div className="rcp-list">
+        {SOURCES.map((s) => {
+          const mode = modeOf(ri, s.id);
+          const v = sample.scores[s.id];
+          if (mode === "hide" || v == null) return null;
+          const [num, unit] = receptionText(s.id, v);
+          const h = Math.round(base * ri.scale * scaleOf(ri, s.id, mode));
+          const votes = sample.votes[s.id];
+          return (
+            <div className="rcp-r" key={s.id} title={s.name}>
+              <div className="rcp-top">
+                {mode === "text" ? <span className="rcp-mark">{s.mark}</span> : <img src={dir + iconFile(ri, s.id, mode, v)} alt={s.name} style={{ height: h }} />}
+                <span className="rcp-score">{num}<small>{unit}</small></span>
+                {s.id === "metacritic" && ri.mustSee && v >= ri.mustSeeAt && <img src={dir + "metacritic_must_see.png"} alt="Must-See" style={{ height: h }} />}
+              </div>
+              {votes ? <span className="rcp-votes">{votesText(votes)}</span> : null}
+            </div>
+          );
+        })}
+      </div>
+      {ri.top250 && sample.rank && imdb !== "hide" && (
+        <div className="rcp-rank">
+          {imdb === "text" ? <span className="rcp-mark">IMDb</span> : <img src={dir + (imdb === "mdblist" ? "mdblist/imdb.svg" : "imdb.svg")} alt="IMDb" style={{ height: Math.round(12 * ri.scale) }} />}
+          <b>#{sample.rank}</b>
+          <span>Top 250</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** ExtraRatings says whether this BadgARR looks up Metacritic, Letterboxd, Trakt and Roger Ebert scores. */
+function ExtraRatings({ scores }: { scores?: RatingIconsState["scores"] }) {
+  const on = !!scores?.on;
+  const mine = on && !!scores?.mine;
+  return (
+    <section className="panel">
+      <div className="phd">
+        <h2>Extra ratings</h2>
+        <span className={"tag" + (mine ? " hl" : "")}>{!on ? "Off" : mine ? "On" : "Admins only"}</span>
+      </div>
+      {!on ? (
+        <p className="muted small" style={{ margin: 0 }}>
+          Metacritic, Letterboxd, Trakt and Roger Ebert scores for your Silo servers, looked up through MDBList. Off on this BadgARR: its owner turns them on with
+          a free MDBList API key in <code>MDBLIST_API_KEY</code> on BadgARR's Docker container.
+        </p>
+      ) : mine ? (
+        <>
+          <p className="muted small" style={{ margin: "0 0 8px" }}>
+            On: the BadgARR plug-in gives your Silo servers Metacritic, Letterboxd, Trakt and Roger Ebert scores.{" "}
+            {scores?.trakt ? "Trakt's come from Trakt itself." : <>Trakt's come from MDBList's copy; set <code>TRAKT_CLIENT_ID</code> for Trakt's own.</>}
+          </p>
+          <ol className="steps">
+            <li>Update the BadgARR plug-in in Silo.</li>
+            <li>In Silo, open <b>Settings › Library &amp; Metadata › Ratings</b> and tick Metacritic, Letterboxd, Trakt and Roger Ebert.</li>
+            <li>Run Silo's <b>Bulk Metadata Enrichment</b> task, or wait for its hourly run.</li>
+          </ol>
+          <p className="muted small" style={{ margin: "8px 0 0" }}>Have the Extra Ratings plug-in too? Keep one of them on, so the scores aren't looked up twice.</p>
+        </>
+      ) : (
+        <p className="muted small" style={{ margin: 0 }}>
+          On for the Silo servers of this BadgARR's admins only: MDBList's free key is for personal use.
+        </p>
+      )}
+    </section>
   );
 }
 

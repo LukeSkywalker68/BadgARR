@@ -59,6 +59,13 @@ type Config struct {
 	// as people open it, for the Rating Icons page. nil: this site's address
 	// with the proxy's port.
 	SiloProxyURL *url.URL
+
+	// MDBListKey (MDBLIST_API_KEY, optional) turns on extra ratings:
+	// Metacritic, Letterboxd, Trakt and Roger Ebert scores for the plug-in's
+	// ratings provider (extraratings.go). TraktClientID (TRAKT_CLIENT_ID,
+	// optional) takes Trakt's figure from Trakt itself.
+	MDBListKey    string
+	TraktClientID string
 }
 
 // parseAddress reads an http or https address with no query or fragment,
@@ -98,6 +105,8 @@ func LoadConfig() (*Config, error) {
 		AllowPrivateFetch:  env("BADGARR_ALLOW_PRIVATE_FETCH", "") == "1",
 		TMDBKey:            env("TMDB_API_KEY", ""),
 		SiloProxyListen:    env("BADGARR_SILO_PROXY_LISTEN", ":7980"),
+		MDBListKey:         env("MDBLIST_API_KEY", ""),
+		TraktClientID:      env("TRAKT_CLIENT_ID", ""),
 	}
 	for name, dst := range map[string]**url.URL{"BADGARR_SILO_URL": &c.SiloURL, "BADGARR_SILO_PROXY_URL": &c.SiloProxyURL} {
 		if raw := env(name, ""); raw != "" {

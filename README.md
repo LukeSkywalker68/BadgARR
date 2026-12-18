@@ -90,6 +90,8 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
   and removes images it no longer uses.
 - **No keys? Pair instead** with two short codes, using Silo's own device sign-in.
 - **Silo calls BadgARR**, never the other way round, so BadgARR needs no access to your Silo.
+- **Extra ratings (optional)**: with an MDBList API key on BadgARR's container, the plug-in gives
+  Silo Metacritic, Letterboxd, Trakt and Roger Ebert scores. See [Extra ratings](#extra-ratings).
 
 ### Accounts
 
@@ -218,6 +220,8 @@ services:
       TMDB_API_KEY: ${TMDB_API_KEY:-}
       BADGARR_SILO_URL: ${BADGARR_SILO_URL:-}
       BADGARR_SILO_PROXY_URL: ${BADGARR_SILO_PROXY_URL:-}
+      MDBLIST_API_KEY: ${MDBLIST_API_KEY:-}
+      TRAKT_CLIENT_ID: ${TRAKT_CLIENT_ID:-}
     volumes:
       - badgarr-data:/data
 
@@ -303,6 +307,8 @@ Every setting is optional. They go in `.env` (or the stack's variables); see
 | `BADGARR_SILO_URL` | Optional: Silo's address as BadgARR reaches it, such as `http://host.docker.internal:8080` when Silo is published on the same host. Set, BadgARR also serves Silo's web player on port 7980 with the [rating icons](#rating-icons-in-silos-web-player) added. |
 | `BADGARR_SILO_PROXY_URL` | Optional: that proxy's address as people open it (behind HTTPS, for example), shown on the Rating Icons page. Default: this site's address with port 7980. |
 | `BADGARR_SILO_PROXY_PORT` | The host port for that proxy (default `7980`). |
+| `MDBLIST_API_KEY` | Optional [MDBList](https://mdblist.com/preferences/) API key: turns on [extra ratings](#extra-ratings) for the Silo servers of this BadgARR's admins. |
+| `TRAKT_CLIENT_ID` | Optional [Trakt app](https://trakt.tv/oauth/applications/new) Client ID: Trakt scores from Trakt itself instead of MDBList's copy. |
 | `BADGARR_PORT` | The port on the host (default `7979`). |
 | `BADGARR_TAG` | The image tag (default `latest`); see the image tags under [Docker](#docker). |
 | `BADGARR_NETWORK_MODE` | The Docker network (default `bridge`). |
@@ -440,6 +446,31 @@ player. Two ways to get them:
 
 Silo's Android, Apple and Roku apps show the poster rating badges either way.
 
+**Look:** the page's **Title pages in the web player** choice is either **Silo's row** (Silo's own
+ratings row with the icons) or **Reception**, a block like MDBList's: each source's icon, its score
+in large type with its scale (74%, 67/100, 3.0/5, 1.5/4), the votes behind it, and the IMDb Top 250
+rank on a line of its own. Reception takes the place of Silo's row, which stays in the page hidden.
+
+### Extra ratings
+
+Silo stores IMDb, TMDB and Rotten Tomatoes scores itself. Set `MDBLIST_API_KEY` and the BadgARR
+plug-in also gives it **Metacritic, Letterboxd, Trakt and Roger Ebert** scores, the same ones the
+[Extra Ratings](https://github.com/jonatronnn/silo-extra-ratings) plug-in fetches, without a key in
+Silo: the plug-in asks your BadgARR, and the key stays in BadgARR's container.
+
+1. Get a free API key on [MDBList](https://mdblist.com/preferences/) and set `MDBLIST_API_KEY`.
+   Optional: a [Trakt app](https://trakt.tv/oauth/applications/new)'s Client ID in
+   `TRAKT_CLIENT_ID` for Trakt's own scores.
+2. Update the BadgARR plug-in in Silo: its new version adds the **BadgARR extra ratings**
+   provider.
+3. In Silo, open **Settings › Library & Metadata › Ratings** and tick Metacritic, Letterboxd, Trakt
+   and Roger Ebert, then run **Bulk Metadata Enrichment** (or wait for its hourly run).
+
+The Rating Icons page says whether it is on. MDBList's free key is for personal use, so only the
+Silo servers of this BadgARR's **admins** get scores. Answers are kept for 7 days, and one request
+covers up to 100 titles, well inside the free 1,000 requests a day. Use either this or the Extra
+Ratings plug-in, not both. Roger Ebert has no logo in Silo Rating Icons, so it shows as text.
+
 ## Privacy
 
 BadgARR sends nothing to its developers. What it does contact:
@@ -455,9 +486,11 @@ BadgARR sends nothing to its developers. What it does contact:
 - **GitHub**, only if you set `BADGARR_SILO_URL`: the Silo Rating Icons userscript, once per start.
 - **Your Silo**, only if you set `BADGARR_SILO_URL`: the proxy passes your Silo web traffic
   through and keeps none of it.
+- **MDBList**, only if you set `MDBLIST_API_KEY`: the IMDb or TMDB IDs of titles your Silo asks
+  scores for. **Trakt**, only if you also set `TRAKT_CLIENT_ID`: the same IDs.
 
 The Silo plug-in talks only to your Silo, your BadgARR and the hosts of the badge images your
-profile uses. For the live preview it sends your BadgARR up to 12 of your newest titles: name,
+profile uses; for extra ratings it sends your BadgARR the IMDb and TMDB IDs Silo asks about. For the live preview it sends your BadgARR up to 12 of your newest titles: name,
 year, file name, badge values, ratings and a small poster.
 
 ## Acknowledgments

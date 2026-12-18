@@ -16,7 +16,7 @@ func TestRatingIconsCheck(t *testing.T) {
 	if err := ri.check(); err != nil {
 		t.Fatal(err)
 	}
-	if ri.Scale != 1.5 || ri.Top250Style != "icon" || len(ri.Modes) != len(iconSources) || ri.Modes["tvdb"] != "logo" {
+	if ri.Scale != 1.5 || ri.Top250Style != "icon" || ri.Look != "row" || len(ri.Modes) != len(iconSources) || ri.Modes["tvdb"] != "logo" {
 		t.Errorf("defaults not filled in: %+v", ri)
 	}
 
@@ -28,6 +28,7 @@ func TestRatingIconsCheck(t *testing.T) {
 		"size":         {Scales: map[string]float64{"imdb": 4}},
 		"threshold":    {MustSeeAt: 120},
 		"top250 look":  {Top250Style: "big"},
+		"ratings look": {Look: "grid"},
 		"position":     {Positions: map[string]string{"rating_imdb": "middle"}},
 		"position id":  {Positions: map[string]string{"rating_nope": "left-edge"}},
 		"undrawn logo": {Posters: true},
@@ -75,6 +76,34 @@ func TestRatingIconsCheck(t *testing.T) {
 	}
 	if err := validateRatings(got, true); err != nil {
 		t.Errorf("the posters' settings are not ones a profile accepts: %v", err)
+	}
+}
+
+// The Reception look goes into the web player's scripts only when chosen.
+func TestReceptionScripts(t *testing.T) {
+	for _, look := range []string{"row", "reception"} {
+		ri := RatingIcons{Look: look}
+		if err := ri.check(); err != nil {
+			t.Fatal(err)
+		}
+		saved := &savedIcons{Icons: ri}
+		addon, err := ratingIconsScript(saved, "https://badgarr.example/rating-icons/bri_x.user.js")
+		if err != nil {
+			t.Fatal(err)
+		}
+		proxy, err := settingsScript(saved)
+		if err != nil {
+			t.Fatal(err)
+		}
+		on := look == "reception"
+		for name, js := range map[string]string{"add-on": addon, "proxy": proxy} {
+			if strings.Contains(js, "data-badgarr-reception") != on {
+				t.Errorf("%s with look %q: Reception code present = %v", name, look, !on)
+			}
+		}
+		if on && (!strings.Contains(addon, ")(SETTINGS, seen);") || !strings.Contains(proxy, ")(SETTINGS, true);")) {
+			t.Errorf("Reception is not started with the settings:\n%s", proxy[len(proxy)-200:])
+		}
 	}
 }
 

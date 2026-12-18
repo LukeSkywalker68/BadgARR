@@ -82,6 +82,8 @@ services:
       TMDB_API_KEY: ${TMDB_API_KEY:-}
       BADGARR_SILO_URL: ${BADGARR_SILO_URL:-}
       BADGARR_SILO_PROXY_URL: ${BADGARR_SILO_PROXY_URL:-}
+      MDBLIST_API_KEY: ${MDBLIST_API_KEY:-}
+      TRAKT_CLIENT_ID: ${TRAKT_CLIENT_ID:-}
     volumes:
       - badgarr-data:/data
 
@@ -228,7 +230,10 @@ options of [Silo Rating Icons](https://github.com/jonatronnn/silo-rating-icons):
 
 - For each rating (IMDb, TMDB, Rotten Tomatoes critics and audience, Metacritic, Letterboxd,
   Trakt and TheTVDB): **Official** logo, **Alternative** icon (the ones mdblist.com uses),
-  **Text** or **Hidden**, and its own size. **Overall icon size** scales them all.
+  **Text** or **Hidden**, and its own size. **Overall icon size** scales them all. Roger Ebert
+  shows as text: Silo Rating Icons has no logo for it.
+- **Title pages in the web player**: **Silo's row**, or **Reception**, a block like MDBList's with
+  each score in large type, its scale (74%, 67/100, 3.0/5) and the votes behind it.
 - **Badges**: Certified Fresh, Verified Hot and Metacritic Must-See from a score you choose, and
   the IMDb Top 250 rank.
 - **Silo's posters**: with **Set Silo's poster rating badges** on, IMDb, TMDB and Rotten Tomatoes
@@ -238,8 +243,12 @@ options of [Silo Rating Icons](https://github.com/jonatronnn/silo-rating-icons):
   Silo at the address the page shows: BadgARR passes everything to Silo and adds the icons, with
   nothing to install. Otherwise install the Silo Rating Icons userscript, then **Install BadgARR's
   add-on**, which loads these settings into the userscript and picks up each change you save.
-  Metacritic, Letterboxd and Trakt need the
-  [Extra Ratings](https://github.com/jonatronnn/silo-extra-ratings) plug-in in Silo.
+- **Extra ratings**: Metacritic, Letterboxd, Trakt and Roger Ebert scores. When BadgARR's owner
+  sets `MDBLIST_API_KEY` (a free key from [MDBList](https://mdblist.com/preferences/)), the
+  BadgARR plug-in gives them to the admins' Silo servers: tick them in Silo under **Settings ›
+  Library & Metadata › Ratings** and run **Bulk Metadata Enrichment**. Without it, the
+  [Extra Ratings](https://github.com/jonatronnn/silo-extra-ratings) plug-in in Silo does the same
+  with its own key; use one or the other.
 
 Until you save this page, each profile's own rating badges stay as they were.
 

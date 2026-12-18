@@ -658,8 +658,9 @@ func main() {
 	sdkruntime.Serve(sdkruntime.ServeConfig{
 		Logger: logger,
 		Servers: sdkruntime.CapabilityServers{
-			Runtime:    rt,
-			HttpRoutes: rt.routes(),
+			Runtime:          rt,
+			HttpRoutes:       rt.routes(),
+			MetadataProvider: newRatingsServer(rt),
 		},
 	})
 }

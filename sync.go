@@ -503,7 +503,13 @@ func (a *App) deleteServer(w http.ResponseWriter, r *http.Request, u *User) {
 // serverFor finds the server a sync link names. Every failure looks the
 // same, and each try counts against the caller's address.
 func (a *App) serverFor(w http.ResponseWriter, r *http.Request) *Server {
-	if !a.syncLimit.Allow(a.rateKey(r)) {
+	return a.serverForLimit(w, r, a.syncLimit)
+}
+
+// serverForLimit is serverFor with its own limit, for routes that are called
+// far more often than the sync itself.
+func (a *App) serverForLimit(w http.ResponseWriter, r *http.Request, limit *rateLimiter) *Server {
+	if !limit.Allow(a.rateKey(r)) {
 		writeError(w, http.StatusTooManyRequests, errors.New("too many requests; try again in a few minutes"))
 		return nil
 	}

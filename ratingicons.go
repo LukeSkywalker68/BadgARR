@@ -66,6 +66,10 @@ type RatingIcons struct {
 	MustSeeAt        int                `json:"mustSeeAt"`
 	Top250           bool               `json:"top250"`
 	Top250Style      string             `json:"top250Style"` // icon or badge
+	// Look is how the web player's title pages show the ratings: "row" (Silo's
+	// own row) or "reception" (a Reception block like MDBList's: big scores
+	// with their scale and vote counts; reception.js).
+	Look string `json:"look"`
 
 	// Posters sets Silo's poster rating badges; off leaves them as they are.
 	Posters   bool              `json:"posters"`
@@ -95,7 +99,7 @@ func defaultRatingIcons() RatingIcons {
 	}
 	return RatingIcons{
 		Scale: 1.5, Modes: modes, Scales: map[string]float64{},
-		CertifiedFreshAt: 75, VerifiedHotAt: 90, MustSeeAt: 81, Top250Style: "icon",
+		CertifiedFreshAt: 75, VerifiedHotAt: 90, MustSeeAt: 81, Top250Style: "icon", Look: "row",
 		Positions: map[string]string{}, Drawn: map[string]string{},
 	}
 }
@@ -169,6 +173,12 @@ func (ri *RatingIcons) check() error {
 	}
 	if ri.Top250Style != "icon" && ri.Top250Style != "badge" {
 		return errors.New("the Top 250 look must be icon or badge")
+	}
+	if ri.Look == "" {
+		ri.Look = "row"
+	}
+	if ri.Look != "row" && ri.Look != "reception" {
+		return errors.New("the ratings look must be row or reception")
 	}
 	if ri.Positions == nil {
 		ri.Positions = map[string]string{}
@@ -323,10 +333,13 @@ type ratingIconsResponse struct {
 	// an admin saved).
 	Proxy     string `json:"proxy,omitempty"`
 	ProxyMine bool   `json:"proxyMine"`
+	// Scores says whether this BadgARR looks up extra ratings (an MDBList
+	// key in its Docker settings) and whether for this user's servers.
+	Scores ratingsStatus `json:"scores"`
 }
 
 func (a *App) ratingIconsFor(ctx context.Context, r *http.Request, u *User) (*ratingIconsResponse, error) {
-	out := &ratingIconsResponse{Dir: badgekit.RatingIconsDir, Proxy: a.proxyAddress(r)}
+	out := &ratingIconsResponse{Dir: badgekit.RatingIconsDir, Proxy: a.proxyAddress(r), Scores: a.ratingsStatusFor(u)}
 	if out.Proxy != "" {
 		if owner, err := a.store.OwnerRatingIcons(ctx); err == nil {
 			mine, err := a.store.RatingIcons(ctx, u.ID)
@@ -440,7 +453,8 @@ func (a *App) ratingIconsAddon(w http.ResponseWriter, r *http.Request) {
 // ratingIconsScript writes the add-on. Its version changes with every save,
 // so Tampermonkey's update check picks up new settings. On a Silo page it
 // writes the settings into Silo Rating Icons' storage once per version, so
-// changes made in that script's own panel stay until the next save here.
+// changes made in that script's own panel stay until the next save here,
+// and shows the Reception look when it is chosen.
 func ratingIconsScript(saved *savedIcons, self string) (string, error) {
 	settings, err := json.Marshal(saved.Icons.userscriptSettings()) // HTML-safe escaping, and only checked values
 	if err != nil {
@@ -498,6 +512,22 @@ func ratingIconsScript(saved *savedIcons, self string) (string, error) {
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", check, { once: true });
   else check();
-})();
+` + addonReception(saved.Icons) + `})();
 `, nil
+}
+
+// addonReception starts the Reception look in the add-on: at once on a page
+// known to be Silo, else once the page shows itself to be Silo.
+func addonReception(ri RatingIcons) string {
+	call := receptionCall(ri, "SETTINGS", "seen")
+	if call == "" {
+		return ""
+	}
+	return `  var seen = false;
+  try {
+    seen = localStorage.getItem(SEEN) === "1";
+  } catch (e) {
+    /* storage blocked */
+  }
+  ` + call
 }
