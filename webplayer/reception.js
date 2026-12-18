@@ -175,7 +175,7 @@ function reception(SETTINGS, onSilo) {
 
   function scaleOf(s, source, mode) {
     var key = source !== "top250" && mode === "mdblist" ? source + "@alt" : source;
-    var k = parseFloat(s.scales && s.scales[key]);
+    var k = Number.parseFloat(s.scales && s.scales[key]);
     return k > 0 ? k : DEFAULT_SCALES[key] || 1;
   }
 
@@ -292,12 +292,15 @@ function reception(SETTINGS, onSilo) {
       if (row && !keep && old[i].previousElementSibling === row && old[i].getAttribute("data-sig") === sig) keep = old[i];
       else old[i].remove();
     }
+    // Show every row again, then hide the one a block stands for. Both happen
+    // before the page is painted, so the row never flickers.
     var marked = document.querySelectorAll("[data-badgarr-row]");
-    for (var j = 0; j < marked.length; j++) if (marked[j] !== row || !list.length) marked[j].removeAttribute("data-badgarr-row");
-    if (!row || !list.length || keep) return;
+    for (var j = 0; j < marked.length; j++) marked[j].removeAttribute("data-badgarr-row");
+    if (!row || !list.length) return;
+    row.setAttribute("data-badgarr-row", "");
+    if (keep) return;
     var block = build(list, s, tv, rank, painted);
     block.setAttribute("data-sig", sig);
-    row.setAttribute("data-badgarr-row", "");
     row.parentNode.insertBefore(block, row.nextSibling);
   }
 
