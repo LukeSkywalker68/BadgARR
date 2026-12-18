@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Icon, type IconName } from "../../shared/icons";
+import { Icon } from "../../shared/icons";
 import { copyText } from "../../shared/format";
 import { useApp, useLoad } from "../state";
 import { useApply } from "../apply";
 import type { CatalogPack } from "../types";
+import { GUIDE, PacksTop } from "../Showcase";
 
 export type BgMode = "auto" | "dark" | "light";
 // The gallery's filters survive moving between pages.
@@ -79,52 +80,7 @@ export function Gallery({ favOnly }: { favOnly: boolean }) {
           </div>
         </div>
       ) : (
-        <>
-          <section className="hero">
-            <div className="hero-grid" aria-hidden="true" />
-            <div className="hero-glow a" aria-hidden="true" />
-            <div className="hero-glow b" aria-hidden="true" />
-            <div className="hero-inner">
-              <div className="hero-copy">
-                <span className="hero-pill"><span><Icon name="packs" /></span>Badge packs for Silo</span>
-                <h1>Every badge pack, ready for <span className="grad-text">Silo.</span></h1>
-                <p>Every Nuvio badge pack in one place. Test them on real release names, then send your pick to Silo.</p>
-                {searchBox("hero-search", true)}
-                <div className="hero-quick">
-                  <span>Jump to</span>
-                  {QUICK.map(([v, label]) => (
-                    <button key={v} className={"chip" + (gallery.type === v ? " on" : "")} aria-pressed={gallery.type === v} onClick={() => set("type", gallery.type === v ? "" : v)}>
-                      {label}
-                    </button>
-                  ))}
-                  <a className="chip" href="#/studio">Make your own</a>
-                </div>
-              </div>
-              <div className="hero-card">
-                <div className="hero-card-bar" aria-hidden="true"><i /><i /><i /><span>nuviobadges.com · catalog</span></div>
-                <div className="hero-code" role="group" aria-label="Catalog">
-                  <div><span className="k">catalog</span> {"{"}</div>
-                  <div className="in"><span className="p">packs</span>: <b>{cat.packs.length}</b>;</div>
-                  <div className="in"><span className="p">badges</span>: <b>{totalBadges.toLocaleString()}</b>;</div>
-                  <div className="in"><span className="p">creators</span>: <b>{creators}</b>;</div>
-                  <div className="in"><span className="p">collections</span>: <b>{(cat.collections || []).length}</b>;</div>
-                  <div>{"}"}</div>
-                </div>
-                <a className="hero-card-link" href="#/servers">
-                  <span><Icon name="link" />Send a pack to your Silo server</span>
-                  <span aria-hidden="true">→</span>
-                </a>
-              </div>
-            </div>
-          </section>
-          {!me.user && <QuickStart />}
-          <div className="sec-head">
-            <div>
-              <div className="eyebrow">Browse</div>
-              <h2>All packs</h2>
-            </div>
-          </div>
-        </>
+        <PacksTop packs={cat.packs} totalBadges={totalBadges} creators={creators} search={searchBox("hero-search", true)} />
       )}
       <div className="toolbar">
         <div className="chips" role="tablist" aria-label="Source">
@@ -192,49 +148,6 @@ export function Gallery({ favOnly }: { favOnly: boolean }) {
   );
 }
 
-const GUIDE = "https://github.com/LukeSkywalker68/BadgARR/blob/main/docs/guide.md";
-
-/** Type filters the hero offers as one-press shortcuts. */
-const QUICK: [string, string][] = [
-  ["animated", "Animated"],
-  ["light", "Light screens"],
-  ["mixed", "Image + text"],
-];
-
-const STEPS: { icon: IconName; title: string; text: string }[] = [
-  { icon: "packs", title: "Pick a pack", text: "Browse every pack below and preview it on real release names." },
-  { icon: "link", title: "Connect Silo", text: "Install the BadgARR plug-in in Silo, then pair it with this site." },
-  { icon: "check", title: "Apply", text: "Sign in and press Apply on a pack: the plug-in puts its badges on your posters within a minute." },
-];
-
-/** QuickStart tells a visitor who is not signed in how BadgARR works. */
-function QuickStart() {
-  return (
-    <section className="qs" aria-label="Quick start">
-      <div className="sec-head">
-        <div>
-          <div className="eyebrow">Quick start</div>
-          <h2>Up and running in three steps</h2>
-        </div>
-        <a className="sec-link" href={GUIDE} target="_blank" rel="noopener">
-          Read the full guide <span aria-hidden="true">→</span>
-        </a>
-      </div>
-      <div className="steps3">
-        {STEPS.map((s, i) => (
-          <div key={s.title} className="step3">
-            <div className="step3-top">
-              <span className="itile"><Icon name={s.icon} /></span>
-              <span className="step3-n" aria-hidden="true">0{i + 1}</span>
-            </div>
-            <h3>{s.title}</h3>
-            <p>{s.text}</p>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
 
 function PackCard({ p, colName, fav, onStar, onCopy, onApply }: {
   p: CatalogPack; colName: Record<string, string>; fav: boolean; onStar: () => void; onCopy: () => void; onApply: () => void;

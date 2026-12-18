@@ -1,5 +1,5 @@
 .poster-card { position: relative; flex: none; border-radius: 10px; overflow: hidden;
-  background: radial-gradient(70% 55% at 65% 30%, rgba(255,255,255,.16), transparent 60%), linear-gradient(160deg, #3a2a7a, #1b3d6e 55%, #0d5b5b);
+  background: radial-gradient(70% 55% at 65% 30%, rgba(255,255,255,.16), transparent 60%), linear-gradient(160deg, #5a2380, #2c1850 55%, #1a1436);
   box-shadow: 0 14px 34px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.08); }
 .poster-card.light { background: radial-gradient(70% 55% at 65% 30%, rgba(255,255,255,.6), transparent 60%), linear-gradient(160deg, #d9d2ff, #bcd2f0 55%, #b9e3df); }
 .poster-card::after { content: ""; position: absolute; inset: auto 0 0 0; height: 40%; background: linear-gradient(transparent, rgba(0,0,0,.55)); pointer-events: none; }
