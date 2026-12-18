@@ -47,6 +47,7 @@ type App struct {
 	pairLimit *rateLimiter
 	pollLimit *rateLimiter
 	posters   *posterCache
+	logos     logoCache // studio and network logos (logos.go)
 	// userscript is Silo Rating Icons for the Silo proxy (siloproxy.go).
 	userscript *userscriptCache
 	// ratings looks up extra ratings (extraratings.go); nil without an
@@ -229,6 +230,8 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/servers/{id}", requireUser(a.deleteServer))
 	mux.HandleFunc("GET /api/pair", requireUser(a.getPairing))
 	mux.HandleFunc("GET /api/posters", requireUser(a.listPosters))
+	mux.HandleFunc("GET /api/library", requireUser(a.getLibrary))
+	mux.HandleFunc("GET /api/logo", requireUser(a.logo))
 	mux.HandleFunc("GET /api/rating-icons", requireUser(a.getRatingIcons))
 	mux.HandleFunc("PUT /api/rating-icons", requireUser(a.saveRatingIcons))
 	mux.HandleFunc("POST /api/rating-icons/addon", requireUser(a.newRatingIconsAddon))

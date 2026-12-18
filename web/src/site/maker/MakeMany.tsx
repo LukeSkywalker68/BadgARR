@@ -6,8 +6,18 @@ import type { Made } from "./MakeBadge";
 import type { Part } from "./PackStyle";
 import { TEMPLATES, packLook, templateFor } from "./templates";
 
-/** A value that gets a badge: its key, its label and the badges it can be joined from. */
-export type ManyItem = { id: string; label: string; text: string; parts?: Part[] };
+/** A value that gets a badge: its key, its label and the badges it can be joined from.
+ * pic is a picture beside the text (a flag, "flag:4x3/gb") or a logo; mono draws
+ * the picture in one colour (white, or black on a light look), as a logo on a badge. */
+export type ManyItem = { id: string; label: string; text: string; parts?: Part[]; pic?: string; picName?: string; mono?: boolean };
+
+/** light says whether a look's plate is light, so a one-colour logo is drawn dark on it. */
+function light(d: Design) {
+  const m = /^#([0-9a-f]{6})$/i.exec(d.bg1 || "");
+  if (!m || d.bgo < 50) return false;
+  const n = parseInt(m[1], 16), [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 160;
+}
 
 const MAX_DATA = 2 << 20;
 
@@ -57,10 +67,16 @@ export function MakeMany({ title, items, neon, packUrl, packName, onDone, onClos
     const join = (): [Design, string] => [{ ...DEFAULT, ...PLAIN, ...WHOLE, pic: joinSource(i.parts!.map((p) => p.url)), pnm: i.parts!.map((p) => p.name).join(" + ") } as Design, "pack's badges joined"];
     const tpl = (id: string): [Design, string] => [{ ...DEFAULT, tpl: id, txt: w.main, t2: w.sub }, (TEMPLATES.find((t) => t.id === id)?.name || "") + " template"];
     const look = (n: string): [Design, string] => [withPreset({ ...DEFAULT, txt: w.main, t2: w.sub }, PRESETS.find((p) => p.n === n) || PRESETS[0]), n + " look"];
-    if (how === "best") return joinable ? join() : mine ? tpl(mine.id) : look(fallbackLook);
-    if (how === "join") return joinable ? join() : mine ? tpl(mine.id) : look(fallbackLook);
-    if (how.startsWith("tpl:")) return tpl(how.slice(4));
-    return look(how.slice(5));
+    // A picture goes on the pack's look: templates draw words only.
+    const pictured = ([d, way]: [Design, string]): [Design, string] => {
+      if (!i.pic) return [d, way];
+      if (d.tpl) [d, way] = look(fallbackLook);
+      const tint = i.mono ? { ptn: 100, ptc: light(d) ? "#13161b" : "#ffffff" } : {};
+      return [{ ...d, pic: i.pic, pnm: i.picName || "", ...tint }, way + (i.mono ? ", with the logo" : ", with the flag")];
+    };
+    if (how === "best" || how === "join") return pictured(joinable ? join() : mine ? tpl(mine.id) : look(fallbackLook));
+    if (how.startsWith("tpl:")) return pictured(tpl(how.slice(4)));
+    return pictured(look(how.slice(5)));
   };
 
   /** make draws every ticked badge. One that cannot be made does not stop

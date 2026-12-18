@@ -258,9 +258,9 @@ func CollectSamples(ctx context.Context, c *SiloClient) ([]badgekit.Sample, erro
 	return out, nil
 }
 
-// sendSamples posts the samples to the website's sync link.
-func (s *Syncer) sendSamples(ctx context.Context, link string, items []badgekit.Sample) error {
-	body, err := json.Marshal(badgekit.SamplesReport{Items: items})
+// sendSamples posts the samples and library values to the website's sync link.
+func (s *Syncer) sendSamples(ctx context.Context, link string, items []badgekit.Sample, lib map[string][]badgekit.LibraryValue) error {
+	body, err := json.Marshal(badgekit.SamplesReport{Items: items, Library: lib})
 	if err != nil {
 		return err
 	}
@@ -291,13 +291,16 @@ func (s *Syncer) maybeSamples(f fence, force bool) {
 		return
 	}
 	s.mu.Lock()
-	due := s.st.OK && (force || time.Since(s.st.SamplesSent) > samplesEvery)
+	due := s.st.OK && (force || time.Since(s.st.SamplesSent) > samplesEvery || (s.library != nil && s.st.LibrarySent.IsZero()))
 	if !due || s.sampling {
 		s.mu.Unlock()
 		return
 	}
 	s.sampling = true
 	s.st.SamplesSent = time.Now() // a failure waits for the next round too
+	if s.library != nil {
+		s.st.LibrarySent = s.st.SamplesSent
+	}
 	// Unlink and a new pairing cancel the job (halt).
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	s.stopSamples = cancel
@@ -314,11 +317,18 @@ func (s *Syncer) maybeSamples(f fence, force bool) {
 			return
 		}
 		items, err := s.collect(ctx, client)
+		var lib map[string][]badgekit.LibraryValue
+		if s.library != nil {
+			lib = s.library(ctx, client)
+		}
 		if err != nil || len(items) == 0 {
 			s.logger.Info("no poster samples for BadgARR", "error", err)
-			return
+			if len(lib) == 0 {
+				return
+			}
+			items = nil
 		}
-		if err := s.guard(ctx, f)(func() error { return s.sendSamples(ctx, link, items) }); err != nil {
+		if err := s.guard(ctx, f)(func() error { return s.sendSamples(ctx, link, items, lib) }); err != nil {
 			s.logger.Warn("poster samples not sent", "error", err)
 			return
 		}

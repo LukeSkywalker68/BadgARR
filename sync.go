@@ -41,6 +41,7 @@ func (a *App) getTargets(w http.ResponseWriter, r *http.Request) {
 		"minStyleSize": badgekit.MinStyleSize, "presetMetrics": badgekit.PresetMetrics,
 		"cornerLimit": badgekit.CornerLimit, "railLimit": badgekit.RailLimit,
 		"lookChoices": badgekit.LookChoices,
+		"open":        badgekit.OpenBadges, "languages": badgekit.Languages, "maxValueImages": badgekit.MaxValueImages,
 	})
 }
 
@@ -142,14 +143,14 @@ func validateProfile(p *Profile) error {
 	if len(p.PackURL) > 2048 || len(p.PackName) > 200 {
 		return errors.New("the pack address is too long")
 	}
-	if len(p.Data.Assignments) > len(Targets) {
-		return fmt.Errorf("a profile can give at most %d badge values an image", len(Targets))
+	if most := len(BadgeLabels) * badgekit.MaxValueImages; len(p.Data.Assignments) > most {
+		return fmt.Errorf("a profile can give at most %d badge values an image", most)
 	}
 	seen := map[string]bool{}
 	perBadge := map[string]int{}
 	for i := range p.Data.Assignments {
 		as := &p.Data.Assignments[i]
-		tg, ok := targetByID[as.Target]
+		tg, ok := badgekit.FindTarget(as.Target)
 		if !ok {
 			return fmt.Errorf("unknown Silo badge value %q", as.Target)
 		}
@@ -183,8 +184,8 @@ func validateProfile(p *Profile) error {
 		}
 	}
 	for badge, n := range perBadge {
-		if n > 32 {
-			return fmt.Errorf("Silo allows at most 32 images per badge; %s has %d", badge, n)
+		if n > badgekit.MaxValueImages {
+			return fmt.Errorf("Silo allows at most %d images per badge; %s has %d", badgekit.MaxValueImages, badge, n)
 		}
 	}
 	if d := &p.Data; d.BadgeSize != 0 {
@@ -353,7 +354,11 @@ func (a *App) markPending(ctx context.Context, list []*Server) {
 		if v.LastSeen == nil {
 			continue
 		}
-		p, err := a.buildPayload(ctx, v)
+		plugin := ""
+		if v.Report != nil {
+			plugin = v.Report.Plugin
+		}
+		p, err := a.buildPayload(ctx, v, plugin)
 		if err == nil && (v.Report == nil || v.Report.Revision != p.Revision || !v.Report.OK) {
 			v.Pending = true
 		}
@@ -528,7 +533,10 @@ func (a *App) serverForLimit(w http.ResponseWriter, r *http.Request, limit *rate
 
 var errLinkInvalid = errors.New("this sync link is not valid: make a new one in Badgarr")
 
-func (a *App) buildPayload(ctx context.Context, v *Server) (*SyncPayload, error) {
+// buildPayload is what a server's plug-in gets. A plug-in older than the
+// badges a profile gives images (plugin: its User-Agent or version) gets
+// the ones it knows only, as it would refuse the whole profile.
+func (a *App) buildPayload(ctx context.Context, v *Server, plugin string) (*SyncPayload, error) {
 	out := &SyncPayload{Format: badgekit.SyncFormat, Badgarr: version, Server: v.Name, Locked: v.Locked, CheckSeconds: syncCheckSeconds}
 	if v.ProfileID != nil {
 		p, err := a.store.Profile(ctx, v.userID, *v.ProfileID)
@@ -559,6 +567,9 @@ func (a *App) buildPayload(ctx context.Context, v *Server) (*SyncPayload, error)
 			if out.Apply.Assignments == nil {
 				out.Apply.Assignments = []Assignment{}
 			}
+			if legacyPlugin(plugin) {
+				out.Apply.Assignments, out.Apply.Positions = legacyOnly(out.Apply.Assignments, out.Apply.Positions)
+			}
 		}
 	}
 	// The revision covers what Silo should show, so the plug-in applies
@@ -578,7 +589,7 @@ func (a *App) syncGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = a.store.TouchServer(r.Context(), v, a.clientIP(r))
-	p, err := a.buildPayload(r.Context(), v)
+	p, err := a.buildPayload(r.Context(), v, r.UserAgent())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
@@ -623,4 +634,48 @@ func (a *App) syncReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"message": "Thanks."})
+}
+
+// legacyPlugin says whether a plug-in (its User-Agent,
+// "silo-plugin-badgarr/0.9.14", or its version) is older than 0.9.15, the
+// first that knows the badges beyond badgekit.LegacyBadges. An unknown one
+// counts as current, and so does 0.1.0, the manifest's own version, which a
+// plug-in built without a release version reports.
+func legacyPlugin(plugin string) bool {
+	v := strings.TrimPrefix(strings.TrimPrefix(plugin, "silo-plugin-badgarr/"), "v")
+	parts := strings.SplitN(v, ".", 3)
+	if len(parts) < 3 || v == "0.1.0" {
+		return false
+	}
+	patch, _, _ := strings.Cut(parts[2], "-")
+	n := [3]int{}
+	for i, s := range []string{parts[0], parts[1], patch} {
+		x, err := strconv.Atoi(s)
+		if err != nil {
+			return false
+		}
+		n[i] = x
+	}
+	return n[0] == 0 && (n[1] < 9 || (n[1] == 9 && n[2] < 15))
+}
+
+// legacyOnly keeps the assignments and positions of the badges older
+// plug-ins know.
+func legacyOnly(list []Assignment, positions map[string]string) ([]Assignment, map[string]string) {
+	out := make([]Assignment, 0, len(list))
+	for _, as := range list {
+		if tg, ok := badgekit.FindTarget(as.Target); ok && badgekit.LegacyBadges[tg.Badge] {
+			out = append(out, as)
+		}
+	}
+	var pos map[string]string
+	if positions != nil {
+		pos = map[string]string{}
+		for badge, at := range positions {
+			if badgekit.LegacyBadges[badge] {
+				pos[badge] = at
+			}
+		}
+	}
+	return out, pos
 }

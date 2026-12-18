@@ -541,7 +541,7 @@ func valueTargets(doc map[string]any) map[string]string {
 		sort.Strings(keys)
 		for _, key := range keys {
 			if ref, ok := vi[key].(string); ok && out[ref] == "" {
-				if _, known := badgekit.TargetByID[badge+"|"+key]; known {
+				if _, known := badgekit.FindTarget(badge + "|" + key); known {
 					out[ref] = badge + "|" + key
 				}
 			}

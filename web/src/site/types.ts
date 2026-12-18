@@ -31,7 +31,15 @@ export type Kit = {
   ratings: RatingBadge[]; positions: { id: string; label: string }[]; defaultPositions: Record<string, string>;
   sizes: { level: number; label: string }[]; minLevel: number; maxLevel: number;
   cornerLimit: number; railLimit: number;
+  /** Badges that also take values from the library (studios, networks, other languages and age ratings). */
+  open?: Record<string, boolean>;
+  /** The listed languages, with the flag each is drawn with. */
+  languages?: { code: string; name: string; flag: string }[];
+  maxValueImages?: number;
 };
+
+/** A value of an open badge on the user's Silo titles: how many have it, and a title's TMDB ID (studio and network logos). */
+export type LibraryValue = { key: string; count: number; tmdb?: string };
 
 export type Plate = { fill?: string; border?: string; style?: string };
 export type Look = { standard: boolean; plate?: string; border?: string; shape?: string };
@@ -73,5 +81,5 @@ export type RatingIcons = {
 /** scores: extra ratings (an MDBList key on BadgARR's container): on, from Trakt itself, and for this user's servers. */
 export type RatingIconsState = {
   icons: RatingIcons; saved: boolean; addon?: string; updated?: string; dir: string; proxy?: string; proxyMine?: boolean;
-  scores?: { on: boolean; trakt: boolean; mine: boolean };
+  scores?: { on: boolean; trakt: boolean; mine: boolean; traktProblem?: string };
 };

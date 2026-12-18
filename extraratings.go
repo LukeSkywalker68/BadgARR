@@ -31,9 +31,18 @@ import (
 // MDBList's free terms cover personal use: your own key for your own
 // self-hosted servers. So only Silo servers that belong to an admin of this
 // BadgARR are served, and answers are kept for 7 days, as MDBList allows.
+//
+// Trakt's own answers are kept apart from MDBList's (trakt_ratings), so a
+// TRAKT_CLIENT_ID set later reaches titles already looked up without asking
+// MDBList again.
 
 const extraRatingsSchema = `
 CREATE TABLE IF NOT EXISTS extra_ratings (
+  key TEXT PRIMARY KEY,
+  data TEXT NOT NULL,
+  fetched_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS trakt_ratings (
   key TEXT PRIMARY KEY,
   data TEXT NOT NULL,
   fetched_at INTEGER NOT NULL
@@ -70,6 +79,10 @@ type extraRatings struct {
 	mu           sync.Mutex
 	blockedUntil time.Time // MDBList's limit is spent until then
 	warned       time.Time // when the spent quota was last logged
+	traktUntil   time.Time // Trakt is not asked until then (refused ID, spent limit)
+	traktProblem string    // Trakt's last failure, for the Rating Icons page
+	traktAt      time.Time // when it happened
+	traktWarned  time.Time // when a Trakt failure was last logged
 }
 
 func newExtraRatings(cfg *Config, store *Store) *extraRatings {
@@ -123,7 +136,7 @@ func (x *extraRatings) Lookup(ctx context.Context, items []badgekit.RatingsLooku
 			continue
 		}
 		ids[i] = id
-		if src, ok := x.cached(ctx, cacheKey(it.Kind, provider, id)); ok {
+		if src, ok := x.cached(ctx, "extra_ratings", cacheKey(it.Kind, provider, id)); ok {
 			out[i].Sources = src
 			continue
 		}
@@ -142,30 +155,29 @@ func (x *extraRatings) Lookup(ctx context.Context, items []badgekit.RatingsLooku
 			}
 			continue
 		}
-		answers := make([]map[string]badgekit.RatingScore, len(list))
-		for n, i := range list {
-			answers[n] = found[ids[i]]
-			if answers[n] == nil {
-				answers[n] = map[string]badgekit.RatingScore{}
+		for _, i := range list {
+			src := found[ids[i]]
+			if src == nil {
+				src = map[string]badgekit.RatingScore{}
 			}
+			x.keep(ctx, "extra_ratings", cacheKey(g.kind, g.provider, ids[i]), src)
+			out[i].Sources = src
 		}
-		if x.traktID != "" {
-			x.addTrakt(ctx, g.kind, g.provider, list, ids, answers)
-		}
-		for n, i := range list {
-			out[i].Sources = answers[n]
-			x.keep(ctx, cacheKey(g.kind, g.provider, ids[i]), answers[n])
-		}
+	}
+	if x.traktID != "" {
+		x.addTrakt(ctx, items, out)
 	}
 	return out
 }
 
 // ---------- the cache
 
-func (x *extraRatings) cached(ctx context.Context, key string) (map[string]badgekit.RatingScore, bool) {
+// cached reads a kept answer from table (extra_ratings for MDBList's,
+// trakt_ratings for Trakt's own; both names are constants).
+func (x *extraRatings) cached(ctx context.Context, table, key string) (map[string]badgekit.RatingScore, bool) {
 	var data string
 	var at int64
-	err := x.store.db.QueryRowContext(ctx, `SELECT data, fetched_at FROM extra_ratings WHERE key = ?`, key).Scan(&data, &at)
+	err := x.store.db.QueryRowContext(ctx, `SELECT data, fetched_at FROM `+table+` WHERE key = ?`, key).Scan(&data, &at) // NOSONAR: table is a constant
 	if err != nil || time.Since(time.Unix(at, 0)) > ratingsCacheFor {
 		return nil, false
 	}
@@ -176,20 +188,22 @@ func (x *extraRatings) cached(ctx context.Context, key string) (map[string]badge
 	return out, true
 }
 
-func (x *extraRatings) keep(ctx context.Context, key string, src map[string]badgekit.RatingScore) {
+func (x *extraRatings) keep(ctx context.Context, table, key string, src map[string]badgekit.RatingScore) {
 	data, err := json.Marshal(src)
 	if err != nil {
 		return
 	}
-	if _, err := x.store.db.ExecContext(ctx, `INSERT INTO extra_ratings (key, data, fetched_at) VALUES (?, ?, ?)
-		ON CONFLICT(key) DO UPDATE SET data = excluded.data, fetched_at = excluded.fetched_at`, key, string(data), time.Now().Unix()); err != nil {
+	if _, err := x.store.db.ExecContext(ctx, `INSERT INTO `+table+` (key, data, fetched_at) VALUES (?, ?, ?)
+		ON CONFLICT(key) DO UPDATE SET data = excluded.data, fetched_at = excluded.fetched_at`, key, string(data), time.Now().Unix()); err != nil { // NOSONAR: table is a constant
 		slog.Warn("extra ratings: cache", "err", err)
 	}
 }
 
 // CleanupRatings drops answers older than MDBList lets them be kept.
 func (s *Store) CleanupRatings(ctx context.Context) {
-	_, _ = s.db.ExecContext(ctx, `DELETE FROM extra_ratings WHERE fetched_at < ?`, time.Now().Add(-ratingsCacheFor).Unix())
+	old := time.Now().Add(-ratingsCacheFor).Unix()
+	_, _ = s.db.ExecContext(ctx, `DELETE FROM extra_ratings WHERE fetched_at < ?`, old)
+	_, _ = s.db.ExecContext(ctx, `DELETE FROM trakt_ratings WHERE fetched_at < ?`, old)
 }
 
 // ---------- MDBList
@@ -335,32 +349,111 @@ func (x *extraRatings) blocked() time.Time {
 
 // ---------- Trakt
 
-// addTrakt replaces MDBList's copy of Trakt's rating, which Trakt no longer
-// updates, with Trakt's own. A failure keeps MDBList's figure.
-func (x *extraRatings) addTrakt(ctx context.Context, kind, provider string, list []int, ids []string, answers []map[string]badgekit.RatingScore) {
+// addTrakt puts Trakt's own rating in place of MDBList's copy, which Trakt
+// no longer updates: from the kept answers, else from Trakt. A failure keeps
+// MDBList's figure and is not kept, so the next lookup asks again; a title
+// Trakt does not rate is kept as such.
+func (x *extraRatings) addTrakt(ctx context.Context, items []badgekit.RatingsLookup, out []badgekit.RatingsResult) {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	slots := make(chan struct{}, traktParallel)
-	for n, i := range list {
+	put := func(i int, src map[string]badgekit.RatingScore) {
+		rs, ok := src["trakt"]
+		if !ok {
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if out[i].Sources == nil {
+			out[i].Sources = map[string]badgekit.RatingScore{}
+		}
+		out[i].Sources["trakt"] = rs
+	}
+	for i, it := range items {
+		if out[i].Error != "" {
+			continue
+		}
+		provider, id, _ := lookupID(it)
+		key := cacheKey(it.Kind, provider, id)
+		if src, ok := x.cached(ctx, "trakt_ratings", key); ok {
+			put(i, src)
+			continue
+		}
+		if !x.traktOpen() {
+			continue
+		}
 		wg.Add(1)
 		slots <- struct{}{}
-		go func(n int, id string) {
+		go func(i int, kind, provider, id, key string) {
 			defer wg.Done()
 			defer func() { <-slots }()
 			rs, ok, err := x.trakt(ctx, kind, provider, id)
 			if err != nil {
-				slog.Debug("extra ratings: Trakt", "err", err)
+				x.traktFailed(err)
 				return
 			}
+			src := map[string]badgekit.RatingScore{}
 			if ok {
-				mu.Lock()
-				answers[n]["trakt"] = rs
-				mu.Unlock()
+				src["trakt"] = rs
 			}
-		}(n, ids[i])
+			x.traktWorked()
+			x.keep(ctx, "trakt_ratings", key, src)
+			put(i, src)
+		}(i, it.Kind, provider, id, key)
 	}
 	wg.Wait()
 }
+
+// traktOpen says whether Trakt may be asked now.
+func (x *extraRatings) traktOpen() bool {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return !time.Now().Before(x.traktUntil)
+}
+
+// traktFailed notes a failure for the Rating Icons page and the log (at
+// most hourly). A refused client ID or a spent limit stops the asking for a
+// while; other failures only cost that title its fresh figure.
+func (x *extraRatings) traktFailed(err error) {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	var te *traktError
+	if errors.As(err, &te) && te.pause > 0 {
+		x.traktUntil = time.Now().Add(te.pause)
+	}
+	x.traktProblem, x.traktAt = err.Error(), time.Now()
+	if time.Since(x.traktWarned) > time.Hour {
+		x.traktWarned = time.Now()
+		slog.Warn("extra ratings: Trakt", "err", err)
+	}
+}
+
+func (x *extraRatings) traktWorked() {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	x.traktProblem = ""
+}
+
+// traktStatus is Trakt's last failure, if it was in the last day.
+func (x *extraRatings) traktStatus() string {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if x.traktProblem == "" || time.Since(x.traktAt) > 24*time.Hour {
+		return ""
+	}
+	return x.traktProblem
+}
+
+// traktError is an answer from Trakt that stops the asking for pause.
+type traktError struct {
+	msg   string
+	pause time.Duration
+}
+
+func (e *traktError) Error() string { return e.msg }
 
 // trakt is Trakt's community rating of a title: by IMDb ID, or by the Trakt
 // ID its TMDB ID leads to.
@@ -412,13 +505,24 @@ func (x *extraRatings) traktGet(ctx context.Context, path string, into any) (boo
 	req.Header.Set("User-Agent", "BadgARR/"+version)
 	resp, err := x.http.Do(req)
 	if err != nil {
-		return false, err
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		return false, errors.New("Trakt did not answer")
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusNotFound {
+	switch {
+	case resp.StatusCode == http.StatusNotFound:
 		return false, nil
-	}
-	if resp.StatusCode != http.StatusOK {
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+		return false, &traktError{"Trakt refused the client ID (TRAKT_CLIENT_ID): " + resp.Status, time.Hour}
+	case resp.StatusCode == http.StatusTooManyRequests:
+		pause := time.Minute
+		if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 {
+			pause = time.Duration(s) * time.Second
+		}
+		return false, &traktError{"Trakt's rate limit is spent", pause}
+	case resp.StatusCode != http.StatusOK:
 		return false, fmt.Errorf("Trakt answered %s", resp.Status)
 	}
 	return true, json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(into)
@@ -472,11 +576,17 @@ type ratingsStatus struct {
 	On    bool `json:"on"`
 	Trakt bool `json:"trakt"`
 	Mine  bool `json:"mine"`
+	// TraktProblem is Trakt's last failure in the last day, for admins.
+	TraktProblem string `json:"traktProblem,omitempty"`
 }
 
 func (a *App) ratingsStatusFor(u *User) ratingsStatus {
 	if a.ratings == nil {
 		return ratingsStatus{}
 	}
-	return ratingsStatus{On: true, Trakt: a.ratings.traktID != "", Mine: u.IsAdmin}
+	st := ratingsStatus{On: true, Trakt: a.ratings.traktID != "", Mine: u.IsAdmin}
+	if u.IsAdmin && st.Trakt {
+		st.TraktProblem = a.ratings.traktStatus()
+	}
+	return st
 }

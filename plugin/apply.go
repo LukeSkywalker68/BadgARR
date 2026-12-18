@@ -18,9 +18,9 @@ import (
 )
 
 const (
-	maxImageBytes  = 4 << 20 // Silo's upload limit
-	maxLibrarySize = 256     // Silo's image library limit
-	maxValueImages = 32      // valueImages maxProperties in card-overlays.json
+	maxImageBytes  = 4 << 20                 // Silo's upload limit
+	maxLibrarySize = 256                     // Silo's image library limit
+	maxValueImages = badgekit.MaxValueImages // valueImages maxProperties in card-overlays.json
 	uploadWorkers  = 2
 	jobRetention   = time.Hour
 	// imageNamePrefix starts the name of every image the plug-in uploads;
@@ -133,7 +133,7 @@ func newJobID() string {
 func (r *ApplyRequest) validate() error {
 	perBadge := map[string]int{}
 	for _, a := range r.Assignments {
-		tg, ok := badgekit.TargetByID[a.Target]
+		tg, ok := badgekit.FindTarget(a.Target)
 		if !ok {
 			return fmt.Errorf("unknown Silo badge value %q", a.Target)
 		}
@@ -455,7 +455,7 @@ func mergeDocumentKeeping(stored string, req ApplyRequest, refs map[string]strin
 
 	perBadge := map[string]map[string]string{}
 	for id, ref := range assigned {
-		tg := badgekit.TargetByID[id]
+		tg, _ := badgekit.FindTarget(id)
 		if perBadge[tg.Badge] == nil {
 			perBadge[tg.Badge] = map[string]string{}
 		}
@@ -491,7 +491,7 @@ func mergeDocumentKeeping(stored string, req ApplyRequest, refs map[string]strin
 				// Replacing: the profile's values whose new image failed
 				// keep the old one until a later sync uploads it.
 				for id := range keep {
-					if tg, ok := badgekit.TargetByID[id]; ok && tg.Badge == badge {
+					if tg, ok := badgekit.FindTarget(id); ok && tg.Badge == badge {
 						if ref, ok := existing[tg.Key]; ok {
 							valueImages[tg.Key] = ref
 						}

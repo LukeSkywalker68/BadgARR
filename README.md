@@ -59,6 +59,11 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
 
 - **Value mapping**: each badge is matched to the Silo value it means (4K → 2160p, Dolby Vision →
   DV, …), and you can change any of them.
+- **More than file details**: Silo's **Age rating**, **Language**, **Studio**, **Network** and
+  **Show status** badges take images too. Studio and Network list your own library's studios and
+  networks, most titles first (the plug-in reads them from Silo); **Make the missing** draws them
+  with each company's logo from TMDB (with `TMDB_API_KEY`), languages with their flag, and the rest
+  in the pack's look. Silo keeps up to 32 images a badge; other values keep Silo's text badge.
 - **Badge size** from 45% to 200%, and **Same size for every badge** to redraw a whole pack at one
   size.
 - **Rating Icons**, one set for all your Silo servers, with the options of
@@ -305,7 +310,7 @@ Every setting is optional. They go in `.env` (or the stack's variables); see
 | `BADGARR_TRUST_PROXY` | `1` behind a reverse proxy or Cloudflare Tunnel. The forwarded address is believed only from a trusted proxy. |
 | `BADGARR_TRUSTED_PROXIES` | The proxies' addresses or ranges, comma-separated, such as `172.18.0.5`. Default: any loopback or private address. |
 | `BADGARR_ALLOW_PRIVATE_FETCH` | `1` to allow packs hosted on your private network. Off by default. |
-| `TMDB_API_KEY` | Optional [TMDB](https://www.themoviedb.org/settings/api) key: posters for the sample releases. Posters from your own Silo need no key. |
+| `TMDB_API_KEY` | Optional [TMDB](https://www.themoviedb.org/settings/api) key: posters for the sample releases, and the logos for Studio and Network badges. Posters from your own Silo need no key. |
 | `BADGARR_SILO_URL` | Optional: Silo's address as BadgARR reaches it, such as `http://host.docker.internal:8080` when Silo is published on the same host. Set, BadgARR also serves Silo's web player on port 7980 with the [rating icons](#rating-icons-in-silos-web-player) added. |
 | `BADGARR_SILO_PROXY_URL` | Optional: that proxy's address as people open it (behind HTTPS, for example), shown on the Rating Icons page. Default: this site's address with port 7980. |
 | `BADGARR_SILO_PROXY_PORT` | The host port for that proxy (default `7980`). |
@@ -452,7 +457,9 @@ Silo's Android, Apple and Roku apps show the poster rating badges either way.
 ratings row with the icons) or **Reception**, a block like MDBList's: each source's icon, its score
 with its scale (74%, 67/100, 3.0/5, 1.5/4), the votes behind it, and the IMDb Top 250 rank on a line
 of its own. Reception takes the place of Silo's row, which stays in the page hidden; **Overall icon
-size** sets its size.
+size** sets its size. On movie pages the poster's top then lines up with the title's (Silo lines up
+its bottom with the buttons', so a taller block moved it down). Series pages keep Silo's layout,
+which has no poster.
 
 ### Extra ratings
 
@@ -468,12 +475,17 @@ Silo: the plug-in asks your BadgARR, and the key stays in BadgARR's container.
    provider.
 3. In Silo, open **Settings › Library & Metadata › Ratings** and tick Metacritic, Letterboxd, Trakt
    and Roger Ebert, then run **Bulk Metadata Enrichment** (or wait for its hourly run).
+4. That task never asks again about a title it already has scores for. Titles get new ones (Trakt's
+   after `TRAKT_CLIENT_ID` is set, or a source just ticked) when Silo refreshes their metadata:
+   refresh a library's metadata in Silo to get them now.
 
 The Rating Icons page says whether it is on. MDBList's free key is for personal use, so only the
 Silo servers of this BadgARR's **admins** get scores. Answers are kept for 7 days, and one request
 covers up to 100 titles, well inside the free 1,000 requests a day. Use either this or the Extra
-Ratings plug-in, not both. In the web player Roger Ebert shows a thumb up or down: rogerebert.com's
-gold thumb on a black badge, or MDBList's.
+Ratings plug-in, not both. In the web player Roger Ebert shows a thumb up or down: a solid gold
+thumb on a black badge with a gold ring, or MDBList's. Trakt's own scores are kept apart from
+MDBList's, so a `TRAKT_CLIENT_ID` set later reaches titles already looked up without spending
+MDBList requests; if Trakt refuses the Client ID, the Rating Icons page and the log say so.
 
 ## Privacy
 
@@ -483,7 +495,8 @@ BadgARR sends nothing to its developers. What it does contact:
 - **The badge creators' own hosts** (GitHub and others), for a pack's files and images, when you
   open, preview or apply it. Your browser loads pack images from them too.
 - **TMDB**, only if you set `TMDB_API_KEY`: the title and year of a sample or a file name you
-  preview, to find its poster.
+  preview, to find its poster; and for Studio and Network badges, a studio's name or a title's
+  TMDB ID, to find the company's logo.
 - **GitHub or Google**, only when you sign in with them. BadgARR reads your account's email
   address.
 - **Your SMTP server**, to send sign-in codes.
@@ -495,7 +508,9 @@ BadgARR sends nothing to its developers. What it does contact:
 
 The Silo plug-in talks only to your Silo, your BadgARR and the hosts of the badge images your
 profile uses; for extra ratings it sends your BadgARR the IMDb and TMDB IDs Silo asks about. For the live preview it sends your BadgARR up to 12 of your newest titles: name,
-year, file name, badge values, ratings and a small poster.
+year, file name, badge values, ratings and a small poster. With them go your library's most common
+age ratings, languages, studios and networks, with title counts and, for a studio or network, one
+title's TMDB ID.
 
 ## Acknowledgments
 

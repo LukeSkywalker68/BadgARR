@@ -54,4 +54,62 @@ func (s Sample) Key() string {
 // SamplesReport is the body of POST /sync/{token}/samples.
 type SamplesReport struct {
 	Items []Sample `json:"items"`
+	// Library holds the server's most common values of the open badges
+	// (OpenBadges), most titles first; plug-ins before 0.9.15 send none.
+	Library map[string][]LibraryValue `json:"library,omitempty"`
+}
+
+// LibraryValue is one value of an open badge on a server's titles: how many
+// titles have it and, for a studio or network, a title's TMDB ID with it as
+// its first one, which leads to that company's logo.
+type LibraryValue struct {
+	Key   string `json:"key"`
+	Count int    `json:"count"`
+	TMDB  string `json:"tmdb,omitempty"`
+}
+
+// MaxLibraryValues is the most values a report holds per badge.
+const MaxLibraryValues = 40
+
+// MaxValueImages is the most value images Silo keeps per badge
+// (valueImages maxProperties in card-overlays.json).
+const MaxValueImages = 32
+
+// CleanLibrary keeps the usable part of a report's library: open badges,
+// valid keys once each, at most MaxLibraryValues per badge, TMDB IDs that
+// are numbers.
+func CleanLibrary(in map[string][]LibraryValue) map[string][]LibraryValue {
+	out := map[string][]LibraryValue{}
+	for badge, vals := range in {
+		if !OpenBadges[badge] {
+			continue
+		}
+		seen := map[string]bool{}
+		for _, v := range vals {
+			if len(out[badge]) >= MaxLibraryValues {
+				break
+			}
+			if !ValidOpenKey(v.Key) || seen[v.Key] || v.Count < 0 {
+				continue
+			}
+			seen[v.Key] = true
+			if !tmdbID(v.TMDB) {
+				v.TMDB = ""
+			}
+			out[badge] = append(out[badge], v)
+		}
+	}
+	return out
+}
+
+func tmdbID(s string) bool {
+	if s == "" || len(s) > 10 || s[0] == '0' {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }

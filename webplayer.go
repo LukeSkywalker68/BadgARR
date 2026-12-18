@@ -14,8 +14,9 @@ import (
 //go:embed webplayer/webplayer.js
 var webPlayerJS string
 
-// Roger Ebert's icons, up from 3 stars of 4 and down below. Official:
-// rogerebert.com's gold thumb on a black badge with a gold ring.
+// Roger Ebert's icons, up from 3 stars of 4 and down below. Official: a
+// solid gold thumb, in rogerebert.com's gold, on a black badge with a gold
+// ring (its own outline thumb was too thin to see at icon size).
 // Alternative: MDBList's thumbs up (mdblist.com/static/ratings/), and the
 // same turned over. The website's Rating Icons page uses the same files.
 var (

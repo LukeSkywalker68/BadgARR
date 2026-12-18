@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -27,7 +28,101 @@ CREATE TABLE IF NOT EXISTS server_samples (
   data TEXT NOT NULL,
   updated_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS server_library (
+  server_id INTEGER PRIMARY KEY REFERENCES servers(id) ON DELETE CASCADE,
+  data TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
 `
+
+// SetLibrary keeps the library values a server's sync link sent (its most
+// common age ratings, languages, studios and networks): ErrNotFound when
+// that link was replaced meanwhile.
+func (s *Store) SetLibrary(ctx context.Context, v *Server, lib map[string][]badgekit.LibraryValue) error {
+	data, err := json.Marshal(lib)
+	if err != nil {
+		return err
+	}
+	res, err := s.db.ExecContext(ctx, `INSERT INTO server_library (server_id, data, updated_at)
+		SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM servers WHERE id = ? AND token_hash = ?)
+		ON CONFLICT(server_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`, v.ID, string(data), time.Now().Unix(), v.ID, v.tokenHash)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// Library is the library values of all a user's servers together: counts
+// added up, the first TMDB ID kept, most titles first.
+func (s *Store) Library(ctx context.Context, userID int64) (map[string][]badgekit.LibraryValue, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT x.data FROM server_library x JOIN servers v ON v.id = x.server_id
+		WHERE v.user_id = ? ORDER BY x.updated_at DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	merged := map[string]map[string]*badgekit.LibraryValue{}
+	for rows.Next() {
+		var data string
+		if err := rows.Scan(&data); err != nil {
+			return nil, err
+		}
+		var lib map[string][]badgekit.LibraryValue
+		if json.Unmarshal([]byte(data), &lib) != nil {
+			continue
+		}
+		for badge, vals := range badgekit.CleanLibrary(lib) {
+			if merged[badge] == nil {
+				merged[badge] = map[string]*badgekit.LibraryValue{}
+			}
+			for _, lv := range vals {
+				if m := merged[badge][lv.Key]; m != nil {
+					m.Count += lv.Count
+					if m.TMDB == "" {
+						m.TMDB = lv.TMDB
+					}
+				} else {
+					c := lv
+					merged[badge][lv.Key] = &c
+				}
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := map[string][]badgekit.LibraryValue{}
+	for badge, m := range merged {
+		list := make([]badgekit.LibraryValue, 0, len(m))
+		for _, lv := range m {
+			list = append(list, *lv)
+		}
+		sort.Slice(list, func(i, j int) bool {
+			if list[i].Count != list[j].Count {
+				return list[i].Count > list[j].Count
+			}
+			return list[i].Key < list[j].Key
+		})
+		if len(list) > badgekit.MaxLibraryValues {
+			list = list[:badgekit.MaxLibraryValues]
+		}
+		out[badge] = list
+	}
+	return out, nil
+}
+
+// GET /api/library: the library values of the user's Silo servers.
+func (a *App) getLibrary(w http.ResponseWriter, r *http.Request, u *User) {
+	lib, err := a.store.Library(r.Context(), u.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"values": lib})
+}
 
 // SetSamples keeps the samples a server's sync link sent: ErrNotFound when
 // that link was replaced meanwhile (nothing is written).
@@ -156,12 +251,25 @@ func (a *App) syncSamples(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items := checkSamples(rep.Items)
-	if err := a.store.SetSamples(r.Context(), v, items); errors.Is(err, ErrNotFound) {
-		writeError(w, http.StatusNotFound, errLinkInvalid)
-		return
-	} else if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
+	// A report with library values but no samples (the plug-in found no
+	// posters this time) keeps the samples there are.
+	if len(items) > 0 || rep.Library == nil {
+		if err := a.store.SetSamples(r.Context(), v, items); errors.Is(err, ErrNotFound) {
+			writeError(w, http.StatusNotFound, errLinkInvalid)
+			return
+		} else if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+	}
+	if rep.Library != nil {
+		if err := a.store.SetLibrary(r.Context(), v, badgekit.CleanLibrary(rep.Library)); errors.Is(err, ErrNotFound) {
+			writeError(w, http.StatusNotFound, errLinkInvalid)
+			return
+		} else if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"message": "Thanks.", "kept": len(items)})
 }

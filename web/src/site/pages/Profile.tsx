@@ -3,7 +3,7 @@ import { errText } from "../../shared/api";
 import { Poster, type PosterBadge } from "../../shared/Poster";
 import { Icon } from "../../shared/icons";
 import { api, useApp, useLoad } from "../state";
-import type { Assignment, Kit, Look, MappingRow, Pack, Plate, Profile, RatingIconsState, RatingSetting } from "../types";
+import type { Assignment, Kit, LibraryValue, Look, MappingRow, Pack, Plate, Profile, RatingIconsState, RatingSetting } from "../types";
 import { iconPosterBadges } from "./RatingIcons";
 import { NeedUser } from "../App";
 import { defaultRatings, withPngs, withRatingLogos } from "../svg";
@@ -22,7 +22,38 @@ const MakeMany = lazy(() => import("../maker/MakeMany").then((m) => ({ default: 
 // A value's badge from the pack (not one made here), which the maker can start from.
 const packBadge = (a?: Assignment) => (a && !isMade(a.imageURL) && /^https?:\/\//i.test(a.imageURL) ? { name: a.name, imageURL: a.imageURL } : undefined);
 
-type Loaded = { prof: Profile; kit: Kit; pack: Pack | null; rows: MappingRow[] };
+type Loaded = { prof: Profile; kit: Kit; pack: Pack | null; rows: MappingRow[]; lib: Record<string, LibraryValue[]> };
+
+/** The language a code names, in English ("ja": Japanese). */
+function languageName(code: string) {
+  try {
+    const n = new Intl.DisplayNames(["en"], { type: "language" }).of(code);
+    return n && n !== code ? n : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** withLibrary adds the values the user's Silo libraries have for the open
+ * badges (their studios and networks, and languages and age ratings beyond
+ * the listed ones) to the kit's values. */
+function withLibrary(kit: Kit, lib: Record<string, LibraryValue[]>): Kit {
+  const have = new Set(kit.targets.map((t) => t.badge + "|" + t.key));
+  const extra: Kit["targets"] = [];
+  for (const [badge, vals] of Object.entries(lib)) {
+    if (!kit.open?.[badge]) continue;
+    for (const v of vals) {
+      if (have.has(badge + "|" + v.key)) continue;
+      have.add(badge + "|" + v.key);
+      extra.push({ badge, key: v.key, label: badge === "original_language" ? languageName(v.key) || v.key : v.key });
+    }
+  }
+  return extra.length ? { ...kit, targets: [...kit.targets, ...extra] } : kit;
+}
+
+/** logoFor finds a studio's or network's logo through BadgARR (TMDB): its address, or null. */
+const logoFor = (badge: string, name: string, tmdb?: string) =>
+  api.get<{ image: string }>(`/api/logo?badge=${badge}&name=${encodeURIComponent(name)}${tmdb ? "&tmdb=" + tmdb : ""}`).then((r) => r.image || null, () => null);
 
 export function ProfileEditor({ id }: { id: number }) {
   const { me, kit } = useApp();
@@ -35,7 +66,9 @@ export function ProfileEditor({ id }: { id: number }) {
         api.post<{ rows: MappingRow[] }>("/api/mapping", { url: prof.packUrl }).then((m) => m.rows).catch(() => []),
       ]);
     }
-    return { prof, kit: k, pack, rows };
+    // The values of the user's Silo libraries (plug-in 0.9.15 and later).
+    const lib = await api.get<{ values: Record<string, LibraryValue[]> }>("/api/library").then((r) => r.values || {}, () => ({}));
+    return { prof, kit: withLibrary(k, lib), pack, rows, lib };
   }, [id, me.user]);
   if (!me.user) return <NeedUser what="edit profiles" />;
   if (error)
@@ -67,7 +100,7 @@ function scoreOf(id: string, ratings?: Record<string, number>) {
   return `${Math.round(id === "rating_tmdb" && v <= 10 ? v * 10 : v)}%`;
 }
 
-function Editor({ prof, kit, pack, rows }: Loaded) {
+function Editor({ prof, kit, pack, rows, lib }: Loaded) {
   const { toast } = useApp();
   const { apply, element } = useApply();
   const { silo, samples } = usePosters();
@@ -175,6 +208,34 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
     return ps.every(Boolean) ? ps.map((p) => ({ name: p!.name, url: p!.imageURL })) : undefined;
   };
   const textOf = (t: Kit["targets"][number]) => (t.parts?.length ? t.parts.join("+") : t.label || t.key);
+  // How many titles of the user's libraries have each value.
+  const counts = useMemo(() => {
+    const c: Record<string, LibraryValue> = {};
+    for (const [badge, vals] of Object.entries(lib)) for (const v of vals) c[badge + "|" + v.key] = v;
+    return c;
+  }, [lib]);
+  /** makeMany opens the batch maker: languages get their flag, studios and networks their logo (when BadgARR finds one). */
+  const makeMany = async (badge: string, ts: Kit["targets"]) => {
+    let items: ManyItem[] = ts.map((t) => ({ id: badge + "|" + t.key, label: t.label || t.key, text: textOf(t), parts: partsOf(badge, t) }));
+    if (badge === "original_language") {
+      const flags = Object.fromEntries((kit.languages || []).map((l) => [l.code, l.flag]));
+      items = items.map((it, n) => {
+        const code = ts[n].key, flag = flags[code];
+        return { ...it, text: code.toUpperCase(), ...(flag ? { pic: "flag:4x3/" + flag, picName: "Flag" } : {}) };
+      });
+    }
+    if (badge === "studio" || badge === "network") {
+      toast("Finding the logos…");
+      const found: (string | null)[] = [];
+      for (let n = 0; n < ts.length; n += 6) {
+        found.push(...(await Promise.all(ts.slice(n, n + 6).map((t) => logoFor(badge, t.key, counts[badge + "|" + t.key]?.tmdb)))));
+      }
+      items = items.map((it, n) => (found[n] ? { ...it, text: "", pic: found[n]!, picName: ts[n].key + " logo", mono: true } : it));
+      const got = found.filter(Boolean).length;
+      if (got < ts.length) toast(got ? `Found ${got} of ${ts.length} logos; the others get their name.` : "No logos found (BadgARR needs TMDB_API_KEY): the badges get their names.");
+    }
+    setMany({ title: kit.badges[badge] || badge, items });
+  };
   const madeBadge = (target: string, m: Made) => {
     setAssigned((cur) => ({ ...cur, [target]: { target, name: m.name, imageURL: m.imageURL, design: m.design, plate: packPlate } }));
     touched();
@@ -321,7 +382,7 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
           </div>
           <Values kit={kit} assigned={assigned} suggested={suggested} choices={choices} showAll={showAll} onChange={setValue} look={look}
             onMake={(id, t) => setMaking({ id, label: t.label || t.key, text: textOf(t), parts: partsOf(t.badge, t) })}
-            onMakeMany={(badge, ts) => setMany({ title: kit.badges[badge] || badge, items: ts.map((t) => ({ id: badge + "|" + t.key, label: t.label || t.key, text: textOf(t), parts: partsOf(badge, t) })) })}
+            onMakeMany={makeMany} counts={counts}
             placeOf={placeOf} onPlace={(badge, pos) => (setPositions((p) => ({ ...p, [badge]: pos })), touched())} />
         </div>
         <aside className="sidecol">
@@ -362,8 +423,9 @@ function Editor({ prof, kit, pack, rows }: Loaded) {
   );
 }
 
-function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look, onMake, onMakeMany }: {
+function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look, onMake, onMakeMany, counts }: {
   kit: Kit; assigned: Record<string, Assignment>; suggested: Record<string, string[]>; look: Look | null;
+  counts: Record<string, LibraryValue>;
   onMake: (target: string, t: Kit["targets"][number]) => void;
   onMakeMany: (badge: string, ts: Kit["targets"]) => void;
   choices: { name: string; imageURL: string; plate?: Plate }[]; showAll: boolean; onChange: (target: string, imageURL: string) => void;
@@ -371,10 +433,21 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
 }) {
   // Badges made in this profile, offered on every value.
   const made = [...new Map(Object.values(assigned).filter((a) => isMade(a.imageURL)).map((a) => [a.imageURL, a])).values()];
-  const missing = (ts: Kit["targets"]) => ts.filter((t) => !assigned[t.badge + "|" + t.key]);
+  const most = kit.maxValueImages || 32;
+  // Silo keeps at most 32 images a badge: "Make the missing" makes up to that.
+  const missing = (ts: Kit["targets"]) => {
+    const room = Math.max(0, most - ts.filter((t) => assigned[t.badge + "|" + t.key]).length);
+    return ts.filter((t) => !assigned[t.badge + "|" + t.key]).slice(0, room);
+  };
   const panels = kit.order
     .map((badge) => {
-      const list = kit.targets.filter((t) => t.badge === badge && (showAll || assigned[badge + "|" + t.key] || (suggested[badge + "|" + t.key] || []).length));
+      // Show status has four values and packs rarely have them: always listed.
+      let list = kit.targets.filter((t) => t.badge === badge && (showAll || badge === "show_status" || assigned[badge + "|" + t.key] || (suggested[badge + "|" + t.key] || []).length || counts[badge + "|" + t.key]));
+      // The open badges list the values with images, then the library's most common.
+      if (kit.open?.[badge]) {
+        const n = (t: Kit["targets"][number]) => (assigned[badge + "|" + t.key] ? 1e9 : 0) + (counts[badge + "|" + t.key]?.count || 0);
+        list = [...list].sort((a, b) => n(b) - n(a));
+      }
       if (!list.length) return null;
       return (
         <section className="panel" key={badge}>
@@ -401,7 +474,11 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
               const known = cur && !isMade(cur.imageURL) && !choices.some((c) => c.imageURL === cur.imageURL);
               return (
                 <div className="vrow" key={id}>
-                  <span className="vkey">{t.label || t.key}</span>
+                  <span className="vkey">
+                    {t.label || t.key}
+                    {badge === "original_language" && t.label && t.label !== t.key && <span className="muted small"> {t.key}</span>}
+                    {counts[id] && <span className="muted small" title="Titles in your Silo libraries"> · {counts[id].count}</span>}
+                  </span>
                   <span className="vimg">
                     {cur ? <img className="bimg" src={artSrc({ ...cur, plate: cur.plate || choices.find((c) => c.imageURL === cur.imageURL)?.plate }, look)} onError={fallback(cur.imageData || cur.imageURL)} alt={cur.name} /> : <span className="ttag" style={{ background: "#2a2233", color: "#d3cfd9" }}>{t.label || t.key}</span>}
                   </span>
@@ -423,5 +500,10 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
       );
     })
     .filter(Boolean);
-  return panels.length ? <>{panels}</> : <div className="empty">No Silo value has a badge yet. Turn on <b>Show every Silo value</b> to pick some.</div>;
+  const noLibrary = !Object.keys(counts).length && (
+    <p className="muted small" style={{ margin: 0 }}>
+      Studio and Network list your Silo's own studios and networks, with the number of titles: the BadgARR plug-in 0.9.15 or later sends them with its poster samples.
+    </p>
+  );
+  return panels.length ? <>{panels}{noLibrary}</> : <><div className="empty">No Silo value has a badge yet. Turn on <b>Show every Silo value</b> to pick some.</div>{noLibrary}</>;
 }

@@ -3,16 +3,18 @@
 // - Roger Ebert: Silo Rating Icons has no icon for it, so on Silo's own
 //   ratings row this puts a thumb up (3 stars of 4 and more) or down in place
 //   of Silo's "Roger Ebert" text mark, or hides the rating, as chosen on
-//   BadgARR's Rating Icons page: rogerebert.com's gold thumb on a black badge
-//   (Official) or MDBList's thumbs (Alternative).
+//   BadgARR's Rating Icons page: a solid gold thumb on a black badge with a
+//   gold ring (Official) or MDBList's thumbs (Alternative).
 // - The Reception look (when chosen): on a title page, a block like MDBList's
 //   Reception in place of Silo's row: each source's icon, its score with its
-//   scale (74%, 67/100, 3.0/5, 1.5/4) and the votes behind it, with the IMDb
-//   Top 250 rank on a line of its own. Its size follows the overall icon
-//   size. Silo's row stays in the page, hidden, so Silo Rating Icons keeps
+//   scale (74%, 67/100, 3.0/5, 1.5/4) and the votes behind it, with the
+//   awards on a line of their own: the IMDb Top 250 rank and Metacritic's
+//   Must-See (Must-Watch for TV). Its size follows the overall icon size. Silo's row stays in the page, hidden, so Silo Rating Icons keeps
 //   working on it; the icons are painted by that script's stylesheet (any
 //   element with data-silo-ri), so they follow the choices made on BadgARR.
-//   Without Silo Rating Icons the sources show as text marks.
+//   Without Silo Rating Icons the sources show as text marks. On a movie
+//   page the poster's top then lines up with the title's (Silo lines its
+//   bottom up with the buttons', so a taller block moved it down).
 //
 // Called as badgarrWebPlayer(SETTINGS, onSilo, OPTS): SETTINGS are BadgARR's
 // saved rating icons (the userscript's own stored settings win, as they
@@ -134,6 +136,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       // 1.5 by default): at 1.5, 21px icons and scores.
       css.push(
         "[data-badgarr-row]{display:none!important;}",
+        "@media (min-width:1024px){[data-badgarr-hero]{align-items:flex-start!important;}}",
         "[data-badgarr-reception]{margin:10px 0 4px;color:inherit;}",
         "[data-badgarr-reception] .bgr-h{display:flex;align-items:center;gap:12px;margin:0 0 8px;font-size:11px;font-weight:700;" +
           "letter-spacing:.14em;text-transform:uppercase;opacity:.6;}",
@@ -142,16 +145,17 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         "[data-badgarr-reception] .bgr-r{display:flex;flex-direction:column;gap:3px;}",
         "[data-badgarr-reception] .bgr-top{display:flex;align-items:center;gap:7px;white-space:nowrap;}",
         "[data-badgarr-reception] i[data-silo-ri],[data-badgarr-reception] i[data-badgarr-icon]{--silo-ri-px:14px;font-style:normal;}",
-        "[data-badgarr-reception] .bgr-rank i[data-silo-ri]{--silo-ri-px:10px;}",
+        "[data-badgarr-reception] .bgr-award i[data-silo-ri]{--silo-ri-px:10px;}",
         "[data-badgarr-reception] .bgr-score{font-size:calc(var(--silo-ri-scale,1.5) * 14px);font-weight:700;line-height:1;letter-spacing:-.01em;}",
         "[data-badgarr-reception] .bgr-score small{margin-left:2px;font-size:calc(var(--silo-ri-scale,1.5) * 7.5px);font-weight:500;" +
           "opacity:.65;letter-spacing:0;}",
         "[data-badgarr-reception] .bgr-votes{font-size:12px;opacity:.6;}",
         "[data-badgarr-reception] .bgr-mark{display:inline-block;padding:3px 6px;border-radius:6px;font-size:12px;font-weight:700;" +
           "background:rgba(255,255,255,.12);}",
-        "[data-badgarr-reception] .bgr-rank{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:14px;}",
-        "[data-badgarr-reception] .bgr-rank b{font-weight:700;}",
-        "[data-badgarr-reception] .bgr-rank span{opacity:.75;}"
+        "[data-badgarr-reception] .bgr-awards{display:flex;flex-wrap:wrap;align-items:center;gap:6px 22px;margin-top:10px;}",
+        "[data-badgarr-reception] .bgr-award{display:flex;align-items:center;gap:6px;font-size:14px;}",
+        "[data-badgarr-reception] .bgr-award b{font-weight:700;}",
+        "[data-badgarr-reception] .bgr-award span{opacity:.75;}"
       );
     }
     var style = document.createElement("style");
@@ -356,22 +360,31 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       var sc = el("span", "bgr-score", d[0]);
       sc.appendChild(el("small", null, d[1]));
       top.appendChild(sc);
-      if (painted && e.source === "metacritic" && s.mustSee && e.score >= s.mustSeeAt) {
-        top.appendChild(icon("data-silo-ri", tv ? "metacritic_must_watch" : "metacritic_must_see", "official", 1, tv ? "Metacritic: Must-Watch" : "Metacritic: Must-See"));
-      }
       r.appendChild(top);
       if (e.votes) r.appendChild(el("span", "bgr-votes", votesText(e.votes)));
       row.appendChild(r);
     });
     block.appendChild(row);
-    if (rank) {
-      var line = el("div", "bgr-rank");
-      if (painted) line.appendChild(icon("data-silo-ri", "imdb", modeOf(s, "imdb") === "mdblist" ? "mdblist" : "official", 1, "IMDb"));
-      else line.appendChild(el("span", "bgr-mark", "IMDb"));
-      line.appendChild(el("b", null, "#" + rank));
-      line.appendChild(el("span", null, "Top 250"));
-      block.appendChild(line);
-    }
+    // The awards, named, on a line of their own: the IMDb Top 250 rank, and
+    // Metacritic's Must-See (Must-Watch for TV), which at icon size beside
+    // the score read like a logo without a score.
+    var awards = el("div", "bgr-awards");
+    var award = function (source, name, words) {
+      var a = el("div", "bgr-award");
+      var mode = modeOf(s, source);
+      if (painted && ICONS[source] && mode !== "text") a.appendChild(icon("data-silo-ri", source, mode === "mdblist" ? "mdblist" : "official", 1, name));
+      else a.appendChild(el("span", "bgr-mark", name));
+      words.forEach(function (w) {
+        a.appendChild(w);
+      });
+      awards.appendChild(a);
+    };
+    if (rank) award("imdb", "IMDb", [el("b", null, "#" + rank), el("span", null, "Top 250")]);
+    var meta = list.filter(function (e) {
+      return e.source === "metacritic";
+    })[0];
+    if (meta && s.mustSee && meta.score >= s.mustSeeAt) award("metacritic", "Metacritic", [el("b", null, tv ? "Must-Watch" : "Must-See")]);
+    if (awards.firstChild) block.appendChild(awards);
     return block;
   }
 
@@ -394,12 +407,33 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     // before the page is painted, so the row never flickers.
     var marked = document.querySelectorAll("[data-badgarr-row]");
     for (var j = 0; j < marked.length; j++) marked[j].removeAttribute("data-badgarr-row");
-    if (!row || !list.length) return;
+    if (!row || !list.length) return alignPoster(null);
     row.setAttribute("data-badgarr-row", "");
-    if (keep) return;
-    var block = build(list, s, tv, rank, painted);
-    block.setAttribute("data-sig", sig);
-    row.parentNode.insertBefore(block, row.nextSibling);
+    var block = keep;
+    if (!block) {
+      block = build(list, s, tv, rank, painted);
+      block.setAttribute("data-sig", sig);
+      row.parentNode.insertBefore(block, row.nextSibling);
+    }
+    alignPoster(block);
+  }
+
+  // The row that holds the poster and the info column with the block: Silo
+  // draws the poster (.media-card-image) just before that column, and lines
+  // their bottoms up from 1024px wide. Marked, the poster's top lines up with
+  // the title's instead. Series pages have no poster, so nothing is marked.
+  function alignPoster(block) {
+    var hero = null;
+    for (var n = block; n && n.parentElement; n = n.parentElement) {
+      var prev = n.previousElementSibling;
+      if (prev && prev.classList.contains("media-card-image")) {
+        hero = n.parentElement;
+        break;
+      }
+    }
+    var marked = document.querySelectorAll("[data-badgarr-hero]");
+    for (var i = 0; i < marked.length; i++) if (marked[i] !== hero) marked[i].removeAttribute("data-badgarr-hero");
+    if (hero) setFlag(hero, "data-badgarr-hero", true);
   }
 
   // ------------------------------------------------------------------ run --

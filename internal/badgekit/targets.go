@@ -3,6 +3,12 @@
 // the two speak (sync link, pairing).
 package badgekit
 
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
 // Target is one Silo poster-badge value that can carry an image: a badge id
 // from contracts/settings/v1/schemas/card-overlays.json and a value key from
 // docs/architecture/card-overlays.md ("Value keys"). Keys must equal what the
@@ -36,7 +42,26 @@ var BadgeLabels = map[string]string{
 	"release_type":   "Release type",
 	"edition":        "Edition",
 	"aspect_ratio":   "Aspect ratio",
+	// Silo's Ratings & Certifications, Content Metadata, and Status &
+	// Awards badges that take value images (card-overlays.md, "Value keys").
+	"content_rating":    "Age rating",
+	"original_language": "Language",
+	"studio":            "Studio",
+	"network":           "Network",
+	"show_status":       "Show status",
 }
+
+// LegacyBadges are the badges plug-ins before 0.9.15 know; the website
+// sends those plug-ins nothing for the others.
+var LegacyBadges = map[string]bool{
+	"resolution": true, "hdr": true, "audio": true, "audio_channels": true, "video_codec": true,
+	"container": true, "release_type": true, "edition": true, "aspect_ratio": true,
+}
+
+// OpenBadges take values from the server's own library besides the listed
+// ones: Silo's value key is the item's field as it is ("Marvel Studios",
+// "HBO", "ja", "12A"), so any key Silo can send is accepted.
+var OpenBadges = map[string]bool{"content_rating": true, "original_language": true, "studio": true, "network": true}
 
 // DefaultPositions mirror the Silo web registry (web/src/lib/overlays/registry),
 // used only when the stored document has no entry for a badge yet.
@@ -50,6 +75,12 @@ var DefaultPositions = map[string]string{
 	"release_type":   "bottom-left",
 	"edition":        "bottom-left",
 	"aspect_ratio":   "bottom-right",
+	// web/src/lib/overlays/registry/{ratings,metadata,ribbons}.ts
+	"content_rating":    "top-left",
+	"original_language": "bottom-left",
+	"studio":            "bottom-right",
+	"network":           "bottom-right",
+	"show_status":       "right-edge",
 }
 
 func t(badge, key string, samples []string, aliases ...string) Target {
@@ -60,10 +91,13 @@ func combo(badge, key string, samples []string, parts ...string) Target {
 	return Target{Badge: badge, Key: key, Label: key, Samples: samples, Parts: parts}
 }
 
-// Targets lists every value key Silo can attach an image to. Values come
-// from internal/overlays/summary.go and internal/naming/variants.go in
-// silo-server.
-var Targets = []Target{
+// Targets lists every value key Silo can attach an image to that the pages
+// offer (open badges take more from the library). Values come from
+// internal/overlays/summary.go and internal/naming/variants.go in
+// silo-server, and the item fields card-overlays.md names.
+var Targets = append(append([]Target{}, listedTargets...), languageTargets()...)
+
+var listedTargets = []Target{
 	// resolution: normalizeResolution ("4k"/"uhd" become "2160p").
 	t("resolution", "2160p", []string{"2160p", "4K", "UHD"}, "4k", "2160p", "uhd", "4kuhd", "uhd4k"),
 	t("resolution", "1440p", []string{"1440p"}, "1440p", "2k", "qhd"),
@@ -143,6 +177,85 @@ var Targets = []Target{
 	t("edition", "Fan Edit", []string{"Fan.Edit"}, "fanedit"),
 	t("edition", "Black and White", []string{"Black.and.White"}, "blackandwhite"),
 	t("edition", "Despecialized", []string{"Despecialized"}, "despecialized"),
+
+	// show_status: showStatusKey in web/src/lib/overlays/registry/ribbons.ts.
+	t("show_status", "Returning", nil, "returning", "returningseries", "continuing", "inproduction", "renewed"),
+	t("show_status", "Ended", nil, "ended", "finished"),
+	t("show_status", "Cancelled", nil, "cancelled", "canceled"),
+	t("show_status", "Upcoming", nil, "upcoming", "planned", "comingsoon"),
+
+	// content_rating: the item's certification; US ones are listed, others
+	// come from the library (OpenBadges). Short names, so a pack badge maps
+	// to one only by that exact name (no RequireName, no samples).
+	t("content_rating", "G", nil, "g", "ratedg", "mpaag"),
+	t("content_rating", "PG", nil, "pg", "ratedpg", "mpaapg"),
+	t("content_rating", "PG-13", nil, "pg13", "ratedpg13", "mpaapg13"),
+	t("content_rating", "R", nil, "r", "ratedr", "mpaar"),
+	t("content_rating", "NC-17", nil, "nc17", "ratednc17"),
+	t("content_rating", "NR", nil, "nr", "notrated", "unrated"),
+	t("content_rating", "TV-Y", nil, "tvy"),
+	t("content_rating", "TV-Y7", nil, "tvy7"),
+	t("content_rating", "TV-G", nil, "tvg"),
+	t("content_rating", "TV-PG", nil, "tvpg"),
+	t("content_rating", "TV-14", nil, "tv14"),
+	t("content_rating", "TV-MA", nil, "tvma"),
+}
+
+// Languages are the original languages listed for the Language badge: the
+// ISO 639-1 code Silo sends (TMDB's "cn" is Cantonese), its name, and the
+// flag (a flag-icons country code) the website draws it with. Others come
+// from the library.
+var Languages = []struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+	Flag string `json:"flag"`
+}{
+	{"en", "English", "gb"}, {"ja", "Japanese", "jp"}, {"ko", "Korean", "kr"}, {"fr", "French", "fr"},
+	{"es", "Spanish", "es"}, {"de", "German", "de"}, {"it", "Italian", "it"}, {"zh", "Chinese", "cn"},
+	{"cn", "Cantonese", "hk"}, {"hi", "Hindi", "in"}, {"pt", "Portuguese", "pt"}, {"ru", "Russian", "ru"},
+	{"sv", "Swedish", "se"}, {"da", "Danish", "dk"}, {"no", "Norwegian", "no"}, {"nl", "Dutch", "nl"},
+	{"pl", "Polish", "pl"}, {"tr", "Turkish", "tr"}, {"th", "Thai", "th"}, {"ta", "Tamil", "in"},
+	{"te", "Telugu", "in"}, {"ml", "Malayalam", "in"}, {"id", "Indonesian", "id"}, {"tl", "Tagalog", "ph"},
+	{"ar", "Arabic", "sa"}, {"he", "Hebrew", "il"}, {"fa", "Persian", "ir"}, {"fi", "Finnish", "fi"},
+	{"cs", "Czech", "cz"}, {"el", "Greek", "gr"}, {"uk", "Ukrainian", "ua"}, {"vi", "Vietnamese", "vn"},
+}
+
+func languageTargets() []Target {
+	out := make([]Target, 0, len(Languages))
+	for _, l := range Languages {
+		out = append(out, Target{Badge: "original_language", Key: l.Code, Label: l.Name})
+	}
+	return out
+}
+
+// MaxOpenKey is the longest value key Silo stores (valueImages propertyNames).
+const MaxOpenKey = 64
+
+// ValidOpenKey says whether key can be a value key of an open badge: what
+// Silo's schema accepts, without control characters or outer spaces.
+func ValidOpenKey(key string) bool {
+	if key == "" || len([]rune(key)) > MaxOpenKey || strings.TrimSpace(key) != key || !utf8.ValidString(key) {
+		return false
+	}
+	for _, r := range key {
+		if unicode.IsControl(r) || r == '|' {
+			return false
+		}
+	}
+	return true
+}
+
+// FindTarget finds a target by its id (badge|key): a listed one, or any
+// valid value of an open badge.
+func FindTarget(id string) (Target, bool) {
+	if tg, ok := TargetByID[id]; ok {
+		return tg, true
+	}
+	badge, key, ok := strings.Cut(id, "|")
+	if !ok || !OpenBadges[badge] || !ValidOpenKey(key) {
+		return Target{}, false
+	}
+	return Target{Badge: badge, Key: key, Label: key}, true
 }
 
 func named(tg Target) Target { tg.RequireName = true; return tg }
@@ -157,4 +270,5 @@ var TargetByID = func() map[string]Target {
 }()
 
 // BadgeOrder is the order the pages list badges in.
-var BadgeOrder = []string{"resolution", "hdr", "audio", "audio_channels", "video_codec", "container", "release_type", "edition", "aspect_ratio"}
+var BadgeOrder = []string{"resolution", "hdr", "audio", "audio_channels", "video_codec", "container", "release_type", "edition", "aspect_ratio",
+	"content_rating", "original_language", "studio", "network", "show_status"}

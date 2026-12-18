@@ -25,8 +25,8 @@ type Mode = "logo" | "mdblist" | "text" | "hide";
 const MODES: [Mode, string][] = [["logo", "Official"], ["mdblist", "Alternative"], ["text", "Text"], ["hide", "Hidden"]];
 
 /** The sources, with Silo's text mark, the poster badge they set (if any) and their icon files.
- * local: not in Silo Rating Icons; BadgARR's own web player script draws its icons (Roger Ebert: rogerebert.com's
- * thumb on a black badge, or MDBList's thumbs). */
+ * local: not in Silo Rating Icons; BadgARR's own web player script draws its icons (Roger Ebert: a solid
+ * gold thumb on a black badge with a gold ring, or MDBList's thumbs). */
 const SOURCES: { id: string; name: string; mark: string; badge?: string; logo: string; alt: string; local?: boolean }[] = [
   { id: "imdb", name: "IMDb", mark: "IMDb", badge: "rating_imdb", logo: "imdb.svg", alt: "mdblist/imdb.svg" },
   { id: "tmdb", name: "TMDB", mark: "TMDB", badge: "rating_tmdb", logo: "tmdb.svg", alt: "mdblist/tmdb.svg" },
@@ -449,7 +449,15 @@ function votesText(n: number) {
 /** ReceptionPreview is a title page with the Reception look (webplayer/reception.js draws the real one). */
 function ReceptionPreview({ ri, dir, sample }: { ri: RatingIcons; dir: string; sample: (typeof SAMPLES)[number] }) {
   const base = 14; // as the web player: icons and scores 14px times the overall size
-  const imdb = modeOf(ri, "imdb");
+  // The awards line: the IMDb Top 250 rank and Metacritic's Must-See, each with its source's mark.
+  const rank = !!(ri.top250 && sample.rank && modeOf(ri, "imdb") !== "hide");
+  const meta = modeOf(ri, "metacritic");
+  const mustSee = ri.mustSee && meta !== "hide" && sample.scores.metacritic != null && sample.scores.metacritic >= ri.mustSeeAt;
+  const award = (id: string, name: string) => {
+    const mode = modeOf(ri, id);
+    const src = SOURCES.find((x) => x.id === id)!;
+    return mode === "text" ? <span className="rcp-mark">{name}</span> : <img src={dir + (mode === "mdblist" ? src.alt : src.logo)} alt={name} style={{ height: Math.round(10 * ri.scale) }} />;
+  };
   return (
     <div className="ri-row rcp">
       <b>{sample.title}</b>
@@ -467,18 +475,27 @@ function ReceptionPreview({ ri, dir, sample }: { ri: RatingIcons; dir: string; s
               <div className="rcp-top">
                 {mode === "text" ? <span className="rcp-mark">{s.mark}</span> : <img src={iconURL(ri, dir, s.id, mode, v)} alt={s.name} style={{ height: h }} />}
                 <span className="rcp-score" style={{ fontSize: base * ri.scale }}>{num}<small style={{ fontSize: 7.5 * ri.scale }}>{unit}</small></span>
-                {s.id === "metacritic" && ri.mustSee && v >= ri.mustSeeAt && <img src={dir + "metacritic_must_see.png"} alt="Must-See" style={{ height: h }} />}
               </div>
               {votes ? <span className="rcp-votes">{votesText(votes)}</span> : null}
             </div>
           );
         })}
       </div>
-      {ri.top250 && sample.rank && imdb !== "hide" && (
-        <div className="rcp-rank">
-          {imdb === "text" ? <span className="rcp-mark">IMDb</span> : <img src={dir + (imdb === "mdblist" ? "mdblist/imdb.svg" : "imdb.svg")} alt="IMDb" style={{ height: Math.round(10 * ri.scale) }} />}
-          <b>#{sample.rank}</b>
-          <span>Top 250</span>
+      {(rank || mustSee) && (
+        <div className="rcp-awards">
+          {rank && (
+            <div className="rcp-rank">
+              {award("imdb", "IMDb")}
+              <b>#{sample.rank}</b>
+              <span>Top 250</span>
+            </div>
+          )}
+          {mustSee && (
+            <div className="rcp-rank">
+              {award("metacritic", "Metacritic")}
+              <b>Must-See</b>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -506,10 +523,15 @@ function ExtraRatings({ scores }: { scores?: RatingIconsState["scores"] }) {
             On: the BadgARR plug-in gives your Silo servers Metacritic, Letterboxd, Trakt and Roger Ebert scores.{" "}
             {scores?.trakt ? "Trakt's come from Trakt itself." : <>Trakt's come from MDBList's copy; set <code>TRAKT_CLIENT_ID</code> for Trakt's own.</>}
           </p>
+          {scores?.traktProblem && <div className="msg bad" style={{ margin: "0 0 8px" }}>Trakt: {scores.traktProblem}. Trakt's scores fall back to MDBList's copy until it answers.</div>}
           <ol className="steps">
             <li>Update the BadgARR plug-in in Silo.</li>
             <li>In Silo, open <b>Settings › Library &amp; Metadata › Ratings</b> and tick Metacritic, Letterboxd, Trakt and Roger Ebert.</li>
             <li>Run Silo's <b>Bulk Metadata Enrichment</b> task, or wait for its hourly run.</li>
+            <li>
+              Titles Silo already has scores for are not asked again by that task: they get new ones (such as Trakt's after{" "}
+              <code>TRAKT_CLIENT_ID</code> is set, or a source just ticked) when Silo refreshes their metadata. Refresh a library's metadata in Silo to get them now.
+            </li>
           </ol>
           <p className="muted small" style={{ margin: "8px 0 0" }}>Have the Extra Ratings plug-in too? Keep one of them on, so the scores aren't looked up twice.</p>
         </>

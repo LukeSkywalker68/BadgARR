@@ -64,6 +64,9 @@ type SyncStatus struct {
 	Every       int       `json:"every"` // seconds between checks
 	// SamplesSent is when poster samples last went to BadgARR.
 	SamplesSent time.Time `json:"samplesSent,omitzero"`
+	// LibrarySent is when library values first went with them: a plug-in
+	// updated to send them does so at its next good check.
+	LibrarySent time.Time `json:"librarySent,omitzero"`
 	// Answered is set once the website answered a check of this link, so
 	// its profile (or none) replaces the one pairing named.
 	Answered bool `json:"answered,omitempty"`
@@ -130,13 +133,15 @@ type Syncer struct {
 	writing     sync.RWMutex
 
 	// collect reads poster samples from Silo (nil: none are sent).
-	collect  func(context.Context, *SiloClient) ([]badgekit.Sample, error)
+	collect func(context.Context, *SiloClient) ([]badgekit.Sample, error)
+	// library reads the library values sent with them (nil: none).
+	library  func(context.Context, *SiloClient) map[string][]badgekit.LibraryValue
 	sampling bool
 }
 
 func newSyncer(rt *runtimeServer, jobs *jobStore, store stateStore, logger hclog.Logger) *Syncer {
 	return &Syncer{rt: rt, jobs: jobs, store: store, logger: logger, kick: make(chan struct{}, 1),
-		http: &http.Client{Timeout: 60 * time.Second}, collect: CollectSamples}
+		http: &http.Client{Timeout: 60 * time.Second}, collect: CollectSamples, library: CollectLibrary}
 }
 
 func linkID(link string) string {

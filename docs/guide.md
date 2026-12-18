@@ -170,6 +170,11 @@ In the profile editor you can:
 - **Pick each value's badge**: every Silo value (2160p, DV, Atmos, …) has its own row. Choose a
   badge, or **Silo's own text badge**. **Show every Silo value** lists the ones the pack has no
   badge for, too. **Place** puts the whole group in a corner or on an edge.
+- **Age rating, Language, Studio, Network and Show status**: Silo's badges beyond the file's
+  details. Age rating, Language, Studio and Network list the values your own library has, with
+  how many titles have each, most first: the BadgARR plug-in (0.9.15 or later) reads them from
+  Silo with its poster samples. Silo keeps up to 32 images a badge; the other values keep Silo's
+  text badge. Older plug-ins sync the other badges as before and leave these out.
 
 ![The badges of the HDR / Dolby Vision values](images/values.png)
 
@@ -186,6 +191,11 @@ in one go, in the pack's own style:
 - **The creator's template**: for packs whose creator publishes how they draw their badges,
   BadgARR draws your words the same way. Master System's Audiophile VFD and Pristine are built in.
 - **A look**: one of the maker's 26 looks, with the words you type.
+
+For **Language** each badge gets the language's flag and code (🇯🇵 JA). For **Studio** and
+**Network** BadgARR finds each company's logo on TMDB (it needs `TMDB_API_KEY`) and draws it in one
+colour on the pack's plate; a company without a logo gets its name. **Edit** can give a logo its
+own colours back (Picture tab, tint off).
 
 ![Make the missing badges](images/missing.png)
 
@@ -247,11 +257,11 @@ top shows your choices on two made-up titles, in the web player and on a poster.
 - For each rating (IMDb, TMDB, Rotten Tomatoes critics and audience, Metacritic, Letterboxd,
   Trakt and TheTVDB): **Official** logo, **Alternative** icon (the ones mdblist.com uses),
   **Text** or **Hidden**, and its own size. **Overall icon size** scales them all. For Roger Ebert,
-  BadgARR draws a thumb up (3 stars of 4 and more) or down: rogerebert.com's gold thumb on a
-  black badge (**Official**) or MDBList's (**Alternative**).
+  BadgARR draws a thumb up (3 stars of 4 and more) or down: a solid gold thumb on a black
+  badge with a gold ring (**Official**) or MDBList's (**Alternative**).
 - **Title pages in the web player**: **Silo's row**, or **Reception**, a block like MDBList's with
   each score, its scale (74%, 67/100, 3.0/5) and the votes behind it. **Overall icon size** sets
-  its size too.
+  its size too. With Reception, a movie's poster lines up with the top of its title.
 - **Badges**: Certified Fresh, Verified Hot and Metacritic Must-See from a score you choose, and
   the IMDb Top 250 rank.
 - **Silo's posters**: with **Set Silo's poster rating badges** on, IMDb, TMDB and Rotten Tomatoes
@@ -264,7 +274,9 @@ top shows your choices on two made-up titles, in the web player and on a poster.
 - **Extra ratings**: Metacritic, Letterboxd, Trakt and Roger Ebert scores. When BadgARR's owner
   sets `MDBLIST_API_KEY` (a free key from [MDBList](https://mdblist.com/preferences/)), the
   BadgARR plug-in gives them to the admins' Silo servers: tick them in Silo under **Settings ›
-  Library & Metadata › Ratings** and run **Bulk Metadata Enrichment**. Without it, the
+  Library & Metadata › Ratings** and run **Bulk Metadata Enrichment**. That task skips titles
+  that already have scores, so after setting `TRAKT_CLIENT_ID` or ticking a new source, refresh
+  the library's metadata in Silo for those titles. Without it, the
   [Extra Ratings](https://github.com/jonatronnn/silo-extra-ratings) plug-in in Silo does the same
   with its own key; use one or the other.
 

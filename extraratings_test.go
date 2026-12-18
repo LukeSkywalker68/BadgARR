@@ -173,6 +173,59 @@ func TestExtraRatingsLookup(t *testing.T) {
 	}
 }
 
+// A TRAKT_CLIENT_ID set after titles were looked up reaches them without
+// asking MDBList again; a refused one is reported and pauses the asking.
+func TestExtraRatingsTraktLater(t *testing.T) {
+	sites := &fakeRatingSites{}
+	sites.servers(t)
+	store, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	items := []badgekit.RatingsLookup{{Kind: "movie", IMDb: "tt0111161"}, {Kind: "show", TMDB: "1399"}}
+
+	before := newExtraRatings(&Config{MDBListKey: "mdb-key"}, store)
+	got := before.Lookup(t.Context(), items)
+	if got[0].Sources["trakt"].Score != 87 || got[1].Sources["trakt"].Score != 90 {
+		t.Fatalf("without a client ID, MDBList's copy: %+v", got)
+	}
+
+	// A refused client ID: MDBList's copy stays, the problem is reported,
+	// and Trakt is not asked again for a while.
+	refused := newExtraRatings(&Config{MDBListKey: "mdb-key", TraktClientID: "wrong"}, store)
+	got = refused.Lookup(t.Context(), items)
+	if got[0].Sources["trakt"].Score != 87 || !strings.Contains(refused.traktStatus(), "TRAKT_CLIENT_ID") {
+		t.Errorf("refused ID: %+v %q", got, refused.traktStatus())
+	}
+	_, tr := sites.calls()
+	refused.Lookup(t.Context(), items)
+	if _, tr2 := sites.calls(); tr2 != tr {
+		t.Error("Trakt was asked again right after refusing the client ID")
+	}
+
+	after := newExtraRatings(&Config{MDBListKey: "mdb-key", TraktClientID: "trakt-id"}, store)
+	m, _ := sites.calls()
+	got = after.Lookup(t.Context(), items)
+	if got[0].Sources["trakt"] != (badgekit.RatingScore{Score: 89.4, Votes: 81000}) || got[1].Sources["trakt"].Score != 91 {
+		t.Errorf("with a client ID set later, Trakt's own: %+v", got)
+	}
+	if got[0].Sources["metacritic"].Score != 82 {
+		t.Errorf("MDBList's other scores lost: %+v", got[0].Sources)
+	}
+	m2, tr2 := sites.calls()
+	if m2 != m {
+		t.Errorf("MDBList asked again (%d calls), its answers were kept", m2-m)
+	}
+	after.Lookup(t.Context(), items)
+	if m3, tr3 := sites.calls(); m3 != m2 || tr3 != tr2 {
+		t.Error("Trakt's answers were not kept")
+	}
+	if after.traktStatus() != "" {
+		t.Errorf("problem reported after Trakt answered: %q", after.traktStatus())
+	}
+}
+
 func TestHundredScore(t *testing.T) {
 	f := func(v float64) *float64 { return &v }
 	for _, c := range []struct {

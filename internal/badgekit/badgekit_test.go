@@ -1,6 +1,7 @@
 package badgekit
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -127,5 +128,37 @@ func TestSampleKey(t *testing.T) {
 	n2.Title = "Part B"
 	if s1.Key() == s2.Key() || n1.Key() == n2.Key() {
 		t.Errorf("unnumbered episodes merged: %q %q", s1.Key(), n1.Key())
+	}
+}
+
+func TestOpenBadgeValues(t *testing.T) {
+	for id, want := range map[string]bool{
+		"resolution|2160p": true, "show_status|Ended": true, "original_language|ja": true,
+		"studio|Marvel Studios": true, "network|HBO": true, "content_rating|12A": true, "original_language|fil": true,
+		"resolution|9000p": false, "show_status|Paused": false, "studio|": false, "studio| Marvel": false,
+		"studio|a|b": false, "year|2024": false, "studio|line\nbreak": false, "studio": false,
+		"studio|" + strings.Repeat("x", 65): false, "studio|" + strings.Repeat("é", 64): true,
+	} {
+		if _, ok := FindTarget(id); ok != want {
+			t.Errorf("FindTarget(%q) = %v", id, ok)
+		}
+	}
+	if tg, _ := FindTarget("studio|A24"); tg.Badge != "studio" || tg.Key != "A24" || tg.ID() != "studio|A24" {
+		t.Errorf("open target: %+v", tg)
+	}
+	if _, ok := TargetByID["original_language|en"]; !ok {
+		t.Error("listed languages are not targets")
+	}
+	for _, b := range BadgeOrder {
+		if BadgeLabels[b] == "" || DefaultPositions[b] == "" {
+			t.Errorf("badge %s has no label or place", b)
+		}
+	}
+	lib := CleanLibrary(map[string][]LibraryValue{
+		"studio": {{Key: "A24", Count: 3, TMDB: "12"}, {Key: "A24", Count: 1}, {Key: "", Count: 1}, {Key: "X", Count: 2, TMDB: "01"}},
+		"year":   {{Key: "2024", Count: 1}},
+	})
+	if fmt.Sprint(lib) != "map[studio:[{A24 3 12} {X 2 }]]" {
+		t.Errorf("CleanLibrary: %v", lib)
 	}
 }
