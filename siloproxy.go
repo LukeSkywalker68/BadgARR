@@ -95,7 +95,25 @@ func (a *App) SiloProxy() http.Handler {
 	rp := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
+			// Behind a trusted proxy (such as Nginx Proxy Manager), keep what it
+			// says about the visitor: their address, and the scheme and host
+			// they opened. From anyone else such claims are dropped, the same
+			// rule as for BadgARR's own pages (App.base).
+			trusted := a.trustedProxy(peerIP(pr.In))
+			if trusted {
+				pr.Out.Header["X-Forwarded-For"] = append([]string(nil), pr.In.Header["X-Forwarded-For"]...)
+			} else {
+				pr.Out.Header.Del("X-Real-Ip")
+			}
 			pr.SetXForwarded()
+			if trusted {
+				if p := strings.ToLower(firstValue(pr.In.Header.Get("X-Forwarded-Proto"))); p == "http" || p == "https" {
+					pr.Out.Header.Set("X-Forwarded-Proto", p)
+				}
+				if h := firstValue(pr.In.Header.Get("X-Forwarded-Host")); validHost(h) {
+					pr.Out.Header.Set("X-Forwarded-Host", h)
+				}
+			}
 			pr.Out.Header.Set(proxyLoopHeader, "1")
 			// Silo sees the address people opened, so the links it makes
 			// and its origin checks stay on the proxy.

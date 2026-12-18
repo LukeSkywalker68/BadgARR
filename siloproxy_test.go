@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -206,6 +207,56 @@ func TestSiloProxy(t *testing.T) {
 	siloSrv.Close()
 	if resp, body = getPage(t, proxy.URL+"/", true); resp.StatusCode != http.StatusBadGateway || !strings.Contains(body, "BADGARR_SILO_URL") {
 		t.Errorf("Silo down: %d %s", resp.StatusCode, body)
+	}
+}
+
+// Behind a trusted proxy (Nginx Proxy Manager, say) Silo still learns that
+// the visitor came over https to the address they opened; from an
+// untrusted caller such claims are dropped.
+func TestSiloProxyForwarded(t *testing.T) {
+	h := newHarness(t)
+	var got http.Header
+	var mu sync.Mutex
+	silo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		got = r.Header.Clone()
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, "{}")
+	}))
+	defer silo.Close()
+	h.app.cfg.SiloURL, _ = url.Parse(silo.URL)
+	proxy := httptest.NewServer(h.app.SiloProxy())
+	defer proxy.Close()
+	ask := func() http.Header {
+		req, _ := http.NewRequest("GET", proxy.URL+"/api/v2/me", nil)
+		req.Header.Set("X-Forwarded-For", "203.0.113.9")
+		req.Header.Set("X-Forwarded-Proto", "https")
+		req.Header.Set("X-Forwarded-Host", "silo-icons.example.com")
+		req.Header.Set("X-Real-Ip", "203.0.113.9")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		mu.Lock()
+		defer mu.Unlock()
+		return got
+	}
+
+	// The test client is on loopback, which BadgARR trusts by default.
+	f := ask()
+	if f.Get("X-Forwarded-Proto") != "https" || f.Get("X-Forwarded-Host") != "silo-icons.example.com" ||
+		f.Get("X-Forwarded-For") != "203.0.113.9, 127.0.0.1" || f.Get("X-Real-Ip") != "203.0.113.9" {
+		t.Errorf("trusted: %v", f)
+	}
+
+	// With other trusted proxies named, loopback is a stranger.
+	h.app.cfg.TrustedProxies = []netip.Prefix{netip.MustParsePrefix("10.9.9.9/32")}
+	f = ask()
+	if f.Get("X-Forwarded-Proto") != "http" || strings.Contains(f.Get("X-Forwarded-For"), "203.0.113.9") ||
+		f.Get("X-Real-Ip") != "" || f.Get("X-Forwarded-Host") == "silo-icons.example.com" {
+		t.Errorf("untrusted: %v", f)
 	}
 }
 
