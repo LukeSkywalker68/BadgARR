@@ -47,6 +47,12 @@ export function usePosters() {
   const [loaded, setLoaded] = useState(!me.user);
   useEffect(() => {
     let live = true;
+    // Signing out leaves no one's Silo titles on the page.
+    if (!me.user) {
+      setSilo([]);
+      setSamples(SAMPLES);
+      setLoaded(true);
+    }
     if (me.user)
       api.get<{ posters: PosterItem[] }>("/api/posters").then(
         (r) => live && (setSilo(r.posters), setLoaded(true)),
