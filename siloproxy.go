@@ -36,6 +36,9 @@ const (
 	proxyUserscriptPath = proxyPrefix + "silo-rating-icons.js"
 	maxProxyPage        = 4 << 20 // a page larger than this passes through without the scripts
 	maxUserscript       = 2 << 20
+	// proxyLoopHeader marks requests the proxy sends on. One that comes back
+	// to the proxy means BADGARR_SILO_URL points at the proxy itself.
+	proxyLoopHeader = "X-Badgarr-Silo-Proxy"
 )
 
 // userscriptURL is the Silo Rating Icons userscript at the commit BadgARR's
@@ -93,6 +96,7 @@ func (a *App) SiloProxy() http.Handler {
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
 			pr.SetXForwarded()
+			pr.Out.Header.Set(proxyLoopHeader, "1")
 			// Silo sees the address people opened, so the links it makes
 			// and its origin checks stay on the proxy.
 			pr.Out.Host = pr.In.Host
@@ -114,7 +118,13 @@ func (a *App) SiloProxy() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+proxySettingsPath, a.proxySettings)
 	mux.HandleFunc("GET "+proxyUserscriptPath, a.proxyUserscript)
-	mux.Handle("/", rp)
+	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(proxyLoopHeader) != "" {
+			http.Error(w, "BADGARR_SILO_URL points at BadgARR's own Silo proxy. Set it to Silo's own address, such as http://host.docker.internal:8090 (Silo's port, not 7980).", http.StatusLoopDetected)
+			return
+		}
+		rp.ServeHTTP(w, r)
+	}))
 	return mux
 }
 

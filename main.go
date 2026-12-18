@@ -14,6 +14,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/netip"
 	"os"
@@ -125,6 +126,9 @@ func run() error {
 		proxy = &http.Server{Addr: cfg.SiloProxyListen, Handler: app.SiloProxy(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
 		go func() { errc <- fmt.Errorf("silo proxy: %w", proxy.ListenAndServe()) }()
 		slog.Info("Silo proxy is running", "listen", cfg.SiloProxyListen, "silo", cfg.SiloURL.String())
+		if _, port, err := net.SplitHostPort(cfg.SiloProxyListen); err == nil && cfg.SiloURL.Port() == port {
+			slog.Warn("BADGARR_SILO_URL uses the Silo proxy's own port: set it to Silo's port (Silo's default is 8090)", "silo", cfg.SiloURL.String())
+		}
 	}
 	select {
 	case err := <-errc:

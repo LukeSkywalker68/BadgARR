@@ -209,6 +209,21 @@ func TestSiloProxy(t *testing.T) {
 	}
 }
 
+// A proxy pointed at itself answers at once with what to fix, rather than
+// calling itself until something gives out.
+func TestSiloProxyLoop(t *testing.T) {
+	h := newHarness(t)
+	proxy := httptest.NewUnstartedServer(nil)
+	h.app.cfg.SiloURL, _ = url.Parse("http://" + proxy.Listener.Addr().String())
+	proxy.Config.Handler = h.app.SiloProxy()
+	proxy.Start()
+	defer proxy.Close()
+	resp, body := getPage(t, proxy.URL+"/", true)
+	if resp.StatusCode != http.StatusLoopDetected || !strings.Contains(body, "Silo's own address") {
+		t.Fatalf("loop: %d %s", resp.StatusCode, body)
+	}
+}
+
 func TestSiloProxyConfig(t *testing.T) {
 	t.Setenv("BADGARR_SILO_URL", "http://host.docker.internal:8080/")
 	c, err := LoadConfig()
