@@ -15,7 +15,7 @@ export type ManyItem = { id: string; label: string; text: string; parts?: Part[]
 function light(d: Design) {
   const m = /^#([0-9a-f]{6})$/i.exec(d.bg1 || "");
   if (!m || d.bgo < 50) return false;
-  const n = parseInt(m[1], 16), [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255];
+  const n = Number.parseInt(m[1], 16), [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255];
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 160;
 }
 

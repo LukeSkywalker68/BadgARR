@@ -172,12 +172,30 @@ func (x *extraRatings) Lookup(ctx context.Context, items []badgekit.RatingsLooku
 
 // ---------- the cache
 
-// cached reads a kept answer from table (extra_ratings for MDBList's,
-// trakt_ratings for Trakt's own; both names are constants).
+// ratingsSQL are the queries of the two caches: extra_ratings for MDBList's
+// answers, trakt_ratings for Trakt's own.
+var ratingsSQL = map[string]struct{ get, put string }{
+	"extra_ratings": {
+		`SELECT data, fetched_at FROM extra_ratings WHERE key = ?`,
+		`INSERT INTO extra_ratings (key, data, fetched_at) VALUES (?, ?, ?)
+		ON CONFLICT(key) DO UPDATE SET data = excluded.data, fetched_at = excluded.fetched_at`,
+	},
+	"trakt_ratings": {
+		`SELECT data, fetched_at FROM trakt_ratings WHERE key = ?`,
+		`INSERT INTO trakt_ratings (key, data, fetched_at) VALUES (?, ?, ?)
+		ON CONFLICT(key) DO UPDATE SET data = excluded.data, fetched_at = excluded.fetched_at`,
+	},
+}
+
+// cached reads a kept answer from one of the caches (ratingsSQL).
 func (x *extraRatings) cached(ctx context.Context, table, key string) (map[string]badgekit.RatingScore, bool) {
+	q, ok := ratingsSQL[table]
+	if !ok {
+		return nil, false
+	}
 	var data string
 	var at int64
-	err := x.store.db.QueryRowContext(ctx, `SELECT data, fetched_at FROM `+table+` WHERE key = ?`, key).Scan(&data, &at) // NOSONAR: table is a constant
+	err := x.store.db.QueryRowContext(ctx, q.get, key).Scan(&data, &at)
 	if err != nil || time.Since(time.Unix(at, 0)) > ratingsCacheFor {
 		return nil, false
 	}
@@ -189,12 +207,12 @@ func (x *extraRatings) cached(ctx context.Context, table, key string) (map[strin
 }
 
 func (x *extraRatings) keep(ctx context.Context, table, key string, src map[string]badgekit.RatingScore) {
+	q, ok := ratingsSQL[table]
 	data, err := json.Marshal(src)
-	if err != nil {
+	if !ok || err != nil {
 		return
 	}
-	if _, err := x.store.db.ExecContext(ctx, `INSERT INTO `+table+` (key, data, fetched_at) VALUES (?, ?, ?)
-		ON CONFLICT(key) DO UPDATE SET data = excluded.data, fetched_at = excluded.fetched_at`, key, string(data), time.Now().Unix()); err != nil { // NOSONAR: table is a constant
+	if _, err := x.store.db.ExecContext(ctx, q.put, key, string(data), time.Now().Unix()); err != nil {
 		slog.Warn("extra ratings: cache", "err", err)
 	}
 }
