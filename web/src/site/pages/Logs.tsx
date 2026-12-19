@@ -13,7 +13,7 @@ type LogsState = { version: string; servers: ServerLogs[]; site?: Entry[] };
 
 const when = (t: string) => {
   const d = new Date(t);
-  return isNaN(+d) ? t : d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return Number.isNaN(d.getTime()) ? t : d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 };
 const LEVEL: Record<string, string> = { info: "INFO", warn: "WARN", error: "ERROR" };
 
