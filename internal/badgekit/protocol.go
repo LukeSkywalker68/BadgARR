@@ -81,6 +81,11 @@ type Apply struct {
 	// Look draws every badge image the standard way (RenderBadge); nil
 	// uploads images as they are, trimmed. Older plug-ins ignore it.
 	Look *Look `json:"look,omitempty"`
+	// BadgeOn turns badges on (true) or off (false) in Silo, whatever
+	// EnableBadges does; badges not named keep their state. On, a badge
+	// with no image shows Silo's own text badge. Plug-ins before 0.9.20
+	// ignore it.
+	BadgeOn map[string]bool `json:"badgeOn,omitempty"`
 }
 
 // SyncFormat is the version of SyncPayload; new fields keep it.

@@ -168,3 +168,39 @@ func TestCatalogNeedsProfile(t *testing.T) {
 		})
 	}
 }
+
+// A profile turns badges on or off; its switch wins over EnableBadges, and
+// a badge Silo has no entry for gets one in its default place.
+func TestMergeBadgeOn(t *testing.T) {
+	stored := `{"version":2,"preset":"pill","order":[],"items":{"hdr":{"enabled":true,"position":"top-left"},"request_status":{"enabled":true,"position":"top-left"}}}`
+	req := ApplyRequest{Apply: badgekit.Apply{
+		Assignments:  []badgekit.Assignment{{Target: "hdr|DV", Name: "DV", ImageURL: "https://x/dv.png"}},
+		EnableBadges: true,
+		BadgeOn:      map[string]bool{"hdr": false, "year": true, "request_status": false, "rating_nope": true},
+	}}
+	out, err := mergeDocument(stored, req, map[string]string{"https://x/dv.png": "dv.webp"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Items map[string]struct {
+			Enabled  bool   `json:"enabled"`
+			Position string `json:"position"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(out.encoded), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Items["hdr"].Enabled || doc.Items["request_status"].Enabled {
+		t.Errorf("turned off badges are on: %+v", doc.Items)
+	}
+	if y := doc.Items["year"]; !y.Enabled || y.Position != "bottom-left" {
+		t.Errorf("year: %+v", y)
+	}
+	if _, ok := doc.Items["rating_nope"]; ok {
+		t.Error("an unknown badge was written")
+	}
+	if !strings.Contains(out.summary, "Turned: HDR / Dolby Vision off, Request status off, Year on.") {
+		t.Errorf("summary: %q", out.summary)
+	}
+}

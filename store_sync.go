@@ -61,6 +61,9 @@ type ProfileData struct {
 	// image: the library's other common values get an invisible one
 	// (badgekit.HiddenValues), as Silo would draw their text.
 	ImageOnly []string `json:"imageOnly,omitempty"`
+	// BadgeOn turns badges on or off in Silo (badge id -> on); a badge not
+	// named is turned on when it gets an image (EnableBadges).
+	BadgeOn map[string]bool `json:"badgeOn,omitempty"`
 }
 
 type Profile struct {

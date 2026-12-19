@@ -36,6 +36,8 @@ export type Kit = {
   /** The listed languages, with the flag each is drawn with. */
   languages?: { code: string; name: string; flag: string }[];
   maxValueImages?: number;
+  /** Badges with no value images, which a profile only turns on or off. */
+  switches?: string[];
 };
 
 /** A value of an open badge on the user's Silo titles: how many have it, and a title's TMDB ID (studio and network logos). */
@@ -53,6 +55,8 @@ export type ProfileData = {
   look?: Look | null;
   /** Open badges shown only for values with an image (the others get an invisible one). */
   imageOnly?: string[];
+  /** Badges turned on (true) or off (false) in Silo; others follow the images. */
+  badgeOn?: Record<string, boolean>;
 };
 export type Profile = { id: number; name: string; packUrl: string; packName: string; data: ProfileData; updated: string };
 

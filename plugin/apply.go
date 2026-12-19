@@ -309,7 +309,7 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 			return res, errors.New("no badge image could be uploaded, so nothing was changed")
 		}
 	}
-	if len(refs) == 0 && req.StyleSize == 0 && len(req.Positions) == 0 {
+	if len(refs) == 0 && req.StyleSize == 0 && len(req.Positions) == 0 && len(req.BadgeOn) == 0 {
 		return res, nil
 	}
 
@@ -588,6 +588,38 @@ func mergeDocumentKeeping(stored string, req ApplyRequest, refs map[string]strin
 		}
 	}
 
+	// The profile's on and off switches win over EnableBadges. A badge Silo
+	// has no entry for yet gets one in its default place.
+	var turned []string
+	onBadges := make([]string, 0, len(req.BadgeOn))
+	for b := range req.BadgeOn {
+		onBadges = append(onBadges, b)
+	}
+	sort.Strings(onBadges)
+	for _, badge := range onBadges {
+		if badgekit.BadgeLabels[badge] == "" {
+			continue
+		}
+		on := req.BadgeOn[badge]
+		item, ok := items[badge].(map[string]any)
+		if !ok {
+			pos := badgekit.DefaultPositions[badge]
+			if p := req.Positions[badge]; badgekit.RatingPositions[p] {
+				pos = p
+			}
+			item = map[string]any{"enabled": !on, "position": pos}
+			items[badge] = item
+		}
+		if was, _ := item["enabled"].(bool); was != on {
+			item["enabled"] = on
+			state := "off"
+			if on {
+				state = "on"
+			}
+			turned = append(turned, badgekit.BadgeLabels[badge]+" "+state)
+		}
+	}
+
 	var summary []string
 	if len(assigned) > 0 {
 		summary = append(summary, fmt.Sprintf("Badge images: %s.", plural(len(assigned)-len(hidden), "badge value")))
@@ -595,6 +627,9 @@ func mergeDocumentKeeping(stored string, req ApplyRequest, refs map[string]strin
 	}
 	if len(moved) > 0 {
 		summary = append(summary, "Moved: "+strings.Join(moved, ", ")+".")
+	}
+	if len(turned) > 0 {
+		summary = append(summary, "Turned: "+strings.Join(turned, ", ")+".")
 	}
 	if req.StyleSize > 0 {
 		setStyleSize(doc, req.StyleSize)

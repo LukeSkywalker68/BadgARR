@@ -267,6 +267,10 @@ select.field { padding-right: 30px; appearance: none; cursor: pointer;
 .vkey .vname, .vkey .vsub { display: block; overflow: hidden; text-overflow: ellipsis; }
 .vkey .vname { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .vkey .vsub { margin-top: 2px; font-size: 11px; font-weight: 500; color: var(--muted); }
+.vrow.vswitch { grid-template-columns: minmax(0, 1fr) auto; }
+.place > span { white-space: nowrap; }
+.vrows.off { opacity: .5; }
+.place select.off { color: var(--muted); }
 .vimg { height: 34px; display: flex; align-items: center; justify-content: center; background: var(--screenDark); border-radius: 7px; padding: 0 8px; overflow: hidden; }
 .vimg .bimg { max-width: 100%; }
 .vrow .field { height: 34px; font-size: 13px; width: 100%; }

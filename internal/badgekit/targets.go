@@ -49,7 +49,23 @@ var BadgeLabels = map[string]string{
 	"studio":            "Studio",
 	"network":           "Network",
 	"show_status":       "Show status",
+	// Badges with no value images, which a profile can only turn on or off
+	// (SwitchBadges).
+	"resolution_hdr":       "Resolution + HDR",
+	"resolution_hdr_audio": "Resolution + HDR + Audio",
+	"multi_audio":          "Multi-audio",
+	"multi_sub":            "Subtitles",
+	"advisory_age":         "Advisory age",
+	"year":                 "Year",
+	"runtime":              "Runtime",
+	"request_status":       "Request status",
+	"availability":         "Availability",
 }
+
+// SwitchBadges are the badges a profile only turns on or off, in the order
+// the profile page lists them.
+var SwitchBadges = []string{"resolution_hdr", "resolution_hdr_audio", "multi_audio", "multi_sub", "year", "runtime",
+	"advisory_age", "request_status", "availability"}
 
 // LegacyBadges are the badges plug-ins before 0.9.15 know; the website
 // sends those plug-ins nothing for the others.
@@ -76,11 +92,21 @@ var DefaultPositions = map[string]string{
 	"edition":        "bottom-left",
 	"aspect_ratio":   "bottom-right",
 	// web/src/lib/overlays/registry/{ratings,metadata,ribbons}.ts
-	"content_rating":    "top-left",
+	"content_rating":    "bottom-right",
 	"original_language": "bottom-left",
 	"studio":            "bottom-right",
 	"network":           "bottom-right",
 	"show_status":       "right-edge",
+
+	"resolution_hdr":       "top-left",
+	"resolution_hdr_audio": "top-left",
+	"multi_audio":          "bottom-right",
+	"multi_sub":            "bottom-right",
+	"advisory_age":         "bottom-right",
+	"year":                 "bottom-left",
+	"runtime":              "bottom-left",
+	"request_status":       "top-left",
+	"availability":         "top-left",
 }
 
 func t(badge, key string, samples []string, aliases ...string) Target {

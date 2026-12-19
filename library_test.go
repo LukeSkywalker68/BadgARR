@@ -278,3 +278,41 @@ func TestProfileDataJSON(t *testing.T) {
 		}
 	}
 }
+
+// A profile's on and off switches are checked and reach plug-ins.
+func TestBadgeOnSwitches(t *testing.T) {
+	h := newHarness(t)
+	c := newClient()
+	h.signIn(c, "owner@x.test")
+	if st, _ := h.do(c, "POST", "/api/profiles", `{"name":"Bad","data":{"assignments":[],"badgeOn":{"nope":true}}}`, true); st != 422 {
+		t.Errorf("unknown badge accepted: %d", st)
+	}
+	st, prof := h.do(c, "POST", "/api/profiles", `{"name":"Switches","data":{"assignments":[],"badgeOn":{"year":true,"hdr":false}}}`, true)
+	if st != 200 {
+		t.Fatalf("profile: %d %v", st, prof)
+	}
+	_, srv := h.do(c, "POST", "/api/servers", fmt.Sprintf(`{"name":"Den","profileId":%d}`, int64(prof["id"].(float64))), true)
+	link := strings.Replace(srv["link"].(string), "http://localhost:7979", h.srv.URL, 1)
+	get := func(agent string) any {
+		req, _ := http.NewRequest("GET", link, nil)
+		req.Header.Set("User-Agent", agent)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var p map[string]any
+		json.NewDecoder(resp.Body).Decode(&p)
+		return p["apply"].(map[string]any)["badgeOn"]
+	}
+	if got := fmt.Sprint(get("silo-plugin-badgarr/0.9.20")); got != "map[hdr:false year:true]" {
+		t.Errorf("0.9.20: %s", got)
+	}
+	if got := get("silo-plugin-badgarr/0.9.14"); got != nil {
+		t.Errorf("0.9.14 got switches: %v", got)
+	}
+	_, kit := h.do(c, "GET", "/api/targets", "", false)
+	if fmt.Sprint(kit["switches"]) != "[resolution_hdr resolution_hdr_audio multi_audio multi_sub year runtime advisory_age request_status availability]" {
+		t.Errorf("kit switches: %v", kit["switches"])
+	}
+}

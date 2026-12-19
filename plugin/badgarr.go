@@ -744,7 +744,7 @@ func (s *Syncer) apply(ctx context.Context, p *badgekit.SyncPayload, f fence) ap
 	if strings.TrimSpace(req.PackName) == "" {
 		req.PackName = "BadgARR"
 	}
-	if len(req.Assignments) == 0 && req.BadgeSize == 0 && req.Ratings == nil && len(req.Positions) == 0 {
+	if len(req.Assignments) == 0 && req.BadgeSize == 0 && req.Ratings == nil && len(req.Positions) == 0 && len(req.BadgeOn) == 0 {
 		return applyOutcome{ok: true, msg: "The profile gives no Silo badge value an image and leaves the size, places and rating badges as they are; nothing to change."}
 	}
 	if err := req.validate(); err != nil {

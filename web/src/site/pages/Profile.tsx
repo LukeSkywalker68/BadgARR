@@ -133,6 +133,17 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
   });
   const [positions, setPositions] = useState<Record<string, string>>(d.positions || {});
   const [imageOnly, setImageOnly] = useState<string[]>(d.imageOnly || []);
+  const [badgeOn, setBadgeOn] = useState<Record<string, boolean>>(d.badgeOn || {});
+  /** onBadgeOn sets a badge on, off, or (undefined) back to following its images. */
+  const onBadgeOn = (badge: string, on: boolean | undefined) => {
+    setBadgeOn((cur) => {
+      const next = { ...cur };
+      if (on === undefined) delete next[badge];
+      else next[badge] = on;
+      return next;
+    });
+    touched();
+  };
   const [look, setLook] = useState<Look | null>(d.look || null);
   const [showAll, setShowAll] = useState(false);
   // The value whose badge is being made in the maker.
@@ -247,6 +258,7 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
   const posterBadges: PosterBadge[] = [];
   const placeOf = (badge: string) => positions[badge] || kit.defaultPositions[badge] || "top-left";
   for (const badge of kit.order) {
+    if (badgeOn[badge] === false) continue; // turned off in Silo
     const t = kit.targets.find((t) => t.badge === badge && assigned[badge + "|" + t.key]);
     if (!t) continue;
     const a = assigned[badge + "|" + t.key];
@@ -270,7 +282,7 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
     try {
       const drawnRatings = manageRatings ? await withRatingLogos(ratings, kit.ratings, setSaveMsg) : ratings;
       const saved = await api.put<Profile>("/api/profiles/" + prof.id, profileBody(name, prof.packUrl, prof.packName,
-        { assignments: list, ...opts, badgeSize: manageSize ? level : 0, manageRatings, ratings: drawnRatings, positions, look, imageOnly }));
+        { assignments: list, ...opts, badgeSize: manageSize ? level : 0, manageRatings, ratings: drawnRatings, positions, look, imageOnly, badgeOn }));
       const drawFailed = failed.length ? ` ${failed.length} SVG badge(s) could not be drawn: ${failed.join("; ")}` : "";
       if (edits.current === started) {
         setAssigned(Object.fromEntries(saved.data.assignments.map((a) => [a.target, a])));
@@ -383,6 +395,7 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
             onMake={(id, t) => setMaking({ id, label: t.label || t.key, text: textOf(t), parts: partsOf(t.badge, t) })}
             onMakeMany={makeMany} counts={counts}
             onUsePack={(ids) => ids.forEach((id) => setValue(id, suggested[id][0]))}
+            badgeOn={badgeOn} onBadgeOn={onBadgeOn} enableBadges={opts.enableBadges}
             imageOnly={imageOnly} onImageOnly={(badge, on) => (setImageOnly((cur) => (on ? [...cur.filter((b) => b !== badge), badge] : cur.filter((b) => b !== badge))), touched())}
             placeOf={placeOf} onPlace={(badge, pos) => (setPositions((p) => ({ ...p, [badge]: pos })), touched())} />
         </div>
@@ -424,11 +437,12 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
   );
 }
 
-function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look, onMake, onMakeMany, counts, imageOnly, onImageOnly, onUsePack }: {
+function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look, onMake, onMakeMany, counts, imageOnly, onImageOnly, onUsePack, badgeOn, onBadgeOn, enableBadges }: {
   kit: Kit; assigned: Record<string, Assignment>; suggested: Record<string, string[]>; look: Look | null;
   counts: Record<string, LibraryValue>;
   imageOnly: string[]; onImageOnly: (badge: string, on: boolean) => void;
   onUsePack: (targets: string[]) => void;
+  badgeOn: Record<string, boolean>; onBadgeOn: (badge: string, on: boolean | undefined) => void; enableBadges: boolean;
   onMake: (target: string, t: Kit["targets"][number]) => void;
   onMakeMany: (badge: string, ts: Kit["targets"]) => void;
   choices: { name: string; imageURL: string; plate?: Plate }[]; showAll: boolean; onChange: (target: string, imageURL: string) => void;
@@ -476,6 +490,8 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
                 <input type="checkbox" checked={imageOnly.includes(badge)} onChange={(e) => onImageOnly(badge, e.target.checked)} /> Hide values without an image
               </label>
             )}
+            <OnInSilo badge={badge} label={kit.badges[badge] || badge} badgeOn={badgeOn} onBadgeOn={onBadgeOn}
+              auto={enableBadges && list.some((t) => assigned[badge + "|" + t.key]) ? "On (it has images)" : "As Silo has it"} />
             <label className="place">
               <span>Place</span>
               <select className="field" value={placeOf(badge)} onChange={(e) => onPlace(badge, e.target.value)} aria-label={(kit.badges[badge] || badge) + " place on posters"}>
@@ -483,7 +499,7 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
               </select>
             </label>
           </div>
-          <div className="vrows">
+          <div className={"vrows" + (badgeOn[badge] === false ? " off" : "")}>
             {list.map((t) => {
               const id = badge + "|" + t.key, cur = assigned[id];
               const sug = new Set(suggested[id] || []);
@@ -525,5 +541,41 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
       Studio and Network list your Silo's own studios and networks, with the number of titles: the BadgARR plug-in 0.9.15 or later sends them with its poster samples.
     </p>
   );
-  return panels.length ? <>{panels}{noLibrary}</> : <><div className="empty">No Silo value has a badge yet. Turn on <b>Show every Silo value</b> to pick some.</div>{noLibrary}</>;
+  // Silo's badges with no value images: only on or off.
+  const switches = (kit.switches || []).filter((b) => kit.badges[b]);
+  const others = switches.length > 0 && (
+    <section className="panel" key="switches">
+      <div className="phd">
+        <h2>Other Silo badges</h2>
+        <span className="sub">No images: Silo draws them itself</span>
+      </div>
+      <div className="vrows">
+        {switches.map((b) => (
+          <div className="vrow vswitch" key={b}>
+            <span className="vkey"><span className="vname">{kit.badges[b]}</span></span>
+            <OnInSilo badge={b} label={kit.badges[b]} badgeOn={badgeOn} onBadgeOn={onBadgeOn} auto="As Silo has it" />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+  return panels.length ? <>{panels}{others}{noLibrary}</> : <><div className="empty">No Silo value has a badge yet. Turn on <b>Show every Silo value</b> to pick some.</div>{others}{noLibrary}</>;
+}
+
+/** OnInSilo turns a badge on or off in Silo, or leaves it to follow its images (auto names what that does). */
+function OnInSilo({ badge, label, badgeOn, onBadgeOn, auto }: {
+  badge: string; label: string; badgeOn: Record<string, boolean>; onBadgeOn: (badge: string, on: boolean | undefined) => void; auto: string;
+}) {
+  const value = badge in badgeOn ? (badgeOn[badge] ? "on" : "off") : "";
+  return (
+    <label className="place">
+      <span>In Silo</span>
+      <select className={"field" + (value === "off" ? " off" : "")} value={value} aria-label={label + " on or off in Silo"}
+        onChange={(e) => onBadgeOn(badge, e.target.value === "" ? undefined : e.target.value === "on")}>
+        <option value="">{auto}</option>
+        <option value="on">On</option>
+        <option value="off">Off</option>
+      </select>
+    </label>
+  );
 }

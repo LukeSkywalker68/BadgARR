@@ -976,7 +976,7 @@ func TestApplySizeAndRatings(t *testing.T) {
 		t.Fatalf("metrics: %v", m)
 	}
 	badges := cur["badges"].([]any)
-	if len(badges) != len(badgekit.BadgeOrder) {
+	if len(badges) != len(badgekit.BadgeLabels) { // every badge, the switch-only ones too
 		t.Fatalf("%d badges", len(badges))
 	}
 	first := badges[0].(map[string]any)

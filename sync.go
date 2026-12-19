@@ -42,6 +42,7 @@ func (a *App) getTargets(w http.ResponseWriter, r *http.Request) {
 		"cornerLimit": badgekit.CornerLimit, "railLimit": badgekit.RailLimit,
 		"lookChoices": badgekit.LookChoices,
 		"open":        badgekit.OpenBadges, "languages": badgekit.Languages, "maxValueImages": badgekit.MaxValueImages,
+		"switches": badgekit.SwitchBadges,
 	})
 }
 
@@ -228,6 +229,11 @@ func validateProfile(p *Profile) error {
 		}
 		if !badgekit.RatingPositions[pos] {
 			return fmt.Errorf("%s: unknown position %q", BadgeLabels[badge], pos)
+		}
+	}
+	for badge := range p.Data.BadgeOn {
+		if BadgeLabels[badge] == "" {
+			return fmt.Errorf("unknown badge %q", badge)
 		}
 	}
 	return validateRatings(p.Data.Ratings, p.Data.ManageRatings)
@@ -578,7 +584,7 @@ func (a *App) buildPayload(ctx context.Context, v *Server, plugin string) (*Sync
 				PackName: p.Name, Source: p.PackURL, Assignments: p.Data.Assignments,
 				ReplaceExisting: p.Data.ReplaceExisting, EnableBadges: p.Data.EnableBadges, FillCombined: p.Data.FillCombined,
 				BadgeSize: p.Data.BadgeSize, Positions: p.Data.Positions,
-				Look: p.Data.Look,
+				Look: p.Data.Look, BadgeOn: p.Data.BadgeOn,
 			}
 			if p.Data.ManageRatings {
 				out.Apply.Ratings = append([]RatingSetting{}, p.Data.Ratings...)
@@ -598,6 +604,7 @@ func (a *App) buildPayload(ctx context.Context, v *Server, plugin string) (*Sync
 			}
 			if legacyPlugin(plugin) {
 				out.Apply.Assignments, out.Apply.Positions = legacyOnly(out.Apply.Assignments, out.Apply.Positions)
+				out.Apply.BadgeOn = nil // plug-ins before 0.9.15 know none of it
 			} else if len(p.Data.ImageOnly) > 0 && !pluginBefore(plugin, 0, 9, 16) {
 				hidden, err := a.hiddenValues(ctx, v, p.Data.ImageOnly, out.Apply.Assignments)
 				if err != nil {

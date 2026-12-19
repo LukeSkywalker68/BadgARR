@@ -169,7 +169,12 @@ In the profile editor you can:
   not in each profile.
 - **Pick each value's badge**: every Silo value (2160p, DV, Atmos, …) has its own row. Choose a
   badge, or **Silo's own text badge**. **Show every Silo value** lists the ones the pack has no
-  badge for, too. **Place** puts the whole group in a corner or on an edge.
+  badge for, too. **Place** puts the whole group in a corner or on an edge. **In Silo** turns the
+  badge on or off in Silo; left as it is, a badge with images is turned on (with **Turn on badges
+  that get an image**) and one without is left as Silo has it. **Other Silo badges** has the same
+  switch for Silo's badges that take no images: Year, Runtime, Request status, Availability,
+  Subtitles, Multi-audio, Advisory age and the combined Resolution + HDR badges (plug-in 0.9.20 or
+  later).
 - **Age rating, Language, Studio, Network and Show status**: Silo's badges beyond the file's
   details. Age rating, Language, Studio and Network list the values your own library has, with
   how many titles have each, most first: the BadgARR plug-in (0.9.15 or later) reads them from
