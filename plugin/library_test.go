@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/hashicorp/go-hclog"
 
 	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 )
@@ -202,5 +205,36 @@ func TestMergeBadgeOn(t *testing.T) {
 	}
 	if !strings.Contains(out.summary, "Turned: HDR / Dolby Vision off, Request status off, Year on.") {
 		t.Errorf("summary: %q", out.summary)
+	}
+}
+
+// The plug-in's log lines are kept from Info up and sent to its BadgARR.
+func TestPluginLogs(t *testing.T) {
+	ring := badgekit.NewLogRing(10)
+	sink := ringSink{ring}
+	sink.Accept("badgarr", hclog.Debug, "not kept")
+	sink.Accept("badgarr", hclog.Info, "badgarr profile applied", "profile", "FR Neon", "assignments", 58)
+	sink.Accept("badgarr", hclog.Warn, "no poster samples for BadgARR", "error", "Silo answered 422: the X-Profile-Id header is required")
+	all := ring.All()
+	if len(all) != 2 || all[0].Msg != `badgarr profile applied profile="FR Neon" assignments=58` || all[1].Level != "warn" {
+		t.Fatalf("ring: %+v", all)
+	}
+	var got badgekit.LogReport
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/sync/bgr_x/logs" || r.Method != http.MethodPost {
+			http.NotFound(w, r)
+			return
+		}
+		json.NewDecoder(r.Body).Decode(&got)
+		io.WriteString(w, `{"message":"Thanks."}`)
+	}))
+	defer site.Close()
+	s := &Syncer{http: &http.Client{Timeout: 5 * time.Second}}
+	if err := s.sendLogs(context.Background(), site.URL+"/sync/bgr_x", all); err != nil || len(got.Entries) != 2 {
+		t.Fatalf("send: %v %+v", err, got)
+	}
+	var se *statusError
+	if err := s.sendLogs(context.Background(), site.URL+"/sync/bgr_gone", all); !errors.As(err, &se) || se.code != http.StatusNotFound {
+		t.Errorf("an older BadgARR: %v", err)
 	}
 }

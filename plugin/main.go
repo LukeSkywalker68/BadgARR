@@ -32,6 +32,8 @@ import (
 	sdkruntime "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/runtime"
 	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/runtimedefault"
 	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/runtimehost"
+
+	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 )
 
 // version is set at build time: -ldflags "-X main.version=1.2.3".
@@ -635,7 +637,10 @@ func (r *routesServer) badgeImage(ctx context.Context, ref string) *pluginv1.Han
 }
 
 func main() {
-	logger := hclog.New(&hclog.LoggerOptions{Name: "badgarr"})
+	// The log lines also go to BadgARR's Logs page (logs.go).
+	logRing := badgekit.NewLogRing(badgekit.MaxLogEntries)
+	logger := hclog.NewInterceptLogger(&hclog.LoggerOptions{Name: "badgarr"})
+	logger.RegisterSink(ringSink{logRing})
 	manifest, err := loadManifest()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "load manifest: %v\n", err)
@@ -654,6 +659,7 @@ func main() {
 		return
 	}
 	rt := newRuntime(manifest, hostStore{}, logger)
+	rt.syncer.logs = logRing
 	go rt.syncer.Run(context.Background())
 	sdkruntime.Serve(sdkruntime.ServeConfig{
 		Logger: logger,

@@ -78,6 +78,10 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
   your choices into the Silo Rating Icons userscript. Metacritic, Letterboxd and Trakt scores come
   from the [Extra Ratings](https://github.com/jonatronnn/silo-extra-ratings) plug-in.
 - **Placement**: put each group of badges in a corner or on an edge of the poster.
+- **Logs**: one page with what went wrong: each Silo server's plug-in lines, the requests that
+  failed in your browser (naming a firewall such as CrowdSec when it refused one), and, for admins,
+  BadgARR's own lines. Keys, sign-in codes, sync links and email names are hidden. Copy or download
+  them for a bug report.
 - **On or off in Silo**: each badge can be turned on or off from the profile (**In Silo**), and
   so can Silo's badges that take no images (Year, Runtime, Request status, Subtitles, …).
 

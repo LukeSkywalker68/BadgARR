@@ -13,6 +13,7 @@ import { Settings } from "./pages/Settings";
 import { RatingIconsPage } from "./pages/RatingIcons";
 import { PairPage } from "./pages/Pair";
 import { Studio } from "./pages/Studio";
+import { LogsPage } from "./pages/Logs";
 
 export function App() {
   const [me, setMe] = useState<Me | null>(null);
@@ -29,13 +30,14 @@ export function App() {
   );
 }
 
-type Tab = "packs" | "favorites" | "studio" | "profiles" | "ratings" | "settings";
+type Tab = "packs" | "favorites" | "studio" | "profiles" | "ratings" | "logs" | "settings";
 
 function tabOf(h: string): Tab {
   if (h === "#/favorites") return "favorites";
   if (h.startsWith("#/profile")) return "profiles";
   if (h.startsWith("#/studio")) return "studio";
   if (h.startsWith("#/ratings")) return "ratings";
+  if (h.startsWith("#/logs")) return "logs";
   if (["#/settings", "#/account", "#/signin", "#/servers", "#/pair"].some((p) => h.startsWith(p))) return "settings";
   return "packs";
 }
@@ -61,6 +63,7 @@ function route(h: string) {
   if (path === "/signin") return <SignIn error={params.get("error") || ""} />;
   if (path === "/settings" || path === "/account") return <Settings />;
   if (path === "/ratings") return <RatingIconsPage />;
+  if (path === "/logs") return <LogsPage />;
   if (path === "/profiles") return <Profiles />;
   if (path === "/studio") return <Studio />;
   if ((m = path.match(/^\/profile\/(\d+)$/))) return <ProfileEditor key={m[1]} id={+m[1]} />;
@@ -79,6 +82,7 @@ const NAV: { tab: Tab; href: string; icon: IconName; label: string; short: strin
   { tab: "studio", href: "#/studio", icon: "studio", label: "Studio", short: "Studio" },
   { tab: "profiles", href: "#/profiles", icon: "profiles", label: "Profiles", short: "Profiles" },
   { tab: "ratings", href: "#/ratings", icon: "ratings", label: "Rating Icons", short: "Ratings" },
+  { tab: "logs", href: "#/logs", icon: "logs", label: "Logs", short: "Logs" },
   { tab: "settings", href: "#/settings", icon: "settings", label: "Settings", short: "Settings" },
 ];
 

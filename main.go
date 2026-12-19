@@ -63,7 +63,7 @@ type App struct {
 }
 
 func main() {
-	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, nil)))
+	slog.SetDefault(slog.New(newRingHandler(slog.NewTextHandler(os.Stdout, nil), siteLogs)))
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		os.Exit(healthcheck())
 	}
@@ -231,6 +231,7 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("GET /api/pair", requireUser(a.getPairing))
 	mux.HandleFunc("GET /api/posters", requireUser(a.listPosters))
 	mux.HandleFunc("GET /api/library", requireUser(a.getLibrary))
+	mux.HandleFunc("GET /api/logs", requireUser(a.getLogs))
 	mux.HandleFunc("GET /api/logo", requireUser(a.logo))
 	mux.HandleFunc("GET /api/rating-icons", requireUser(a.getRatingIcons))
 	mux.HandleFunc("PUT /api/rating-icons", requireUser(a.saveRatingIcons))
@@ -245,6 +246,7 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("GET /sync/{token}", a.syncGet)
 	mux.HandleFunc("POST /sync/{token}/report", a.syncReport)
 	mux.HandleFunc("POST /sync/{token}/samples", a.syncSamples)
+	mux.HandleFunc("POST /sync/{token}/logs", a.syncLogs)
 	mux.HandleFunc("POST /sync/{token}/ratings", a.syncRatings)
 	mux.HandleFunc("GET /rating-icons/{file}", a.ratingIconsAddon)
 	mux.HandleFunc("POST /pair/start", a.pairStart)

@@ -723,3 +723,17 @@ button.url:hover svg { opacity: 1; }
   .ri-badge { grid-template-columns: minmax(0, 1fr); }
   .ri-badge-ctl { grid-column: 1; grid-row: auto; flex-wrap: wrap; }
 }
+
+/* Logs page */
+.log-server { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+.log-server:first-of-type { border-top: 0; }
+.log-server h3 { margin: 0; font-size: 15px; }
+.log-list { max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: var(--rs); background: var(--bg2); }
+.log-row { display: grid; grid-template-columns: 150px 52px minmax(0, 1fr); gap: 10px; padding: 5px 10px; border-bottom: 1px solid var(--line); font: 12px/1.45 var(--mono); }
+.log-row:last-child { border-bottom: 0; }
+.log-time { color: var(--muted); white-space: nowrap; }
+.log-lv { font-weight: 700; color: var(--muted); }
+.log-msg { overflow-wrap: anywhere; white-space: pre-wrap; }
+.log-row.lv-warn .log-lv { color: #f5b942; }
+.log-row.lv-error .log-lv { color: #ff6b6b; }
+.log-row.lv-error { background: rgba(255, 80, 80, .06); }

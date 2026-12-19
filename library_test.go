@@ -1,13 +1,16 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 )
@@ -314,5 +317,68 @@ func TestBadgeOnSwitches(t *testing.T) {
 	_, kit := h.do(c, "GET", "/api/targets", "", false)
 	if fmt.Sprint(kit["switches"]) != "[resolution_hdr resolution_hdr_audio multi_audio multi_sub year runtime advisory_age request_status availability]" {
 		t.Errorf("kit switches: %v", kit["switches"])
+	}
+}
+
+// The Logs page: a plug-in's lines reach its owner, this BadgARR's own
+// lines reach admins only, and secrets never show.
+func TestLogsPage(t *testing.T) {
+	h := newHarness(t)
+	owner, friend := newClient(), newClient()
+	h.signIn(owner, "owner@x.test") // the first account is the admin
+	h.signIn(friend, "friend@x.test")
+	_, srv := h.do(owner, "POST", "/api/servers", `{"name":"Den"}`, true)
+	link := strings.Replace(srv["link"].(string), "http://localhost:7979", h.srv.URL, 1)
+	post := func(body string) int {
+		resp, err := http.Post(link+"/logs", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if st := post(`{"entries":[{"time":"2026-12-19T01:00:00Z","level":"warn","msg":"no poster samples for BadgARR: error=\"Silo answered 422\""},
+	  {"time":"2026-12-19T01:01:00Z","level":"info","msg":"sync link http://x/sync/bgr_secretTOKEN123 apikey=abc"}]}`); st != 200 {
+		t.Fatalf("logs: %d", st)
+	}
+	if st := post(`{"entries":[{"level":"error","msg":"apply failed"}]}`); st != 200 {
+		t.Fatalf("logs again: %d", st)
+	}
+	if st := post(`not json`); st != 400 {
+		t.Errorf("bad body: %d", st)
+	}
+	// This BadgARR's own line, with a sign-in code in it.
+	_ = newRingHandler(slog.NewTextHandler(io.Discard, nil), siteLogs).Handle(context.Background(), slog.NewRecord(time.Now(), slog.LevelDebug, "debug lines are not kept", 0))
+	slog.New(newRingHandler(slog.NewTextHandler(io.Discard, nil), siteLogs)).Warn("no SMTP server set", "to", "someone@example.com", "code", "654321")
+
+	st, got := h.do(owner, "GET", "/api/logs", "", false)
+	if st != 200 {
+		t.Fatalf("logs page: %d", st)
+	}
+	servers := got["servers"].([]any)
+	entries := servers[0].(map[string]any)["entries"].([]any)
+	var msgs []string
+	for _, e := range entries {
+		msgs = append(msgs, e.(map[string]any)["level"].(string)+": "+e.(map[string]any)["msg"].(string))
+	}
+	all := strings.Join(msgs, " | ")
+	if len(entries) != 3 || !strings.Contains(all, "warn: no poster samples") || !strings.Contains(all, "error: apply failed") ||
+		strings.Contains(all, "secretTOKEN") || strings.Contains(all, "apikey=abc") {
+		t.Errorf("server lines: %s", all)
+	}
+	site, ok := got["site"].([]any)
+	if !ok {
+		t.Fatal("the admin sees no site lines")
+	}
+	var siteText []string
+	for _, e := range site {
+		siteText = append(siteText, e.(map[string]any)["msg"].(string))
+	}
+	joined := strings.Join(siteText, " | ")
+	if strings.Contains(joined, "654321") || strings.Contains(joined, "someone@") || !strings.Contains(joined, "no SMTP server set") || strings.Contains(joined, "debug lines") {
+		t.Errorf("site lines show a secret or lack the line: %s", joined)
+	}
+	if _, got := h.do(friend, "GET", "/api/logs", "", false); got["site"] != nil || len(got["servers"].([]any)) != 0 {
+		t.Errorf("another user sees: %v", got)
 	}
 }

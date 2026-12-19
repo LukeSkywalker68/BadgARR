@@ -137,6 +137,13 @@ type Syncer struct {
 	// library reads the library values sent with them (nil: none).
 	library  func(context.Context, *SiloClient) map[string][]badgekit.LibraryValue
 	sampling bool
+
+	// logs are the plug-in's recent log lines (nil: none are sent);
+	// logsMark is how far they were sent, logsNext when to send next.
+	logs        *badgekit.LogRing
+	logsMark    uint64
+	logsNext    time.Time
+	sendingLogs bool
 }
 
 func newSyncer(rt *runtimeServer, jobs *jobStore, store stateStore, logger hclog.Logger) *Syncer {
@@ -543,8 +550,10 @@ func (s *Syncer) SyncOnce(ctx context.Context, force bool) {
 		finish(false, err.Error())
 		return
 	}
-	// After a good check, BadgARR gets fresh poster samples now and then.
+	// After a good check, BadgARR gets fresh poster samples now and then,
+	// and the plug-in's new log lines.
 	defer s.maybeSamples(f, force)
+	defer s.maybeSendLogs(f)
 
 	// waitRetry ends a check that found the profile unchanged while a
 	// failed apply waits for its retry: the failure stays shown.

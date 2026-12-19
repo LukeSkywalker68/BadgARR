@@ -319,6 +319,13 @@ shape and border, then **Apply** it or **Customize first**.
 
 ## If something is wrong
 
+Open **Logs** in the sidebar first. It shows each Silo server's last sync and the lines its
+plug-in sent (plug-in 0.9.21 or later), the requests that failed in this browser (with what
+refused them: a firewall such as CrowdSec in front of BadgARR, or BadgARR itself), and, for
+admins, BadgARR's own lines since it started. **Problems only** hides the rest; **Copy** and
+**Download** give it all as text for a bug report, with keys, sign-in codes, sync links and email
+names hidden.
+
 | What you see | What to do |
 | --- | --- |
 | BadgARR keeps restarting with a host folder as `/data` | The container runs as UID `65532`. Run `sudo chown 65532:65532` on the folder, or use a named volume. |
