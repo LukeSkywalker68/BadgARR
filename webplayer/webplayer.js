@@ -479,7 +479,8 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     for (var i = 0; i < old.length; i++) {
       var o = old[i];
       // Right above the ratings row, or last in the facts when there is none.
-      var placed = row ? !!o.nextElementSibling && o.nextElementSibling.isSameNode(row) : !!facts && o.parentElement === facts && !o.nextElementSibling;
+      var next = o.nextElementSibling;
+      var placed = row ? !!next && next.isSameNode(row) : !!facts && !next && !!o.parentElement && o.parentElement.isSameNode(facts);
       if (!keep && placed && o.getAttribute("data-sig") === sig) keep = o;
       else o.remove();
     }
