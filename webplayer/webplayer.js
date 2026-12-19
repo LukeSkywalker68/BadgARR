@@ -370,7 +370,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   }
 
   function text(v) {
-    return typeof v === "string" ? v.trim() : typeof v === "number" && isFinite(v) ? String(v) : "";
+    return typeof v === "string" ? v.trim() : typeof v === "number" && Number.isFinite(v) ? String(v) : "";
   }
 
   function firstText(list) {
@@ -478,7 +478,8 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     var keep = null;
     for (var i = 0; i < old.length; i++) {
       var o = old[i];
-      var placed = row ? o.nextElementSibling === row : !!facts && o.parentElement === facts && !o.nextElementSibling;
+      // Right above the ratings row, or last in the facts when there is none.
+      var placed = row ? !!o.nextElementSibling && o.nextElementSibling.isSameNode(row) : !!facts && o.parentElement === facts && !o.nextElementSibling;
       if (!keep && placed && o.getAttribute("data-sig") === sig) keep = o;
       else o.remove();
     }
