@@ -275,6 +275,11 @@ top shows your choices on two made-up titles, in the web player and on a poster.
   each score, its scale (74%, 67/100, 3.0/5) and the votes behind it. **Overall icon size** sets
   its size too. With Reception, a movie's poster lines up with the top of its title logo, as on
   MDBList.
+- **Badges above the ratings** (**Show** or **Hide**): on a title page, right above the ratings,
+  the images your profile gives the title's values in Silo's poster badges (4K DV, Atmos, PG-13,
+  its studio or network, a show's status), the same ones its poster uses. Only badges turned on
+  with an image for the value show, and a combined badge (Resolution + HDR) stands for its parts,
+  as on posters. Silo's own chips stay. They follow **Overall icon size** too.
 - **Badges**: Certified Fresh, Verified Hot and Metacritic Must-See from a score you choose, and
   the IMDb Top 250 rank. With Reception, the Top 250 rank and Must-See (Must-Watch on a series)
   sit on a line of their own, named.

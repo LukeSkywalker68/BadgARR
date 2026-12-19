@@ -16,19 +16,31 @@
 //   page the poster's top then lines up with the title's, as on MDBList
 //   (Silo lines its bottom up with the buttons', so a taller block moved it
 //   down).
+// - Badges (unless turned off): on a title page, right above the ratings,
+//   the poster badge images Silo has for the title's values (2160p, DV,
+//   Atmos, PG-13, a studio or network logo...), as set by the BadgARR
+//   profile: Silo's own poster badge settings (the profile's, or the
+//   server's) and the title's values, read as Silo's own page loads them.
+//   Only badges turned on with an image for the value show; a combined
+//   badge (Resolution + HDR...) stands for its parts, as on posters.
 //
 // Called as badgarrWebPlayer(SETTINGS, onSilo, OPTS): SETTINGS are BadgARR's
 // saved rating icons (the userscript's own stored settings win, as they
 // include changes made in its panel); onSilo says the page is known to be
 // Silo, else it starts only once the page shows itself to be Silo; OPTS holds
-// the look ("row" or "reception") and BadgARR's own icons as data: URIs.
+// the look ("row" or "reception"), titleBadges (false turns the badges off)
+// and BadgARR's own icons as data: URIs.
 function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   "use strict";
   var KEY = "silo-rating-icons:settings";
   var TOP250_KEY = "silo-rating-icons:top250";
   var ITEM_URL = /\/api\/v2\/catalog\/items\/([^/?#]+)(?:[?#]|$)/;
+  var CONFIG_URL = /\/api\/v2\/settings\/overlay-config(?:[?#]|$)/;
+  var EFFECTIVE_URL = /\/api\/v2\/settings\/values\/effective(?:[?#]|$)/;
+  var BADGES_KEY = "badgarr:poster-badges";
   var SCORE = /^\d+(?:[.,]\d+)?\s*%?$/;
   var RECEPTION = OPTS && OPTS.look === "reception";
+  var BADGES = !(OPTS && OPTS.titleBadges === false);
   var LOCAL = (OPTS && OPTS.icons) || {};
   var EBERT = "Roger Ebert";
   var NAMES = {
@@ -46,6 +58,10 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   var DEFAULT_SCALES = { imdb: 0.9, tmdb: 0.9, letterboxd: 0.8 };
   var FRESH_AT = 60;
   var items = new Map();
+  // Silo's poster badge settings: the server's (overlay-config's defaults),
+  // the profile's own when it has chosen, and the image library's refs. Kept
+  // between visits, as Silo may load them before a page opens a title.
+  var posterBadges = loadBadges();
 
   function isSilo() {
     return document.documentElement.getAttribute("data-theme") === "midnight-cinema" || /^Silo\b/.test(document.title);
@@ -80,8 +96,51 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   // ------------------------------------------------------------ item data --
   // Silo's title page asks GET /api/v2/catalog/items/{id}: "ratings" (the
   // sources Silo shows, with their names) and "rating_sources" (0-100 scores
-  // with vote counts). The hook passes every response through untouched and
-  // reads a copy. Only the Reception look needs it.
+  // with vote counts) for the Reception look, and the values its poster
+  // badges show (overlay_summary, content_rating, studios...) for the
+  // badges. Silo also asks for its poster badge settings: GET
+  // /api/v2/settings/overlay-config (the server's, and the image library)
+  // and GET /api/v2/settings/values/effective (the profile's own). The hook
+  // passes every response through untouched and reads a copy.
+  function read(url, method) {
+    if (method !== "GET" || typeof url !== "string") return null;
+    var m = ITEM_URL.exec(url);
+    if (m) return { item: decodeURIComponent(m[1]) };
+    if (BADGES && CONFIG_URL.test(url)) return { config: true };
+    if (BADGES && EFFECTIVE_URL.test(url)) return { effective: true };
+    return null;
+  }
+
+  function took(what, body) {
+    if (!body || typeof body !== "object") return;
+    if (what.item) {
+      items.set(what.item, {
+        kind: String(body.type || body.item_type || body.kind || "").toLowerCase(),
+        imdbId: typeof body.imdb_id === "string" ? body.imdb_id : "",
+        ratings: Array.isArray(body.ratings) ? body.ratings : [],
+        sources: Array.isArray(body.rating_sources) ? body.rating_sources : [],
+        values: badgeValues(body),
+      });
+    } else if (what.config) {
+      var doc = badgeDoc(body.defaults);
+      var refs = Array.isArray(body.images)
+        ? body.images.map(function (i) {
+            return i && typeof i.ref === "string" ? i.ref : "";
+          }).filter(Boolean)
+        : null;
+      saveBadges({ server: doc, profile: posterBadges.profile, refs: refs });
+    } else if (what.effective && Array.isArray(body.items)) {
+      for (var i = 0; i < body.items.length; i++) {
+        var it = body.items[i];
+        if (!it || it.key !== "ui.card_overlays") continue;
+        // "default": the profile has not chosen, so the server's apply.
+        var own = it.source && it.source !== "default" ? badgeDoc(it.value) : null;
+        saveBadges({ server: posterBadges.server, profile: own, refs: posterBadges.refs });
+      }
+    }
+    schedule();
+  }
+
   function hookFetch() {
     var real = window.fetch;
     if (typeof real !== "function" || real.__badgarrReception) return;
@@ -90,22 +149,14 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       try {
         var url = typeof input === "string" ? input : input instanceof URL ? input.href : input && input.url;
         var method = ((init && init.method) || (input && input.method) || "GET").toUpperCase();
-        var m = method === "GET" && typeof url === "string" && ITEM_URL.exec(url);
-        if (m) {
-          var id = decodeURIComponent(m[1]);
+        var what = read(url, method);
+        if (what) {
           promise
             .then(function (res) {
               return res.ok ? res.clone().json() : null;
             })
             .then(function (body) {
-              if (!body || !Array.isArray(body.ratings)) return;
-              items.set(id, {
-                kind: String(body.type || body.item_type || body.kind || "").toLowerCase(),
-                imdbId: typeof body.imdb_id === "string" ? body.imdb_id : "",
-                ratings: body.ratings,
-                sources: Array.isArray(body.rating_sources) ? body.rating_sources : [],
-              });
-              schedule();
+              took(what, body);
             })
             .catch(function () {});
         }
@@ -132,6 +183,15 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         css.push('[data-badgarr-icon="' + key + '"]{background-image:url("' + LOCAL[key] + '");}');
       }
     });
+    if (BADGES) {
+      // As tall as two lines of chips at the default overall icon size (1.5).
+      css.push(
+        "[data-badgarr-badges]{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 14px;}",
+        "[data-badgarr-badges]:empty{display:none;}",
+        "[data-badgarr-badges] img{display:block;flex:none;width:auto;max-width:260px;" +
+          "height:calc(var(--silo-ri-scale,1.5) * 20px);object-fit:contain;}"
+      );
+    }
     if (RECEPTION) {
       // Sized from the overall icon size (Silo Rating Icons' --silo-ri-scale,
       // 1.5 by default): at 1.5, 21px icons and scores.
@@ -224,6 +284,200 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       if (ours.style.getPropertyValue("--silo-ri-k") !== k) ours.style.setProperty("--silo-ri-k", k);
       setFlag(mark, "data-badgarr-hidden", true);
     }
+  }
+
+  // ----------------------------------------------------------------- Badges --
+  // Silo's poster badges in the order of its settings page: the file's
+  // format, then the title's age rating, language, studio or network and
+  // status. A combined badge (with an image for this title) stands for its
+  // parts, as it does on posters.
+  var BADGE_ORDER = ["resolution_hdr_audio", "resolution_hdr", "resolution", "hdr", "audio", "audio_channels", "video_codec",
+    "container", "aspect_ratio", "release_type", "edition", "content_rating", "original_language", "studio", "network", "show_status"];
+  var PARTS = { resolution_hdr_audio: ["resolution_hdr", "resolution", "hdr", "audio"], resolution_hdr: ["resolution", "hdr"] };
+  var BADGE_NAMES = {
+    resolution_hdr_audio: "Resolution + HDR + Audio", resolution_hdr: "Resolution + HDR", resolution: "Resolution",
+    hdr: "HDR", audio: "Audio", audio_channels: "Audio channels", video_codec: "Video codec", container: "Container",
+    aspect_ratio: "Aspect ratio", release_type: "Release", edition: "Edition", content_rating: "Age rating",
+    original_language: "Language", studio: "Studio", network: "Network", show_status: "Status",
+  };
+  var REF = /^[A-Za-z0-9_.-]{1,128}$/;
+
+  function loadBadges() {
+    try {
+      var b = JSON.parse(localStorage.getItem(BADGES_KEY) || "null");
+      if (b && typeof b === "object") {
+        return { server: b.server || null, profile: b.profile || null, refs: Array.isArray(b.refs) ? b.refs : null };
+      }
+    } catch (e) {
+      /* none kept */
+    }
+    return { server: null, profile: null, refs: null };
+  }
+
+  function saveBadges(next) {
+    posterBadges = next;
+    try {
+      localStorage.setItem(BADGES_KEY, JSON.stringify(next));
+    } catch (e) {
+      /* storage blocked or full: kept for this page */
+    }
+  }
+
+  // badgeDoc keeps what the badges need of a poster badge document (stored
+  // as JSON text or as an object): each badge's switch and value images.
+  function badgeDoc(v) {
+    if (typeof v === "string") {
+      try {
+        v = JSON.parse(v);
+      } catch (e) {
+        return null;
+      }
+    }
+    if (!v || typeof v !== "object" || !v.items || typeof v.items !== "object") return null;
+    var out = {};
+    BADGE_ORDER.forEach(function (id) {
+      var it = v.items[id];
+      if (it && typeof it === "object" && it.valueImages && typeof it.valueImages === "object") {
+        out[id] = { enabled: it.enabled === true, valueImages: it.valueImages };
+      }
+    });
+    return { items: out };
+  }
+
+  function text(v) {
+    return typeof v === "string" ? v.trim() : typeof v === "number" && isFinite(v) ? String(v) : "";
+  }
+
+  function firstText(list) {
+    if (!Array.isArray(list)) return "";
+    for (var i = 0; i < list.length; i++) {
+      var t = text(list[i]);
+      if (t) return t;
+    }
+    return "";
+  }
+
+  // The status key Silo's show status badge matches (its showStatusKey).
+  function showStatusKey(v) {
+    switch (v.toLowerCase()) {
+      case "":
+        return "";
+      case "returning":
+      case "returning series":
+      case "continuing":
+      case "in_production":
+      case "in production":
+        return "Returning";
+      case "ended":
+        return "Ended";
+      case "cancelled":
+      case "canceled":
+        return "Cancelled";
+      case "upcoming":
+      case "planned":
+        return "Upcoming";
+      default:
+        return v;
+    }
+  }
+
+  // The value key each badge matches, as Silo's own badges build it
+  // (card-overlays.md, "Value keys").
+  function badgeValues(body) {
+    var o = body.overlay_summary && typeof body.overlay_summary === "object" ? body.overlay_summary : {};
+    var res = text(o.resolution), hdr = text(o.hdr), audio = text(o.audio);
+    var langs = Array.isArray(body.original_languages) && body.original_languages.length === 1 ? body.original_languages : null;
+    return {
+      resolution_hdr_audio: [res, hdr, audio].filter(Boolean).join(" "),
+      resolution_hdr: res ? [res, hdr].filter(Boolean).join(" ") : "",
+      resolution: res, hdr: hdr, audio: audio,
+      audio_channels: text(o.audio_channels), video_codec: text(o.video_codec), container: text(o.container),
+      aspect_ratio: text(o.aspect_ratio), release_type: text(o.release_type), edition: text(o.edition),
+      content_rating: text(body.content_rating),
+      original_language: text(body.original_language) || firstText(langs),
+      studio: firstText(body.studios) || text(body.studio),
+      network: firstText(body.networks) || text(body.network),
+      show_status: showStatusKey(text(body.show_status)),
+    };
+  }
+
+  function imageFor(entry, key) {
+    var vi = entry.valueImages;
+    if (!key) return "";
+    var ref = Object.prototype.hasOwnProperty.call(vi, key) ? vi[key] : null;
+    if (typeof ref !== "string") {
+      var low = key.toLowerCase();
+      for (var k in vi) {
+        if (Object.prototype.hasOwnProperty.call(vi, k) && k.toLowerCase() === low) {
+          ref = vi[k];
+          break;
+        }
+      }
+    }
+    return typeof ref === "string" && REF.test(ref) ? ref : "";
+  }
+
+  // badgeList: the badges turned on that have an image for this title's
+  // value, each image once.
+  function badgeList(values, doc, refs) {
+    var known = refs ? new Set(refs) : null;
+    var skip = {}, seen = {}, out = [];
+    BADGE_ORDER.forEach(function (id) {
+      var entry = doc.items[id];
+      if (skip[id] || !entry || !entry.enabled) return;
+      var key = values[id];
+      var ref = imageFor(entry, key);
+      if (!ref || (known && !known.has(ref))) return;
+      (PARTS[id] || []).forEach(function (p) {
+        skip[p] = true;
+      });
+      if (seen[ref]) return;
+      seen[ref] = true;
+      out.push({ id: id, key: key, ref: ref });
+    });
+    return out;
+  }
+
+  // renderBadges puts the row right above the ratings (Silo's row, or the
+  // Reception block that stands for it), or at the end of the title's facts
+  // when it has no ratings.
+  function renderBadges() {
+    var id = currentId();
+    var data = id && items.get(id);
+    var doc = posterBadges.profile || posterBadges.server;
+    var list = data && data.values && doc ? badgeList(data.values, doc, posterBadges.refs) : [];
+    var row = list.length ? scoreRow() : null;
+    var facts = list.length && !row ? document.querySelector(".detail-hero-facts") : null;
+    var sig = JSON.stringify([id, list]);
+    var old = document.querySelectorAll("[data-badgarr-badges]");
+    var keep = null;
+    for (var i = 0; i < old.length; i++) {
+      var o = old[i];
+      var placed = row ? o.nextElementSibling === row : !!facts && o.parentElement === facts && !o.nextElementSibling;
+      if (!keep && placed && o.getAttribute("data-sig") === sig) keep = o;
+      else o.remove();
+    }
+    if (keep || (!row && !facts)) return;
+    var block = el("div");
+    block.setAttribute("data-badgarr-badges", "");
+    block.setAttribute("data-sig", sig);
+    block.setAttribute("role", "list");
+    block.setAttribute("aria-label", "Badges");
+    list.forEach(function (b) {
+      var img = el("img");
+      img.setAttribute("role", "listitem");
+      img.alt = b.key;
+      img.title = (BADGE_NAMES[b.id] || b.id) + ": " + b.key;
+      img.decoding = "async";
+      // An image deleted from Silo's library leaves the rest.
+      img.addEventListener("error", function () {
+        img.remove();
+      }, { once: true });
+      img.src = "/api/v2/overlay-images/" + encodeURIComponent(b.ref);
+      block.appendChild(img);
+    });
+    if (row) row.parentNode.insertBefore(block, row);
+    else facts.appendChild(block);
   }
 
   // -------------------------------------------------------------- Reception --
@@ -490,6 +744,13 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       } catch (e) {
         /* leave Silo's text mark */
       }
+      if (BADGES) {
+        try {
+          renderBadges();
+        } catch (e) {
+          /* leave the title page as Silo draws it */
+        }
+      }
       if (!RECEPTION) return;
       try {
         renderReception(s);
@@ -500,7 +761,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   }
 
   function start() {
-    if (RECEPTION) hookFetch();
+    if (RECEPTION || BADGES) hookFetch();
     var watch = function () {
       addStyle();
       new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });

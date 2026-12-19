@@ -71,6 +71,10 @@ type RatingIcons struct {
 	// own row) or "reception" (a Reception block like MDBList's: big scores
 	// with their scale and vote counts; reception.js).
 	Look string `json:"look"`
+	// TitleBadges shows the poster badge images Silo has for a title on its
+	// page in the web player, right above the ratings: "on" (the default)
+	// or "off".
+	TitleBadges string `json:"titleBadges"`
 
 	// Posters sets Silo's poster rating badges; off leaves them as they are.
 	Posters   bool              `json:"posters"`
@@ -100,7 +104,7 @@ func defaultRatingIcons() RatingIcons {
 	}
 	return RatingIcons{
 		Scale: 1.5, Modes: modes, Scales: map[string]float64{},
-		CertifiedFreshAt: 75, VerifiedHotAt: 90, MustSeeAt: 81, Top250Style: "icon", Look: "row",
+		CertifiedFreshAt: 75, VerifiedHotAt: 90, MustSeeAt: 81, Top250Style: "icon", Look: "row", TitleBadges: "on",
 		Positions: map[string]string{}, Drawn: map[string]string{},
 	}
 }
@@ -180,6 +184,12 @@ func (ri *RatingIcons) check() error {
 	}
 	if ri.Look != "row" && ri.Look != "reception" {
 		return errors.New("the ratings look must be row or reception")
+	}
+	if ri.TitleBadges == "" {
+		ri.TitleBadges = "on"
+	}
+	if ri.TitleBadges != "on" && ri.TitleBadges != "off" {
+		return errors.New("the title page badges must be on or off")
 	}
 	if ri.Positions == nil {
 		ri.Positions = map[string]string{}

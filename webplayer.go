@@ -8,8 +8,8 @@ import (
 )
 
 // webPlayerJS is BadgARR's script for Silo's web player (webplayer/
-// webplayer.js): Roger Ebert's icon on Silo's ratings row, and the Reception
-// look when it is chosen.
+// webplayer.js): Roger Ebert's icon on Silo's ratings row, the Reception
+// look when it is chosen, and the poster badge images above a title's ratings.
 //
 //go:embed webplayer/webplayer.js
 var webPlayerJS string
@@ -42,7 +42,8 @@ func webPlayerCall(ri RatingIcons, settings, onSilo string) string {
 		look = "reception"
 	}
 	opts, _ := json.Marshal(map[string]any{
-		"look": look,
+		"look":        look,
+		"titleBadges": ri.TitleBadges != "off",
 		"icons": map[string]string{
 			"rogerebert_up": dataURI("image/svg+xml", ebertUp), "rogerebert_down": dataURI("image/svg+xml", ebertDown),
 			"rogerebert_mdblist_up": dataURI("image/png", ebertAltUp), "rogerebert_mdblist_down": dataURI("image/png", ebertAltDown),

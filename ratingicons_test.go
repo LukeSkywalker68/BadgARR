@@ -110,6 +110,19 @@ func TestWebPlayerScripts(t *testing.T) {
 		if !strings.Contains(addon, "(SETTINGS, seen, {") || !strings.Contains(proxy, "(SETTINGS, true, {") {
 			t.Errorf("the web player is not started with the settings")
 		}
+		if ri.TitleBadges != "on" || !strings.Contains(proxy, `"titleBadges":true`) {
+			t.Errorf("title page badges are not on by default: %q", ri.TitleBadges)
+		}
+	}
+	off := RatingIcons{TitleBadges: "off"}
+	if err := off.check(); err != nil {
+		t.Fatal(err)
+	}
+	if js := webPlayerCall(off, "SETTINGS", "true"); !strings.Contains(js, `"titleBadges":false`) || !strings.Contains(js, "/api/v2/settings/overlay-config") {
+		t.Errorf("title page badges turned off: %s", js[len(js)-300:])
+	}
+	if err := (&RatingIcons{TitleBadges: "maybe"}).check(); err == nil {
+		t.Error("an unknown title badges value was accepted")
 	}
 	if err := (&RatingIcons{Modes: map[string]string{"rogerebert": "text"}}).check(); err != nil {
 		t.Errorf("Roger Ebert as text: %v", err)

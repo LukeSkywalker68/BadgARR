@@ -86,6 +86,8 @@ export type RatingIcons = {
   mustSee: boolean; mustSeeAt: number; top250: boolean; top250Style: "icon" | "badge";
   /** look: the web player's title pages: Silo's own row, or a Reception block like MDBList's. */
   look?: "row" | "reception";
+  /** titleBadges: the poster badge images Silo has for a title, right above its ratings in the web player. */
+  titleBadges?: "on" | "off";
   posters: boolean; positions: Record<string, string>; drawn: Record<string, string>;
 };
 /** GET /api/rating-icons: dir is where the icons are; addon is the add-on's address once saved. */
