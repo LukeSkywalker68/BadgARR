@@ -127,7 +127,12 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
 
 ### Accounts
 
-- Sign in with an **email code**, **GitHub** or **Google**.
+- Sign in with an **email code**, a **password**, **GitHub**, **Google** or your own **single
+  sign-on** (Authentik, Authelia, Pocket ID, Keycloak…), with optional **two-step sign-in** (an
+  authenticator app, plus recovery codes).
+- **Backups**: a nightly copy of BadgARR's database (the newest few kept), made by hand too,
+  downloaded and restored, with a safety copy first.
+- A **light** and a **dark** theme, or the device's.
 - The first account is the admin. Invite friends; each account keeps its own profiles and servers.
 
 ## Screenshots
@@ -246,6 +251,10 @@ services:
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      BADGARR_OIDC_ISSUER: ${BADGARR_OIDC_ISSUER:-}
+      BADGARR_OIDC_CLIENT_ID: ${BADGARR_OIDC_CLIENT_ID:-}
+      BADGARR_OIDC_CLIENT_SECRET: ${BADGARR_OIDC_CLIENT_SECRET:-}
+      BADGARR_OIDC_NAME: ${BADGARR_OIDC_NAME:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
@@ -277,8 +286,8 @@ Create a stack from Git:
 - Branch: `main`
 - Compose file: `compose.yaml`
 
-No environment variables are needed. If you add `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_SECRET`
-or `SMTP_PASSWORD`, mark them as secrets.
+No environment variables are needed. If you add `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_SECRET`,
+`BADGARR_OIDC_CLIENT_SECRET` or `SMTP_PASSWORD`, mark them as secrets.
 
 ### First sign-in
 
@@ -291,6 +300,14 @@ docker logs badgarr
 
 The first account becomes the admin, and sign-ups then close. Let friends in with
 `BADGARR_ALLOWED_EMAILS=a@x.com,b@y.com`, or open sign-ups with `BADGARR_SIGNUPS=open`.
+
+In **Settings › Security** you can then set a **password** (sign in with your email or username
+and it, instead of waiting for a code) and turn on **two-step sign-in** with an authenticator app.
+Lost both the app and the recovery codes? On the server:
+
+```bash
+docker exec badgarr /badgarr two-step-off you@example.com
+```
 
 ### Connect Silo
 
@@ -336,6 +353,9 @@ Every setting is optional. They go in `.env` (or the stack's variables); see
 | `BADGARR_ALLOWED_EMAILS` | Comma-separated addresses that may sign up while sign-ups are closed. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Sign in with GitHub: a [GitHub OAuth app](https://github.com/settings/developers) with the callback `<your address>/auth/github/callback`. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Sign in with Google: an [OAuth client](https://console.cloud.google.com/apis/credentials) (Web application) with the redirect URI `<your address>/auth/google/callback`. |
+| `BADGARR_OIDC_ISSUER`, `BADGARR_OIDC_CLIENT_ID`, `BADGARR_OIDC_CLIENT_SECRET` | Single sign-on with an OpenID Connect provider (Authentik, Authelia, Pocket ID, Keycloak…): its issuer address, and a client with the redirect URI `<your address>/auth/oidc/callback` and the scopes `openid email profile`. The secret is empty for a public client. |
+| `BADGARR_OIDC_NAME`, `BADGARR_OIDC_SCOPES` | The sign-in button's name (“Continue with Authentik”; default “single sign-on”), and the scopes (default `openid email profile`). |
+| `BADGARR_OIDC_TRUST_EMAIL` | `1` to accept addresses the provider marks as not verified. Off by default: such an address does not sign in to the account that has it. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Email for sign-in codes (port 587 STARTTLS or 465 TLS). Without it, codes go to the log. |
 | `SMTP_ALLOW_PLAINTEXT` | `1` to allow a relay on another machine that offers no STARTTLS. Off by default: codes are never sent unencrypted. |
 | `BADGARR_TRUST_PROXY` | `1` behind a reverse proxy or Cloudflare Tunnel. The forwarded address is believed only from a trusted proxy. |

@@ -262,8 +262,13 @@ func (a *App) emailVerify(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, err)
 		return
 	}
-	if err := a.startSession(w, r, u); err != nil {
+	twoStep, err := a.finishSignIn(w, r, u)
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if twoStep {
+		writeJSON(w, http.StatusOK, map[string]any{"twoStep": true})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"user": u})

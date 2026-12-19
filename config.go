@@ -26,6 +26,19 @@ type Config struct {
 	GitHubID, GitHubSecret string
 	GoogleID, GoogleSecret string
 
+	// Single sign-on with an OpenID Connect provider (oidc.go):
+	// BADGARR_OIDC_ISSUER (the provider's address, whose
+	// /.well-known/openid-configuration BadgARR reads),
+	// BADGARR_OIDC_CLIENT_ID and BADGARR_OIDC_CLIENT_SECRET (none for a
+	// public client), BADGARR_OIDC_NAME (the button's name, "single
+	// sign-on" by default), BADGARR_OIDC_SCOPES ("openid email profile").
+	// OIDCTrustEmail (BADGARR_OIDC_TRUST_EMAIL=1) accepts addresses the
+	// provider marks as not verified.
+	OIDCIssuer               *url.URL
+	OIDCClientID, OIDCSecret string
+	OIDCName, OIDCScopes     string
+	OIDCTrustEmail           bool
+
 	SMTPHost, SMTPUser, SMTPPass, SMTPFrom string
 	SMTPPort                               int
 	// SMTPAllowPlaintext (SMTP_ALLOW_PLAINTEXT=1) sends codes through a
@@ -107,6 +120,24 @@ func LoadConfig() (*Config, error) {
 		SiloProxyListen:    env("BADGARR_SILO_PROXY_LISTEN", ":7980"),
 		MDBListKey:         env("MDBLIST_API_KEY", ""),
 		TraktClientID:      env("TRAKT_CLIENT_ID", ""),
+		OIDCClientID:       env("BADGARR_OIDC_CLIENT_ID", ""),
+		OIDCSecret:         env("BADGARR_OIDC_CLIENT_SECRET", ""),
+		OIDCName:           env("BADGARR_OIDC_NAME", "single sign-on"),
+		OIDCScopes:         env("BADGARR_OIDC_SCOPES", "openid email profile"),
+		OIDCTrustEmail:     env("BADGARR_OIDC_TRUST_EMAIL", "") == "1",
+	}
+	if raw := env("BADGARR_OIDC_ISSUER", ""); raw != "" {
+		u, err := parseAddress("BADGARR_OIDC_ISSUER", raw)
+		if err != nil {
+			return nil, err
+		}
+		if c.OIDCClientID == "" {
+			return nil, fmt.Errorf("BADGARR_OIDC_ISSUER is set but BADGARR_OIDC_CLIENT_ID is not: set the client id your provider gave BadgARR")
+		}
+		if !strings.Contains(" "+c.OIDCScopes+" ", " openid ") {
+			return nil, fmt.Errorf("BADGARR_OIDC_SCOPES must include openid, got %q", c.OIDCScopes)
+		}
+		c.OIDCIssuer = u
 	}
 	for name, dst := range map[string]**url.URL{"BADGARR_SILO_URL": &c.SiloURL, "BADGARR_SILO_PROXY_URL": &c.SiloProxyURL} {
 		if raw := env(name, ""); raw != "" {
@@ -164,6 +195,7 @@ func LoadConfig() (*Config, error) {
 
 func (c *Config) HasGitHub() bool { return c.GitHubID != "" && c.GitHubSecret != "" }
 func (c *Config) HasGoogle() bool { return c.GoogleID != "" && c.GoogleSecret != "" }
+func (c *Config) HasOIDC() bool   { return c.OIDCIssuer != nil && c.OIDCClientID != "" }
 func (c *Config) HasSMTP() bool   { return c.SMTPHost != "" && c.SMTPFrom != "" }
 
 func normEmail(s string) string {

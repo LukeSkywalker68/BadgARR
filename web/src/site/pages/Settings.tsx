@@ -4,14 +4,19 @@ import { errText } from "../../shared/api";
 import { api, useApp, useLoad } from "../state";
 import { Avatar, NeedUser, useSignOut } from "../App";
 import { AlertsSection } from "./Alerts";
+import { BackupsSection } from "./Backups";
+import { TwoStepPanel } from "./TwoStep";
+import { PasswordPanel } from "./Password";
+import { THEMES, useTheme } from "../theme";
 import type { ProfileSummary, Server } from "../types";
 
-export type SettingsSection = "account" | "security" | "alerts";
+export type SettingsSection = "account" | "security" | "alerts" | "backups";
 
-const SECTIONS: { id: SettingsSection; label: string }[] = [
+const SECTIONS: { id: SettingsSection; label: string; admin?: boolean }[] = [
   { id: "account", label: "Account" },
   { id: "security", label: "Security" },
   { id: "alerts", label: "Alerts" },
+  { id: "backups", label: "Backups", admin: true },
 ];
 
 /** Settings: the account with the setup checklist, the signed-in browsers,
@@ -25,11 +30,11 @@ export function Settings({ section = "account" }: { section?: SettingsSection })
       <div className="phead">
         <div className="grow">
           <h1>Settings</h1>
-          <p>Your account, how you sign in, and the alerts your Silo servers send.</p>
+          <p>Your account, how you sign in, the alerts your Silo servers send{me.user.isAdmin ? ", and backups" : ""}.</p>
         </div>
       </div>
       <nav className="stabs" aria-label="Settings sections">
-        {SECTIONS.map((s) => (
+        {SECTIONS.filter((s) => !s.admin || me.user!.isAdmin).map((s) => (
           <a key={s.id} href={s.id === "account" ? "#/settings" : "#/settings/" + s.id} className={shown === s.id ? "on" : ""} aria-current={shown === s.id ? "page" : undefined}>
             {s.label}
           </a>
@@ -38,6 +43,7 @@ export function Settings({ section = "account" }: { section?: SettingsSection })
       {shown === "account" && <AccountSection />}
       {shown === "security" && <SecuritySection />}
       {shown === "alerts" && <AlertsSection />}
+      {shown === "backups" && <BackupsSection />}
     </>
   );
 }
@@ -94,7 +100,27 @@ function AccountSection() {
           <div><dt>BadgARR</dt><dd>{me.version}</dd></div>
         </dl>
       </section>
+      <Appearance />
     </>
+  );
+}
+
+/** Appearance: light or dark, or as this device is set; kept in this browser. */
+function Appearance() {
+  const [theme, setTheme] = useTheme();
+  return (
+    <section className="panel" aria-label="Appearance">
+      <div className="phd"><h2>Appearance</h2><span className="sub">For this browser</span></div>
+      <div className="sctl-row">
+        <span className="sctl-l">Theme</span>
+        <div className="seg" role="group" aria-label="Theme">
+          {THEMES.map((t) => (
+            <button key={t.id} className={theme === t.id ? "on" : ""} aria-pressed={theme === t.id} onClick={() => setTheme(t.id)}>{t.label}</button>
+          ))}
+        </div>
+        <span className="muted small">{theme === "device" ? "Light or dark, as this device is set." : ""}</span>
+      </div>
+    </section>
   );
 }
 
@@ -177,6 +203,9 @@ function SecuritySection() {
     }
   };
   return (
+    <>
+    <PasswordPanel />
+    <TwoStepPanel />
     <section className="panel" aria-label="Signed-in browsers">
       <div className="phd"><h2>Signed-in browsers</h2><span className="sub">Every browser where this account is signed in</span></div>
       {error && <div className="msg bad">{error}</div>}
@@ -197,5 +226,6 @@ function SecuritySection() {
       {list && list.length > 1 && <button className="btn sm" style={{ marginTop: 12 }} onClick={others}>Sign out everywhere else</button>}
       <p className="muted small" style={{ margin: "12px 0 0" }}>A sign-in lasts 30 days. Lost a device? Sign it out here; it has to sign in again with a code.</p>
     </section>
+    </>
   );
 }

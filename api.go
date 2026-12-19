@@ -13,10 +13,11 @@ func (a *App) me(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user":    userOf(r),
 		"version": version,
-		"signIn": map[string]bool{
+		"signIn": map[string]any{
 			"github": a.cfg.HasGitHub(),
 			"google": a.cfg.HasGoogle(),
 			"email":  true,
+			"oidc":   oidcName(a.cfg),
 		},
 		"emailByLog":   !a.cfg.HasSMTP(),
 		"posterLookup": a.tmdbKey(r.Context()) != "",
@@ -171,4 +172,12 @@ func (a *App) setFavorite(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	a.getFavorites(w, r, u)
+}
+
+// oidcName is the single sign-on button's name, or "" when it is not set up.
+func oidcName(c *Config) string {
+	if !c.HasOIDC() {
+		return ""
+	}
+	return c.OIDCName
 }

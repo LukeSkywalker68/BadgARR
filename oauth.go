@@ -17,40 +17,55 @@ import (
 	"time"
 )
 
-// Sign-in with GitHub and Google (OAuth 2 authorization code flow, with a
-// state cookie and PKCE).
+// Sign-in with GitHub, Google and single sign-on (OpenID Connect): the
+// OAuth 2 authorization code flow, with a state cookie and PKCE.
 
 type oauthProvider struct {
 	name, authURL, tokenURL string
 	clientID, secret        string
 	scope                   string
-	profile                 func(ctx context.Context, token string) (subject, email, name, avatar string, err error)
+	// ident names the provider in linked identities: its name, or for
+	// single sign-on the issuer too, so another issuer's accounts never
+	// match.
+	ident string
+	// basic sends the client's id and secret as HTTP Basic credentials
+	// (client_secret_basic) instead of in the form.
+	basic   bool
+	profile func(ctx context.Context, token string) (subject, email, name, avatar string, err error)
 }
 
 const stateCookie = "badgarr_oauth"
 
 var oauthHTTP = &http.Client{Timeout: 20 * time.Second}
 
-func (a *App) provider(name string) *oauthProvider {
+// errNoProvider: that sign-in method is not set up here.
+var errNoProvider = errors.New("that sign-in method is not set up on this server")
+
+func (a *App) provider(ctx context.Context, name string) (*oauthProvider, error) {
 	switch name {
 	case "github":
 		if !a.cfg.HasGitHub() {
-			return nil
+			return nil, errNoProvider
 		}
 		return &oauthProvider{
-			name: "github", authURL: "https://github.com/login/oauth/authorize", tokenURL: "https://github.com/login/oauth/access_token",
+			name: "github", ident: "github", authURL: "https://github.com/login/oauth/authorize", tokenURL: "https://github.com/login/oauth/access_token",
 			clientID: a.cfg.GitHubID, secret: a.cfg.GitHubSecret, scope: "read:user user:email", profile: githubProfile,
-		}
+		}, nil
 	case "google":
 		if !a.cfg.HasGoogle() {
-			return nil
+			return nil, errNoProvider
 		}
 		return &oauthProvider{
-			name: "google", authURL: "https://accounts.google.com/o/oauth2/v2/auth", tokenURL: "https://oauth2.googleapis.com/token",
+			name: "google", ident: "google", authURL: "https://accounts.google.com/o/oauth2/v2/auth", tokenURL: "https://oauth2.googleapis.com/token",
 			clientID: a.cfg.GoogleID, secret: a.cfg.GoogleSecret, scope: "openid email profile", profile: googleProfile,
+		}, nil
+	case "oidc":
+		if !a.cfg.HasOIDC() {
+			return nil, errNoProvider
 		}
+		return a.oidcProvider(ctx)
 	}
-	return nil
+	return nil, errNoProvider
 }
 
 // callbackURL is where GitHub or Google send the browser back to. It must
@@ -61,9 +76,9 @@ func (a *App) callbackURL(r *http.Request, p string) string {
 
 // GET /auth/{provider}/start
 func (a *App) oauthStart(w http.ResponseWriter, r *http.Request) {
-	p := a.provider(r.PathValue("provider"))
-	if p == nil {
-		http.Redirect(w, r, "/#/signin?error="+url.QueryEscape("that sign-in method is not set up on this server"), http.StatusFound)
+	p, err := a.provider(r.Context(), r.PathValue("provider"))
+	if err != nil {
+		http.Redirect(w, r, "/#/signin?error="+url.QueryEscape(err.Error()), http.StatusFound)
 		return
 	}
 	state, verifier := randomToken(), randomToken()
@@ -92,9 +107,9 @@ func (a *App) oauthCallback(w http.ResponseWriter, r *http.Request) {
 	fail := func(msg string) {
 		http.Redirect(w, r, "/#/signin?error="+url.QueryEscape(msg), http.StatusFound)
 	}
-	p := a.provider(r.PathValue("provider"))
-	if p == nil {
-		fail("that sign-in method is not set up on this server")
+	p, err := a.provider(r.Context(), r.PathValue("provider"))
+	if err != nil {
+		fail(err.Error())
 		return
 	}
 	c, err := r.Cookie(stateCookie)
@@ -131,13 +146,18 @@ func (a *App) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		fail(err.Error())
 		return
 	}
-	u, err := a.signIn(ctx, p.name, subject, email, name, avatar)
+	u, err := a.signIn(ctx, p.ident, subject, email, name, avatar)
 	if err != nil {
 		fail(err.Error())
 		return
 	}
-	if err := a.startSession(w, r, u); err != nil {
+	twoStep, err := a.finishSignIn(w, r, u)
+	if err != nil {
 		fail("could not start the session")
+		return
+	}
+	if twoStep {
+		http.Redirect(w, r, "/#/signin?step=two-step", http.StatusFound)
 		return
 	}
 	http.Redirect(w, r, "/#/", http.StatusFound)
@@ -145,12 +165,19 @@ func (a *App) oauthCallback(w http.ResponseWriter, r *http.Request) {
 
 func exchangeCode(ctx context.Context, p *oauthProvider, code, verifier, redirect string) (string, error) {
 	form := url.Values{
-		"client_id": {p.clientID}, "client_secret": {p.secret}, "code": {code},
+		"client_id": {p.clientID}, "code": {code},
 		"redirect_uri": {redirect}, "grant_type": {"authorization_code"}, "code_verifier": {verifier},
+	}
+	if p.secret != "" && !p.basic {
+		form.Set("client_secret", p.secret)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.tokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		return "", err
+	}
+	if p.secret != "" && p.basic {
+		// RFC 6749 2.3.1: the id and secret are form-encoded first.
+		req.SetBasicAuth(url.QueryEscape(p.clientID), url.QueryEscape(p.secret))
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")

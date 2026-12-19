@@ -62,9 +62,9 @@ function route(h: string) {
   if (path === "/favorites") return <Gallery favOnly />;
   // Keyed by the pack, so moving to another pack starts its page afresh.
   if ((m = path.match(/^\/pack\/(.+)$/)) && (packUrl = decoded(m[1])) !== null) return <PackPage key={packUrl} url={packUrl} />;
-  if (path === "/signin") return <SignIn error={params.get("error") || ""} />;
+  if (path === "/signin") return <SignIn error={params.get("error") || ""} twoStep={params.get("step") === "two-step"} />;
   if (path === "/settings" || path === "/account") return <Settings />;
-  if ((m = path.match(/^\/settings\/(security|alerts)$/))) return <Settings section={m[1] as SettingsSection} />;
+  if ((m = path.match(/^\/settings\/(security|alerts|backups)$/))) return <Settings section={m[1] as SettingsSection} />;
   if (path === "/connections" || path === "/servers" || path === "/settings/servers") return <Connections />;
   if (path === "/ratings") return <RatingIconsPage />;
   if (path === "/logs") return <LogsPage />;

@@ -71,6 +71,10 @@ services:
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      BADGARR_OIDC_ISSUER: ${BADGARR_OIDC_ISSUER:-}
+      BADGARR_OIDC_CLIENT_ID: ${BADGARR_OIDC_CLIENT_ID:-}
+      BADGARR_OIDC_CLIENT_SECRET: ${BADGARR_OIDC_CLIENT_SECRET:-}
+      BADGARR_OIDC_NAME: ${BADGARR_OIDC_NAME:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
@@ -116,23 +120,34 @@ docker logs badgarr
 ```
 
 The first account is the admin. Sign-ups then close; let friends in with
-`BADGARR_ALLOWED_EMAILS`. GitHub and Google sign-in can be turned on too (see the
-[settings](../README.md#settings)).
+`BADGARR_ALLOWED_EMAILS`. GitHub, Google and single sign-on with your own provider (Authentik,
+Authelia, Pocket ID, Keycloak…) can be turned on too (see the [settings](../README.md#settings)).
+Once you have a password (Settings › Security), choose **Password** on the sign-in page to sign in
+with your email or username and it.
 
 **Settings** in the side bar shows your account (email, role, the date you joined, your favorite
 packs) and, further down, your Silo servers and how their syncs went.
 
 ![The Settings page](images/settings.png)
 
-**Settings** has three sections. **Account** starts with a **Setup** checklist (pick a pack, make
+**Settings** has four sections (**Backups** for admins). **Account** starts with a **Setup** checklist (pick a pack, make
 a profile, connect a Silo server, first sync) and notes a Silo server whose plug-in is older than
 BadgARR; set your **Name** and a **Username** there (unique; you can sign in with it instead of
-your email, and the code still goes to your email). **Security** lists the browsers signed in to
-your account: sign one out, or **Sign out everywhere else**. **Alerts** sends your Silo servers'
+your email, and the code still goes to your email), and choose the **Theme**: Light, Dark, or
+your device's. **Security** has your **Password** (optional; at least 10 characters; saving it
+signs out your other browsers; changing it later asks for the current one, unless you signed in
+in the last 15 minutes, so a forgotten one is replaced after an email-code sign-in), **Two-step
+sign-in** (scan the QR code with an authenticator app, enter its code, and save the ten recovery
+codes; each works once in place of the app's code), and the browsers signed in to your account:
+sign one out, or **Sign out everywhere else**. **Alerts** sends your Silo servers'
 troubles to ntfy, Pushover, Discord, a webhook (JSON) or Healthchecks, each with **Test**: a
 server that stops checking in (after 5 to 60 minutes; a paused one never counts), a sync that fails
 or that the removal guard holds back, a server that is back, a plug-in update. Each trouble alerts
-once.
+once. **Backups** (admins) copies BadgARR's database into `backups` in its data folder each night
+after 03:00 and keeps the newest 3, 7, 14 or 30; **Make a backup now** adds one you keep until you
+delete it. **Download** one, or **Restore** it (or **Restore from a file…**): accounts, profiles,
+servers and settings become the backup's, after a safety copy of everything as it was. Browsers
+stay signed in only for accounts the backup has under the same address.
 
 **Connections** shows each Silo server as a tile with its state. Click one for its settings:
 **Connection** (name, a new key, pairing again), **Profile**, **Syncing** and **Activity** (its

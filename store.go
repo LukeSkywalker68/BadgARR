@@ -13,7 +13,10 @@ import (
 )
 
 // Store is Badgarr's SQLite database (BADGARR_DATA/badgarr.db).
-type Store struct{ db *sql.DB }
+type Store struct {
+	db  *sql.DB
+	dir string // the data folder; backups go in its backups folder
+}
 
 type User struct {
 	ID    int64  `json:"id"`
@@ -78,15 +81,23 @@ func OpenStore(dir string) (*Store, error) {
 	}
 	// SQLite writes one at a time; one connection avoids "database is locked".
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema + syncSchema + pairSchema + samplesSchema + ratingIconsSchema + extraRatingsSchema + logsSchema + appSettingsSchema + alertsSchema); err != nil { // NOSONAR: the schema is constant
+	if err := prepare(db); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("preparing the database: %w", err)
+		return nil, err
+	}
+	return &Store{db: db, dir: dir}, nil
+}
+
+// prepare makes every table and adds the columns newer versions use; a
+// backup being restored goes through it too.
+func prepare(db *sql.DB) error {
+	if _, err := db.Exec(schema + syncSchema + pairSchema + samplesSchema + ratingIconsSchema + extraRatingsSchema + logsSchema + appSettingsSchema + alertsSchema + twoStepSchema + passwordSchema); err != nil { // NOSONAR: the schema is constant
+		return fmt.Errorf("preparing the database: %w", err)
 	}
 	if err := migrate(db); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("updating the database: %w", err)
+		return fmt.Errorf("updating the database: %w", err)
 	}
-	return &Store{db: db}, nil
+	return nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }

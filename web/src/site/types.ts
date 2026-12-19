@@ -2,7 +2,7 @@ export type User = { id: number; email: string; username?: string; name: string;
 export type Me = {
   user: User | null;
   version: string;
-  signIn: { github: boolean; google: boolean; email: boolean };
+  signIn: { github: boolean; google: boolean; email: boolean; oidc?: string };
   emailByLog: boolean;
   signups: string;
   posterLookup?: boolean;

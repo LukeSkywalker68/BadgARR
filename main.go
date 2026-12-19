@@ -41,6 +41,8 @@ type App struct {
 	catalog *CatalogCache
 	packs   *PackCache
 	ipLimit *rateLimiter
+	// passwordLimit counts password sign-ins per account, from anywhere.
+	passwordLimit *rateLimiter
 	// syncLimit counts sync-link calls per address, wrong links included.
 	syncLimit *rateLimiter
 	// pairLimit and pollLimit count pairing calls from plug-ins per address.
@@ -63,6 +65,8 @@ type App struct {
 	alertHTTP alertClients
 	art       *artCache
 	artLimit  *rateLimiter
+	// oidc keeps the single sign-on provider's discovery document.
+	oidc oidcCache
 	// patterns limits the work of running pack patterns.
 	patterns *patternRunner
 	// recall lets a plug-in collect its pairing link again for a moment.
@@ -76,6 +80,17 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "version" {
 		fmt.Println(version)
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "two-step-off" {
+		if len(os.Args) != 3 {
+			fmt.Fprintln(os.Stderr, "usage: badgarr two-step-off <email or username>")
+			os.Exit(2)
+		}
+		if err := twoStepOffCommand(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 		return
 	}
 	if err := run(); err != nil {
@@ -119,12 +134,21 @@ func run() error {
 		}
 	}()
 	go app.watchAlerts(ctx)
+	go app.watchBackups(ctx)
 	signIn := []string{"email code"}
 	if cfg.HasGitHub() {
 		signIn = append(signIn, "GitHub")
 	}
 	if cfg.HasGoogle() {
 		signIn = append(signIn, "Google")
+	}
+	if cfg.HasOIDC() {
+		signIn = append(signIn, "single sign-on ("+cfg.OIDCName+")")
+		cb := "<this site's address>/auth/oidc/callback"
+		if cfg.BaseURL != nil {
+			cb = strings.TrimRight(cfg.BaseURL.String(), "/") + "/auth/oidc/callback"
+		}
+		slog.Info("single sign-on", "issuer", cfg.OIDCIssuer.String(), "redirectURI", cb)
 	}
 	address := "the one each browser uses (BADGARR_BASE_URL not set)"
 	if cfg.BaseURL != nil {
@@ -164,19 +188,20 @@ func NewApp(cfg *Config, store *Store) *App {
 	}
 	return &App{
 		cfg: cfg, store: store, mailer: m, fetch: f,
-		catalog:    &CatalogCache{fetch: f},
-		packs:      &PackCache{fetch: f},
-		ipLimit:    newRateLimiter(20, 10*time.Minute),
-		syncLimit:  newRateLimiter(150, 10*time.Minute),
-		pairLimit:  newRateLimiter(10, 10*time.Minute),
-		pollLimit:  newRateLimiter(400, 10*time.Minute),
-		art:        newArtCache(),
-		artLimit:   newRateLimiter(1500, 10*time.Minute),
-		patterns:   newPatternRunner(),
-		recall:     newPairRecall(),
-		posters:    &posterCache{m: map[string]posterCacheEntry{}, http: &http.Client{Timeout: 15 * time.Second}, base: "https://api.themoviedb.org/3"},
-		userscript: &userscriptCache{http: &http.Client{Timeout: 20 * time.Second}},
-		ratings:    newExtraRatings(cfg, store),
+		catalog:       &CatalogCache{fetch: f},
+		packs:         &PackCache{fetch: f},
+		ipLimit:       newRateLimiter(20, 10*time.Minute),
+		passwordLimit: newRateLimiter(10, 15*time.Minute),
+		syncLimit:     newRateLimiter(150, 10*time.Minute),
+		pairLimit:     newRateLimiter(10, 10*time.Minute),
+		pollLimit:     newRateLimiter(400, 10*time.Minute),
+		art:           newArtCache(),
+		artLimit:      newRateLimiter(1500, 10*time.Minute),
+		patterns:      newPatternRunner(),
+		recall:        newPairRecall(),
+		posters:       &posterCache{m: map[string]posterCacheEntry{}, http: &http.Client{Timeout: 15 * time.Second}, base: "https://api.themoviedb.org/3"},
+		userscript:    &userscriptCache{http: &http.Client{Timeout: 20 * time.Second}},
+		ratings:       newExtraRatings(cfg, store),
 		// Silo's bulk pass asks for 100 titles at a time, and matches and
 		// refreshes one at a time.
 		ratingsLimit: newRateLimiter(1200, 10*time.Minute),
@@ -213,6 +238,8 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST /auth/email/start", a.emailStart)
 	mux.HandleFunc("POST /auth/email/verify", a.emailVerify)
 	mux.HandleFunc("POST /auth/logout", a.logout)
+	mux.HandleFunc("POST /auth/two-step", a.twoStepVerify)
+	mux.HandleFunc("POST /auth/password", a.passwordSignIn)
 
 	mux.HandleFunc("GET /api/me", a.me)
 	mux.HandleFunc("GET /api/packs", a.listPacks)
@@ -234,6 +261,21 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/logs/settings", requireUser(a.setLogSettings))
 	mux.HandleFunc("POST /api/logs/bundle", requireUser(a.supportBundle))
 	mux.HandleFunc("PUT /api/account", requireUser(a.updateAccount))
+	mux.HandleFunc("GET /api/account/password", requireUser(a.getPassword))
+	mux.HandleFunc("PUT /api/account/password", requireUser(a.setPassword))
+	mux.HandleFunc("POST /api/account/password/remove", requireUser(a.removePassword))
+	mux.HandleFunc("GET /api/account/two-step", requireUser(a.getTwoStep))
+	mux.HandleFunc("POST /api/account/two-step/setup", requireUser(a.setupTwoStep))
+	mux.HandleFunc("POST /api/account/two-step/enable", requireUser(a.enableTwoStep))
+	mux.HandleFunc("POST /api/account/two-step/disable", requireUser(a.disableTwoStep))
+	mux.HandleFunc("POST /api/account/two-step/recovery", requireUser(a.newRecovery))
+	mux.HandleFunc("GET /api/backups", requireUser(a.listBackups))
+	mux.HandleFunc("POST /api/backups", requireUser(a.makeBackup))
+	mux.HandleFunc("PUT /api/backups/settings", requireUser(a.setBackupSettings))
+	mux.HandleFunc("POST /api/backups/restore", requireUser(a.restoreBackup))
+	mux.HandleFunc("GET /api/backups/{name}", requireUser(a.downloadBackup))
+	mux.HandleFunc("DELETE /api/backups/{name}", requireUser(a.deleteBackup))
+	mux.HandleFunc("POST /api/backups/{name}/restore", requireUser(a.restoreBackup))
 	mux.HandleFunc("GET /api/alerts", requireUser(a.getAlerts))
 	mux.HandleFunc("POST /api/alerts/channels", requireUser(a.addAlertChannel))
 	mux.HandleFunc("DELETE /api/alerts/channels/{id}", requireUser(a.deleteAlertChannel))
