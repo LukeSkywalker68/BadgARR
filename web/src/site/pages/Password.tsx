@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errText } from "../../shared/api";
 import { api, useApp, useLoad } from "../state";
 
@@ -14,6 +14,11 @@ export function PasswordPanel() {
   const [pw, setPw] = useState("");
   const [again, setAgain] = useState("");
   const [busy, setBusy] = useState(false);
+  // The form opens on the new password.
+  const newField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (open) newField.current?.focus();
+  }, [open]);
   const close = () => (setOpen(false), setCurrent(""), setPw(""), setAgain(""));
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,7 +80,7 @@ export function PasswordPanel() {
           )}
           <label>
             <span>New password</span>
-            <input className="field" type="password" autoComplete="new-password" minLength={data.min} maxLength={200} value={pw} onChange={(e) => setPw(e.target.value)} required autoFocus />
+            <input className="field" type="password" autoComplete="new-password" minLength={data.min} maxLength={200} value={pw} onChange={(e) => setPw(e.target.value)} required ref={newField} />
           </label>
           <label>
             <span>New password again</span>

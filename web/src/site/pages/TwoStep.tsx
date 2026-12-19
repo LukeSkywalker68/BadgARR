@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { copyText } from "../../shared/format";
 import { errText } from "../../shared/api";
 import { api, useApp, useLoad } from "../state";
@@ -16,6 +16,11 @@ export function TwoStepPanel() {
   const [code, setCode] = useState("");
   const [asking, setAsking] = useState<"" | "off" | "recovery">("");
   const [busy, setBusy] = useState(false);
+  // Asking for a code: the field is where you type next.
+  const askField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (asking) askField.current?.focus();
+  }, [asking]);
   const start = async () => {
     setBusy(true);
     try {
@@ -118,7 +123,7 @@ export function TwoStepPanel() {
           </p>
           {asking ? (
             <form className="row" style={{ gap: 8, flexWrap: "wrap" }} onSubmit={confirmCode}>
-              <input className="field sm" style={{ width: 200 }} autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} maxLength={12} required value={code} onChange={(e) => setCode(e.target.value)} placeholder="App or recovery code" aria-label="Code from the app, or a recovery code" autoFocus />
+              <input className="field sm" style={{ width: 200 }} autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} maxLength={12} required value={code} onChange={(e) => setCode(e.target.value)} placeholder="App or recovery code" aria-label="Code from the app, or a recovery code" ref={askField} />
               <button className={"btn sm " + (asking === "off" ? "danger" : "primary")} type="submit" disabled={busy}>{asking === "off" ? "Turn off" : "Make new codes"}</button>
               <button className="btn ghost sm" type="button" onClick={() => (setAsking(""), setCode(""))}>Cancel</button>
             </form>

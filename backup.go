@@ -298,19 +298,21 @@ func (s *Store) restoreFrom(ctx context.Context, path string) error {
 		return err
 	}
 	defer conn.Close()
+	// Cleanup runs even when the request is cancelled.
+	cleanup := context.WithoutCancel(ctx)
 	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
 		return err
 	}
-	defer conn.ExecContext(context.Background(), `PRAGMA foreign_keys = ON`)
+	defer conn.ExecContext(cleanup, `PRAGMA foreign_keys = ON`)
 	// The backup's own views and triggers run no functions.
 	if _, err := conn.ExecContext(ctx, `PRAGMA trusted_schema = OFF`); err != nil {
 		return err
 	}
-	defer conn.ExecContext(context.Background(), `PRAGMA trusted_schema = ON`)
+	defer conn.ExecContext(cleanup, `PRAGMA trusted_schema = ON`)
 	if _, err := conn.ExecContext(ctx, `ATTACH DATABASE ? AS bak`, path); err != nil {
 		return fmt.Errorf("opening the backup: %w", err)
 	}
-	defer conn.ExecContext(context.Background(), `DETACH DATABASE bak`)
+	defer conn.ExecContext(cleanup, `DETACH DATABASE bak`)
 	var tables []string
 	rows, err := conn.QueryContext(ctx, `SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
 	if err != nil {
@@ -331,7 +333,7 @@ func (s *Store) restoreFrom(ctx context.Context, path string) error {
 	done := false
 	defer func() {
 		if !done {
-			conn.ExecContext(context.Background(), `ROLLBACK`)
+			conn.ExecContext(cleanup, `ROLLBACK`)
 		}
 	}()
 	// Who each session belongs to now, to keep it only where the backup
