@@ -121,6 +121,10 @@ func TestCatalogNeedsProfile(t *testing.T) {
 		{"primary has a PIN", "key-b", `{"items":[{"id":7,"is_primary":true,"has_pin":true},{"id":9,"has_pin":false}]}`, "9"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			// The acting profile is remembered per key for the whole
+			// process: start without it, so a repeated run counts again.
+			actingProfiles.Clear()
+			t.Cleanup(actingProfiles.Clear)
 			var profileCalls, refused int
 			var used []string
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
