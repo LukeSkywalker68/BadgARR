@@ -505,3 +505,30 @@ func TestNightlyDue(t *testing.T) {
 		t.Fatal("none yet")
 	}
 }
+
+// A stolen, older session cannot add a password or an authenticator app.
+func TestSignInChangesNeedFreshSession(t *testing.T) {
+	h := newHarness(t)
+	c := newClient()
+	h.signIn(c, "owner@x.test")
+	h.app.store.db.Exec(`UPDATE sessions SET created_at = created_at - 3600`)
+	if st, _ := h.do(c, "PUT", "/api/account/password", `{"password":"a long enough phrase"}`, true); st != 403 {
+		t.Fatalf("first password from an old session: %d", st)
+	}
+	if st, _ := h.do(c, "POST", "/api/account/two-step/setup", "", true); st != 403 {
+		t.Fatalf("two-step setup from an old session: %d", st)
+	}
+	if st, _ := h.do(c, "POST", "/api/account/two-step/enable", `{"code":"123456"}`, true); st != 403 {
+		t.Fatalf("two-step enable from an old session: %d", st)
+	}
+	if _, out := h.do(c, "GET", "/api/account/two-step", "", false); out["needsFresh"] != true {
+		t.Fatalf("state: %v", out)
+	}
+	// Signing in again makes it possible.
+	if st := h.signIn(c, "owner@x.test"); st != 200 {
+		t.Fatal(st)
+	}
+	if st, _ := h.do(c, "POST", "/api/account/two-step/setup", "", true); st != 200 {
+		t.Fatalf("setup after signing in again: %d", st)
+	}
+}

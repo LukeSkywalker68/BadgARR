@@ -2,7 +2,7 @@ import { useState } from "react";
 import { errText } from "../../shared/api";
 import { api, useApp, useLoad } from "../state";
 
-type State = { set: boolean; updatedAt?: string; needsCurrent: boolean; min: number };
+type State = { set: boolean; updatedAt?: string; needsCurrent: boolean; needsFresh?: boolean; min: number };
 
 /** PasswordPanel (Settings › Security): an optional password, to sign in
  * with the email or username instead of an email code. */
@@ -56,9 +56,10 @@ export function PasswordPanel() {
             : "Optional: sign in with your email or username and a password, instead of waiting for an email code. The email code keeps working."}
         </p>
       )}
+      {data?.needsFresh && <p className="muted small" style={{ margin: "0 0 10px" }}>For your safety, setting a password needs a recent sign-in: sign out, sign in again, and set it within 15 minutes.</p>}
       {data && !open && (
         <div className="row" style={{ gap: 8 }}>
-          <button className="btn primary sm" onClick={() => setOpen(true)}>{data.set ? "Change password" : "Set a password"}</button>
+          <button className="btn primary sm" onClick={() => setOpen(true)} disabled={data.needsFresh}>{data.set ? "Change password" : "Set a password"}</button>
           {data.set && <button className="btn ghost sm" onClick={remove} disabled={busy}>Remove password</button>}
         </div>
       )}

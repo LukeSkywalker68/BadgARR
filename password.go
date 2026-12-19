@@ -195,6 +195,9 @@ func (a *App) passwordSignIn(w http.ResponseWriter, r *http.Request) {
 
 // ---------- Settings › Security
 
+// errNotFresh: a change to how the account signs in needs a recent sign-in.
+var errNotFresh = errors.New("for your safety, this needs a recent sign-in: sign out, sign in again, and do it within 15 minutes")
+
 // freshSignIn says whether this browser signed in in the last pwFresh.
 func (a *App) freshSignIn(r *http.Request) bool {
 	c, err := r.Cookie(sessionCookie)
@@ -212,7 +215,8 @@ func (a *App) getPassword(w http.ResponseWriter, r *http.Request, u *User) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	out := map[string]any{"set": h != "", "needsCurrent": h != "" && !a.freshSignIn(r), "min": pwMin}
+	fresh := a.freshSignIn(r)
+	out := map[string]any{"set": h != "", "needsCurrent": h != "" && !fresh, "needsFresh": h == "" && !fresh, "min": pwMin}
 	if h != "" {
 		out["updatedAt"] = at
 	}
@@ -227,8 +231,14 @@ func (a *App) mayChangePassword(w http.ResponseWriter, r *http.Request, u *User,
 		writeError(w, http.StatusInternalServerError, err)
 		return false
 	}
-	if h == "" || a.freshSignIn(r) {
+	if a.freshSignIn(r) {
 		return true
+	}
+	if h == "" {
+		// A first password needs a recent sign-in too: else a stolen
+		// session could add one and sign everyone else out.
+		writeError(w, http.StatusForbidden, errNotFresh)
+		return false
 	}
 	if !a.ipLimit.Allow(a.rateKey(r)) {
 		writeError(w, http.StatusTooManyRequests, errors.New("too many attempts; wait a few minutes"))

@@ -3,7 +3,7 @@ import { copyText } from "../../shared/format";
 import { errText } from "../../shared/api";
 import { api, useApp, useLoad } from "../state";
 
-type State = { enabled: boolean; enabledAt?: string; recoveryLeft?: number };
+type State = { enabled: boolean; enabledAt?: string; recoveryLeft?: number; needsFresh?: boolean };
 type Setup = { secret: string; uri: string; qr: string };
 
 /** TwoStepPanel (Settings › Security): an authenticator app's code after
@@ -91,7 +91,8 @@ export function TwoStepPanel() {
           <p className="muted" style={{ marginTop: 0 }}>
             After your email code (or GitHub, Google, single sign-on), BadgARR also asks for a code from an authenticator app such as 2FAS, Aegis, Google Authenticator, 1Password or Bitwarden.
           </p>
-          <button className="btn primary" onClick={start} disabled={busy}>Set up two-step sign-in</button>
+          <button className="btn primary" onClick={start} disabled={busy || data.needsFresh}>Set up two-step sign-in</button>
+          {data.needsFresh && <p className="muted small" style={{ margin: "8px 0 0" }}>For your safety, setting it up needs a recent sign-in: sign out, sign in again, and set it up within 15 minutes.</p>}
         </>
       )}
       {setup && (

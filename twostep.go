@@ -381,7 +381,7 @@ func (a *App) getTwoStep(w http.ResponseWriter, r *http.Request, u *User) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	out := map[string]any{"enabled": t != nil && t.Enabled}
+	out := map[string]any{"enabled": t != nil && t.Enabled, "needsFresh": !a.freshSignIn(r)}
 	if t != nil && t.Enabled {
 		out["enabledAt"] = t.EnabledAt
 		out["recoveryLeft"] = a.store.RecoveryLeft(r.Context(), u.ID)
@@ -414,6 +414,12 @@ func qrSVG(text string) (string, error) {
 // authenticator app (as a QR code or typed), in use once confirmed.
 func (a *App) setupTwoStep(w http.ResponseWriter, r *http.Request, u *User) {
 	ctx := r.Context()
+	// Else a stolen session could put its own app on the account and keep
+	// the owner out.
+	if !a.freshSignIn(r) {
+		writeError(w, http.StatusForbidden, errNotFresh)
+		return
+	}
 	if on, err := a.store.TwoStepOn(ctx, u.ID); err != nil || on {
 		writeError(w, http.StatusConflict, errors.New("two-step sign-in is on already; turn it off first to use another app"))
 		return
@@ -470,6 +476,10 @@ func (a *App) enableTwoStep(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	ctx := r.Context()
+	if !a.freshSignIn(r) {
+		writeError(w, http.StatusForbidden, errNotFresh)
+		return
+	}
 	t, err := a.store.TwoStep(ctx, u.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
