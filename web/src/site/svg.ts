@@ -1,4 +1,4 @@
-import type { Assignment, MappingRow, ProfileData, RatingBadge, RatingSetting } from "./types";
+import { profileBody, type Assignment, type MappingRow, type ProfileData, type RatingBadge, type RatingSetting } from "./types";
 import { api } from "./state";
 import { STANDARD } from "./art";
 
@@ -137,11 +137,9 @@ export async function profileFromPack(url: string, name: string, toast: (t: stri
   for (const row of m.rows) for (const target of row.targets || []) assignments.push({ target, name: row.name, imageURL: row.imageURL, plate: row.plate });
   if (!assignments.length) throw new Error("No badge in this pack fits a Silo badge value, so there is nothing to send to Silo.");
   const failed = await withPngs(assignments, toast);
-  const saved = await api.post<{ id: number }>("/api/profiles", {
-    name, packUrl: url, packName: name,
-    // New profiles draw every badge the standard way (FR Glass size).
-    data: { enableBadges: true, replaceExisting: true, fillCombined: true, badgeSize: 0, manageRatings: false, ratings: [], look: STANDARD, ...base, assignments },
-  });
+  // New profiles draw every badge the standard way (FR Glass size).
+  const saved = await api.post<{ id: number }>("/api/profiles", profileBody(name, url, name,
+    { enableBadges: true, replaceExisting: true, fillCombined: true, badgeSize: 0, manageRatings: false, ratings: [], look: STANDARD, ...base, assignments }));
   toast(failed.length ? `Profile made. ${failed.length} SVG badge(s) could not be drawn.` : "Profile made.");
   return saved.id;
 }

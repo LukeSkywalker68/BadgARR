@@ -240,3 +240,41 @@ func TestHiddenValues(t *testing.T) {
 		}
 	}
 }
+
+// A profile's data can come as one JSON string (dataJSON), which keeps a
+// save under a web firewall's argument limit (CrowdSec AppSec counts each
+// JSON field), as well as an object.
+func TestProfileDataJSON(t *testing.T) {
+	h := newHarness(t)
+	c := newClient()
+	h.signIn(c, "owner@x.test")
+	var list []string
+	for i := range 150 {
+		list = append(list, fmt.Sprintf(`{"target":"studio|Studio %d","name":"S%d","imageURL":"https://example.com/%d.png","design":{"txt":"S","t2":"","sz":120,"font":"Inter","pic":""}}`, i, i, i))
+	}
+	data := `{"assignments":[` + strings.Join(list[:32], ",") + `],"imageOnly":["studio"],"enableBadges":true}`
+	quoted, _ := json.Marshal(data)
+	st, prof := h.do(c, "POST", "/api/profiles", `{"name":"Big","packUrl":"","packName":"","dataJSON":`+string(quoted)+`}`, true)
+	if st != 200 {
+		t.Fatalf("create with dataJSON: %d %v", st, prof)
+	}
+	id := int64(prof["id"].(float64))
+	_, got := h.do(c, "GET", fmt.Sprintf("/api/profiles/%d", id), "", false)
+	d := got["data"].(map[string]any)
+	if n := len(d["assignments"].([]any)); n != 32 || fmt.Sprint(d["imageOnly"]) != "[studio]" || d["enableBadges"] != true {
+		t.Errorf("saved data: %d assignments, %v", n, d)
+	}
+	// The object form still works, and replaces the data.
+	if st, _ := h.do(c, "PUT", fmt.Sprintf("/api/profiles/%d", id), `{"name":"Big","data":{"assignments":[`+list[0]+`]}}`, true); st != 200 {
+		t.Errorf("update with data: %d", st)
+	}
+	_, got = h.do(c, "GET", fmt.Sprintf("/api/profiles/%d", id), "", false)
+	if n := len(got["data"].(map[string]any)["assignments"].([]any)); n != 1 {
+		t.Errorf("after the object form: %d assignments", n)
+	}
+	for _, bad := range []string{`"{"`, `"[]"`, `42`} {
+		if st, _ := h.do(c, "PUT", fmt.Sprintf("/api/profiles/%d", id), `{"name":"Big","dataJSON":`+bad+`}`, true); st != 400 {
+			t.Errorf("dataJSON %s: %d, want 400", bad, st)
+		}
+	}
+}

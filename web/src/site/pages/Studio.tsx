@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { errText } from "../../shared/api";
 import { api, rememberNext, useApp, useLoad } from "../state";
-import type { Assignment, Look, MappingRow, Pack, Plate } from "../types";
+import { profileBody, type Assignment, type Look, type MappingRow, type Pack, type Plate } from "../types";
 import { STANDARD, artURL, fallback, plateOf, recolor } from "../art";
 import { withPngs } from "../svg";
 import { useApply } from "../apply";
@@ -59,10 +59,8 @@ export function Studio() {
     if (!assignments.length) throw new Error("No badge in the template fits a Silo value.");
     const failed = await withPngs(assignments, progress);
     progress("Saving the profile…");
-    const saved = await api.post<{ id: number }>("/api/profiles", {
-      name, packUrl: url, packName: name,
-      data: { assignments, enableBadges: true, replaceExisting: true, fillCombined: true, badgeSize: 0, manageRatings: false, ratings: [], look },
-    });
+    const saved = await api.post<{ id: number }>("/api/profiles", profileBody(name, url, name,
+      { assignments, enableBadges: true, replaceExisting: true, fillCombined: true, badgeSize: 0, manageRatings: false, ratings: [], look }));
     // Silo shows its own text badge for a value whose SVG could not be drawn.
     if (failed.length) toast(`Profile made. ${failed.length} SVG badge(s) could not be drawn; Silo shows its text badge for them.`);
     return saved.id;

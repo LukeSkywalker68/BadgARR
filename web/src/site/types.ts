@@ -55,6 +55,12 @@ export type ProfileData = {
   imageOnly?: string[];
 };
 export type Profile = { id: number; name: string; packUrl: string; packName: string; data: ProfileData; updated: string };
+
+/** profileBody is a profile to save, its data as one JSON string: a web
+ * firewall in front of BadgARR (CrowdSec's AppSec) refuses a JSON body with
+ * more than about a thousand fields, which a profile with many made badges has. */
+export const profileBody = (name: string, packUrl: string, packName: string, data: Partial<ProfileData>) =>
+  ({ name, packUrl, packName, dataJSON: JSON.stringify(data) });
 export type ProfileSummary = { id: number; name: string; packUrl: string; packName: string; badges: number; servers: number; updated: string };
 export type MappingRow = { name: string; imageURL: string; targets: string[]; candidates: string[]; plate?: Plate };
 

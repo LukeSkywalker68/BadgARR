@@ -3,7 +3,7 @@ import { errText } from "../../shared/api";
 import { Poster, type PosterBadge } from "../../shared/Poster";
 import { Icon } from "../../shared/icons";
 import { api, useApp, useLoad } from "../state";
-import type { Assignment, Kit, LibraryValue, Look, MappingRow, Pack, Plate, Profile, RatingIconsState, RatingSetting } from "../types";
+import { profileBody, type Assignment, type Kit, type LibraryValue, type Look, type MappingRow, type Pack, type Plate, type Profile, type RatingIconsState, type RatingSetting } from "../types";
 import { iconPosterBadges } from "./RatingIcons";
 import { NeedUser } from "../App";
 import { defaultRatings, withPngs, withRatingLogos } from "../svg";
@@ -269,10 +269,8 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
     const failed = await withPngs(list, setSaveMsg);
     try {
       const drawnRatings = manageRatings ? await withRatingLogos(ratings, kit.ratings, setSaveMsg) : ratings;
-      const saved = await api.put<Profile>("/api/profiles/" + prof.id, {
-        name, packUrl: prof.packUrl, packName: prof.packName,
-        data: { assignments: list, ...opts, badgeSize: manageSize ? level : 0, manageRatings, ratings: drawnRatings, positions, look, imageOnly },
-      });
+      const saved = await api.put<Profile>("/api/profiles/" + prof.id, profileBody(name, prof.packUrl, prof.packName,
+        { assignments: list, ...opts, badgeSize: manageSize ? level : 0, manageRatings, ratings: drawnRatings, positions, look, imageOnly }));
       const drawFailed = failed.length ? ` ${failed.length} SVG badge(s) could not be drawn: ${failed.join("; ")}` : "";
       if (edits.current === started) {
         setAssigned(Object.fromEntries(saved.data.assignments.map((a) => [a.target, a])));

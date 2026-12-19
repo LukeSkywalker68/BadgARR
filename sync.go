@@ -269,12 +269,30 @@ func validateRatings(list []RatingSetting, managed bool) error {
 	return nil
 }
 
+// profileBody is a profile as the pages send it: its data as an object, or
+// as one JSON string (dataJSON). The pages send the string: a web firewall
+// in front of BadgARR, such as CrowdSec's AppSec, counts every field of a
+// JSON body as an argument and refuses a request with more than about a
+// thousand (too_many_args), which a profile with many made badges passes.
+type profileBody struct {
+	Profile
+	DataJSON *string `json:"dataJSON"`
+}
+
 func (a *App) saveProfile(w http.ResponseWriter, r *http.Request, u *User) {
-	var p Profile
+	var body profileBody
 	dec := json.NewDecoder(io.LimitReader(r.Body, maxProfileBody))
-	if err := dec.Decode(&p); err != nil {
+	if err := dec.Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, errors.New("bad request (a profile may be up to 12 MiB)"))
 		return
+	}
+	p := body.Profile
+	if body.DataJSON != nil {
+		p.Data = ProfileData{}
+		if err := json.Unmarshal([]byte(*body.DataJSON), &p.Data); err != nil {
+			writeError(w, http.StatusBadRequest, errors.New("bad request: unreadable profile data"))
+			return
+		}
 	}
 	p.ID = 0
 	if r.PathValue("id") != "" {
