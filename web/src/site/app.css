@@ -811,7 +811,61 @@ button.url:hover svg { opacity: 1; }
 .alert-prefs .field { height: 32px; margin-left: 6px; }
 
 /* Connections */
-.conn-servers { margin-bottom: 8px; }
+/* Media servers: a tile per Silo server, and its configuration window. */
+.ms { margin-bottom: 8px; }
+.ms-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 12px; }
+.ms-tile { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 16px 18px; min-height: 84px; background: var(--bg2); border: 1px solid var(--line); border-radius: 14px; color: inherit; text-align: left; cursor: pointer; font: inherit; transition: border-color .15s, background .15s; }
+.ms-tile:hover, .ms-tile:focus-visible { border-color: var(--accentLine); background: var(--accentSoft); }
+.silo-ico { flex: none; display: block; }
+.ms-plus { flex: none; border-radius: 12px; box-shadow: 0 0 0 1px var(--line2); }
+.ms-plus { width: 44px; height: 44px; display: grid; place-items: center; background: var(--surface); color: var(--accent); }
+.ms-plus svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.ms-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ms-text b { font-size: 16px; }
+.ms-text .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ms-st { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.ms-st i { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--raise); }
+.ms-st.ok i { background: #4cc38a; } .ms-st.wait i { background: #f5b942; } .ms-st.bad i { background: #ff6b6b; }
+.ms-st.bad { color: #ff8a8a; }
+.ms-chev { margin-left: auto; color: var(--muted); font-size: 22px; }
+.cfg { width: min(980px, 100%); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line2); border-radius: 18px; box-shadow: 0 24px 60px rgba(0,0,0,.6); overflow: hidden; }
+.cfg-head { display: flex; align-items: center; gap: 16px; padding: 18px 22px; border-bottom: 1px solid var(--line); }
+.cfg .grow { flex: 1; min-width: 0; }
+.cfg-head .grow { display: flex; flex-direction: column; gap: 2px; }
+.cfg-head h2 { font-size: 21px; font-weight: 750; letter-spacing: -.01em; }
+.cfg-head .muted { font-size: 13.5px; }
+.cfg-x { width: 40px; height: 40px; padding: 0; font-size: 16px; }
+.cfg-body { display: grid; grid-template-columns: 290px minmax(0, 1fr); min-height: 0; flex: 1; }
+.cfg-nav { display: flex; flex-direction: column; border-right: 1px solid var(--line); background: var(--bg2); overflow: auto; }
+.cfg-item { display: flex; align-items: center; gap: 12px; padding: 16px 18px; background: none; border: 0; border-bottom: 1px solid var(--line); color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.cfg-item:hover { background: var(--surface); }
+.cfg-item.on { background: linear-gradient(90deg, var(--accentSoft), transparent); box-shadow: inset 3px 0 0 var(--accent); }
+.cfg-ico { width: 40px; height: 40px; flex: none; border-radius: 11px; display: grid; place-items: center; background: var(--raise); color: var(--muted); }
+.cfg-item.on .cfg-ico { background: var(--accent); color: #fff; }
+.cfg-ico svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.cfg-t { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.cfg-t b { font-size: 15px; }
+.cfg-t span { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
+.cfg-item > span:last-child { color: var(--muted); font-size: 18px; }
+.cfg-main { padding: 22px 26px; overflow: auto; display: flex; flex-direction: column; gap: 14px; align-items: stretch; }
+.cfg-main > .panel { border: 0; padding: 0; background: none; box-shadow: none; }
+.cfg-card { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line2); background: var(--bg2); }
+.cfg-card.ok { border-color: rgba(76,195,138,.4); } .cfg-card.wait { border-color: rgba(245,185,66,.45); } .cfg-card.bad { border-color: rgba(255,107,107,.45); }
+.cfg-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); font-weight: 600; max-width: 460px; }
+.cfg-block { display: flex; flex-direction: column; gap: 6px; padding-top: 14px; border-top: 1px solid var(--line); align-items: flex-start; }
+.cfg-block p { margin: 0; }
+.cfg-block .linkbox { align-self: stretch; }
+.cfg-foot { display: flex; align-items: center; gap: 10px; padding: 14px 22px; border-top: 1px solid var(--line); }
+.btn.danger { background: rgba(255,80,80,.1); border-color: rgba(255,107,107,.45); color: #ff8a8a; }
+.btn.danger:hover { background: rgba(255,80,80,.18); }
+@media (max-width: 760px) {
+  .cfg-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .cfg-nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  .cfg-item { flex: none; border-bottom: 0; padding: 12px 14px; }
+  .cfg-t span, .cfg-item > span:last-child { display: none; }
+  .modal:has(.cfg) { padding: 0; display: block; }
+  .cfg { max-height: none; height: 100%; border-radius: 0; border: 0; }
+}
 .conn-group { margin: 22px 0 0; }
 .conn-h { margin: 0 0 10px; font-size: 12.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
 .conn-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }

@@ -134,10 +134,13 @@ server that stops checking in (after 5 to 60 minutes; a paused one never counts)
 or that the removal guard holds back, a server that is back, a plug-in update. Each trouble alerts
 once.
 
-**Connections** has your Silo servers (add, pair, pick a profile) and the services BadgARR uses:
-MDBList and Trakt for extra ratings, TMDB for studio and network logos and posters. An admin can
+**Connections** shows each Silo server as a tile with its state. Click one for its settings:
+**Connection** (name, a new key, pairing again), **Profile**, **Syncing** and **Activity** (its
+last sync and its plug-in's newest log lines); **Save changes** keeps them. **Add a Silo server**
+connects another, with a key or by pairing. Below are the services BadgARR uses: MDBList and
+Trakt for extra ratings, TMDB for studio and network logos and posters. An admin can
 enter a service's key there (kept in BadgARR's database, never shown again) and **Test** it; a key
-set in Docker takes its place. Each Silo server also has its own controls (plug-in 0.9.23 or
+set in Docker takes its place. A server's **Syncing** settings (plug-in 0.9.23 or
 later): **Syncing** On or **Paused** (Silo keeps its badges as they are), **Check BadgARR every**
 1, 5, 15 or 60 minutes, and the **Removal guard**, which holds back a sync that would remove more
 than half of the badge images Silo shows (from 10 up) until you press **Apply anyway**.

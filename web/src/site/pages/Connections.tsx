@@ -3,7 +3,7 @@ import { ago } from "../../shared/format";
 import { errText } from "../../shared/api";
 import { api, useApp, useLoad } from "../state";
 import { NeedUser } from "../App";
-import { Servers } from "./Servers";
+import { MediaServers, SiloIcon } from "./MediaServers";
 
 type Provider = {
   id: string; name: string; role: string; env: string;
@@ -40,9 +40,7 @@ export function Connections() {
           <p>Your Silo servers, and the services BadgARR gets ratings, logos and posters from.</p>
         </div>
       </div>
-      <div className="conn-servers">
-        <Servers embedded />
-      </div>
+      <MediaServers />
       {error && <div className="msg bad">{error.message}</div>}
       {data && GROUPS.map((g) => (
         <section key={g.title} className="conn-group">
@@ -60,7 +58,7 @@ export function Connections() {
             ))}
             {g.title === "Logos and posters" && (
               <div className="conn-tile static">
-                <span className="conn-ico" style={{ background: "#2b2340" }}>S</span>
+                <SiloIcon />
                 <span className="conn-text"><b>Your Silo</b><span className="conn-st"><i className="on" />Posters and library values, through the plug-in</span></span>
               </div>
             )}
