@@ -583,7 +583,7 @@ func (a *App) buildPayload(ctx context.Context, v *Server, plugin string) (*Sync
 			out.Apply = &SyncApply{
 				PackName: p.Name, Source: p.PackURL, Assignments: p.Data.Assignments,
 				ReplaceExisting: p.Data.ReplaceExisting, EnableBadges: p.Data.EnableBadges, FillCombined: p.Data.FillCombined,
-				BadgeSize: p.Data.BadgeSize, Positions: p.Data.Positions,
+				BadgeSize: p.Data.BadgeSize, Positions: placesShown(p.Data.Positions),
 				Look: p.Data.Look, BadgeOn: p.Data.BadgeOn,
 			}
 			if p.Data.ManageRatings {
@@ -742,6 +742,34 @@ func (a *App) hiddenValues(ctx context.Context, v *Server, badges []string, list
 
 // legacyOnly keeps the assignments and positions of the badges older
 // plug-ins know.
+// placesShown is the place the profile page shows for each badge with a
+// Place choice (every badge but the on-or-off ones): the profile's own, or
+// else the default the page shows. Sent whole, so Silo puts each badge where
+// the page says, even one Silo kept somewhere else (from an earlier profile,
+// or set in Silo itself) that the profile never moved. The plug-in moves
+// only the badges Silo has an entry for.
+func placesShown(chosen map[string]string) map[string]string {
+	switchOnly := map[string]bool{}
+	for _, b := range badgekit.SwitchBadges {
+		switchOnly[b] = true
+	}
+	out := make(map[string]string, len(BadgeLabels))
+	for badge := range BadgeLabels {
+		if switchOnly[badge] {
+			continue
+		}
+		pos := DefaultPositions[badge]
+		if pos == "" {
+			pos = "top-left" // the profile page's own default
+		}
+		out[badge] = pos
+	}
+	for badge, pos := range chosen {
+		out[badge] = pos
+	}
+	return out
+}
+
 func legacyOnly(list []Assignment, positions map[string]string) ([]Assignment, map[string]string) {
 	out := make([]Assignment, 0, len(list))
 	for _, as := range list {

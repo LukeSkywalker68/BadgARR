@@ -61,7 +61,9 @@ func TestLibraryValuesAndOpenBadges(t *testing.T) {
 	if targets(cur) != "resolution|2160p,studio|Marvel Studios,show_status|Ended" {
 		t.Errorf("current plug-in: %s", targets(cur))
 	}
-	if targets(old) != "resolution|2160p" || fmt.Sprint(old["apply"].(map[string]any)["positions"]) != "map[resolution:top-left]" {
+	// An older plug-in gets the places of the badges it knows only.
+	oldPlaces := old["apply"].(map[string]any)["positions"].(map[string]any)
+	if targets(old) != "resolution|2160p" || oldPlaces["resolution"] != "top-left" || oldPlaces["studio"] != nil || oldPlaces["show_status"] != nil {
 		t.Errorf("0.9.14 plug-in: %s %v", targets(old), old["apply"])
 	}
 	if cur["revision"] == old["revision"] {

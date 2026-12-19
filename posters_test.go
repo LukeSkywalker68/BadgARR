@@ -25,7 +25,8 @@ func TestSamplesApplyAndPending(t *testing.T) {
 	sid := int64(srv["server"].(map[string]any)["id"].(float64))
 	link := strings.Replace(srv["link"].(string), "http://localhost:7979", h.srv.URL, 1)
 
-	// The plug-in reports and sends samples; one has no usable poster.
+	// The plug-in reports and sends samples; one has no usable poster. It
+	// fetched as a current plug-in, so it reports a current version.
 	_, _, payload := syncGet(t, link, "")
 	rev := payload["revision"].(string)
 	post := func(path, body string) int {
@@ -37,7 +38,7 @@ func TestSamplesApplyAndPending(t *testing.T) {
 		resp.Body.Close()
 		return resp.StatusCode
 	}
-	if st := post("/report", `{"ok":true,"message":"Applied.","revision":"`+rev+`","plugin":"0.4.0"}`); st != 200 {
+	if st := post("/report", `{"ok":true,"message":"Applied.","revision":"`+rev+`","plugin":"0.9.21"}`); st != 200 {
 		t.Fatalf("report: %d", st)
 	}
 	poster := "data:image/png;base64," + base64.StdEncoding.EncodeToString(tinyPNG)

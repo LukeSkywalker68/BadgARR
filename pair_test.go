@@ -159,4 +159,13 @@ func TestProfilePositions(t *testing.T) {
 	if p["hdr"] != "bottom-right" || p["audio"] != "left-edge" {
 		t.Fatalf("payload positions: %v", p)
 	}
+	// A badge the profile never moved goes where the profile page shows it
+	// (its default), so one Silo kept elsewhere moves there too. The on-or-off
+	// badges have no place on the page and are left as Silo has them.
+	if p["audio_channels"] != "top-left" || p["container"] != "bottom-left" || p["studio"] != "bottom-right" || p["show_status"] != "right-edge" {
+		t.Errorf("default places not sent: %v", p)
+	}
+	if _, ok := p["year"]; ok {
+		t.Errorf("an on-or-off badge got a place: %v", p["year"])
+	}
 }
