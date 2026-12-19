@@ -55,6 +55,8 @@ export type ProfileData = {
   look?: Look | null;
   /** Open badges shown only for values with an image (the others get an invisible one). */
   imageOnly?: string[];
+  /** order: badges that share a place, top to bottom (badge and rating badge ids); empty is Silo's order. */
+  order?: string[];
   /** Badges turned on (true) or off (false) in Silo; others follow the images. */
   badgeOn?: Record<string, boolean>;
 };

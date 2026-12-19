@@ -86,6 +86,28 @@ type Apply struct {
 	// with no image shows Silo's own text badge. Plug-ins before 0.9.20
 	// ignore it.
 	BadgeOn map[string]bool `json:"badgeOn,omitempty"`
+	// Order ranks badges that share a place, top to bottom (Silo's own
+	// order list, card-overlays.md): badge and rating badge ids, at most
+	// MaxOrder. Badges it does not name keep their rank after these. Empty
+	// leaves Silo's order as it is. Plug-ins before 0.9.22 ignore it.
+	Order []string `json:"order,omitempty"`
+}
+
+// MaxOrder is the most ids Silo's order list takes (card-overlays.json).
+const MaxOrder = 64
+
+// OrderID says whether id may stand in the order list: a badge or a rating
+// badge Silo knows.
+func OrderID(id string) bool {
+	if BadgeLabels[id] != "" {
+		return true
+	}
+	for _, r := range RatingBadges {
+		if r.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 // SyncFormat is the version of SyncPayload; new fields keep it.

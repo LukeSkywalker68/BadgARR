@@ -64,6 +64,9 @@ type ProfileData struct {
 	// BadgeOn turns badges on or off in Silo (badge id -> on); a badge not
 	// named is turned on when it gets an image (EnableBadges).
 	BadgeOn map[string]bool `json:"badgeOn,omitempty"`
+	// Order ranks the badges that share a place, top to bottom (badge and
+	// rating badge ids); empty leaves Silo's order.
+	Order []string `json:"order,omitempty"`
 }
 
 type Profile struct {

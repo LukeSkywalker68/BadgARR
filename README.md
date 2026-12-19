@@ -88,6 +88,8 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
   failed in your browser (naming a firewall such as CrowdSec when it refused one), and, for admins,
   BadgARR's own lines. Keys, sign-in codes, sync links and email names are hidden. Copy or download
   them for a bug report.
+- **Badge order**: which badge is on top, in the middle and at the bottom where badges share a
+  corner or an edge, set per profile with the poster preview following it.
 - **On or off in Silo**: each badge can be turned on or off from the profile (**In Silo**), and
   so can Silo's badges that take no images (Year, Runtime, Request status, Subtitles, …).
 

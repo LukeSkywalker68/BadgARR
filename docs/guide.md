@@ -170,7 +170,11 @@ In the profile editor you can:
 - **Pick each value's badge**: every Silo value (2160p, DV, Atmos, …) has its own row. Choose a
   badge, or **Silo's own text badge**. **Show every Silo value** lists the ones the pack has no
   badge for, too. **Place** puts the whole group in a corner or on an edge; Silo follows the place shown,
-  the default included, even for a badge it had somewhere else before. **In Silo** turns the
+  the default included, even for a badge it had somewhere else before. **Badge order** (under
+  the poster) sets which badge is on top, in the middle and at the bottom where badges share a
+  corner or an edge, rating badges included; the poster follows it. Silo shows at most 3 in a
+  corner and 4 on an edge, counting the ones a title has a value for, so the first ones win
+  (plug-in 0.9.22 or later). **Silo's order** goes back to Silo's own. **In Silo** turns the
   badge on or off in Silo; left as it is, a badge with images is turned on (with **Turn on badges
   that get an image**) and one without is left as Silo has it. **Other Silo badges** has the same
   switch for Silo's badges that take no images: Year, Runtime, Request status, Availability,

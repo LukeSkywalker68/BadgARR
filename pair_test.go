@@ -168,4 +168,18 @@ func TestProfilePositions(t *testing.T) {
 	if _, ok := p["year"]; ok {
 		t.Errorf("an on-or-off badge got a place: %v", p["year"])
 	}
+
+	// The badge order: known badges and rating badges, each once.
+	for _, bad := range []string{`["nope"]`, `["audio","audio"]`} {
+		if st, _ := h.do(c, "POST", "/api/profiles", `{"name":"P","data":{"assignments":[],"order":`+bad+`}}`, true); st != 422 {
+			t.Errorf("order %s accepted: %d", bad, st)
+		}
+	}
+	if st, _ := h.do(c, "PUT", fmt.Sprintf("/api/profiles/%v", prof["id"]), `{"name":"P","data":{"assignments":[],"order":["audio","rating_imdb","resolution"]}}`, true); st != 200 {
+		t.Fatalf("profile with an order: %d", st)
+	}
+	_, _, payload = syncGet(t, link, "")
+	if got := fmt.Sprint(payload["apply"].(map[string]any)["order"]); got != "[audio rating_imdb resolution]" {
+		t.Errorf("payload order: %s", got)
+	}
 }

@@ -746,3 +746,20 @@ button.url:hover svg { opacity: 1; }
 .tb-chip { display: inline-flex; align-items: center; box-sizing: border-box; flex: none; height: var(--bgr-h); gap: calc(var(--bgr-h) * .24); padding: 0 calc(var(--bgr-h) * .34); border-radius: calc(var(--bgr-h) * .2); background: #161b1a; border: 1.5px solid rgba(220,230,226,.42); color: #fff; font-size: calc(var(--bgr-h) * .54); font-weight: 800; line-height: 1; letter-spacing: .01em; text-transform: uppercase; white-space: nowrap; }
 .tb-chip svg { flex: none; width: calc(var(--bgr-h) * .56); height: calc(var(--bgr-h) * .56); fill: none; stroke: #8fd3b5; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .tb-chip i { font-style: normal; font-size: calc(var(--bgr-h) * .3); font-weight: 800; letter-spacing: .12em; color: #8fd3b5; padding-left: calc(var(--bgr-h) * .24); border-left: 1.5px solid rgba(220,230,226,.42); line-height: 1.4; }
+
+/* Profile: badge order */
+.order-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "tl tr" "le re" "bl br"; gap: 14px; }
+.og-top-left { grid-area: tl; } .og-top-right { grid-area: tr; } .og-left-edge { grid-area: le; }
+.og-right-edge { grid-area: re; } .og-bottom-left { grid-area: bl; } .og-bottom-right { grid-area: br; }
+@media (max-width: 760px) { .order-groups { grid-template-columns: minmax(0, 1fr); grid-template-areas: "tl" "le" "bl" "re" "br" "tr"; } }
+.order-group h4 .muted { font-weight: 400; }
+.order-none { margin: 0; padding: 10px; border: 1px dashed var(--line); border-radius: var(--rs); }
+.order-group h4 { margin: 0 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.order-group ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.order-group li { display: grid; grid-template-columns: 18px 84px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--rs); background: var(--bg2); }
+.order-group li.over { opacity: .55; }
+.order-n { font-weight: 700; color: var(--muted); text-align: center; }
+.order-img { display: flex; align-items: center; height: 26px; }
+.order-img img { height: 24px; width: auto; max-width: 84px; object-fit: contain; }
+.order-name { font-size: 13px; line-height: 1.25; overflow-wrap: anywhere; }
+.order-group li .btn { padding: 0 8px; height: 26px; }

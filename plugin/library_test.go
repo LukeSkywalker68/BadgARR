@@ -208,6 +208,39 @@ func TestMergeBadgeOn(t *testing.T) {
 	}
 }
 
+// The profile's badge order goes first in Silo's order list; what the list
+// had that the profile does not name follows, in its order.
+func TestMergeOrder(t *testing.T) {
+	stored := `{"version":2,"preset":"pill","order":["multi_sub","audio","resolution"],"items":{"audio":{"enabled":true,"position":"top-left"},"resolution":{"enabled":true,"position":"top-left"}}}`
+	req := ApplyRequest{Apply: badgekit.Apply{
+		Order: []string{"audio", "rating_imdb", "resolution", "nope", "audio"},
+	}}
+	out, err := mergeDocument(stored, req, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Order []string `json:"order"`
+	}
+	if err := json.Unmarshal([]byte(out.encoded), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(doc.Order, ","); got != "audio,rating_imdb,resolution,multi_sub" {
+		t.Errorf("order: %s", got)
+	}
+	if !strings.Contains(out.summary, "Badge order: set as the profile has it.") {
+		t.Errorf("summary: %q", out.summary)
+	}
+	// The same order again changes nothing; none leaves Silo's.
+	d := map[string]any{"order": []any{"audio", "rating_imdb", "resolution", "multi_sub"}}
+	if setOrder(d, []string{"audio", "rating_imdb"}) || setOrder(d, nil) {
+		t.Errorf("an order already there was set again: %v", d["order"])
+	}
+	if !setOrder(d, []string{"resolution"}) || fmt.Sprint(d["order"]) != "[resolution audio rating_imdb multi_sub]" {
+		t.Errorf("moved resolution up: %v", d["order"])
+	}
+}
+
 // The plug-in's log lines are kept from Info up and sent to its BadgARR.
 func TestPluginLogs(t *testing.T) {
 	ring := badgekit.NewLogRing(10)

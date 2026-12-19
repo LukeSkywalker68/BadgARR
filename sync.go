@@ -231,6 +231,16 @@ func validateProfile(p *Profile) error {
 			return fmt.Errorf("%s: unknown position %q", BadgeLabels[badge], pos)
 		}
 	}
+	if len(p.Data.Order) > badgekit.MaxOrder {
+		return fmt.Errorf("the badge order names %d badges; Silo takes %d", len(p.Data.Order), badgekit.MaxOrder)
+	}
+	inOrder := map[string]bool{}
+	for _, id := range p.Data.Order {
+		if !badgekit.OrderID(id) || inOrder[id] {
+			return fmt.Errorf("the badge order has an unknown or repeated badge %q", id)
+		}
+		inOrder[id] = true
+	}
 	for badge := range p.Data.BadgeOn {
 		if BadgeLabels[badge] == "" {
 			return fmt.Errorf("unknown badge %q", badge)
@@ -584,7 +594,7 @@ func (a *App) buildPayload(ctx context.Context, v *Server, plugin string) (*Sync
 				PackName: p.Name, Source: p.PackURL, Assignments: p.Data.Assignments,
 				ReplaceExisting: p.Data.ReplaceExisting, EnableBadges: p.Data.EnableBadges, FillCombined: p.Data.FillCombined,
 				BadgeSize: p.Data.BadgeSize, Positions: placesShown(p.Data.Positions),
-				Look: p.Data.Look, BadgeOn: p.Data.BadgeOn,
+				Look: p.Data.Look, BadgeOn: p.Data.BadgeOn, Order: p.Data.Order,
 			}
 			if p.Data.ManageRatings {
 				out.Apply.Ratings = append([]RatingSetting{}, p.Data.Ratings...)
@@ -605,6 +615,7 @@ func (a *App) buildPayload(ctx context.Context, v *Server, plugin string) (*Sync
 			if legacyPlugin(plugin) {
 				out.Apply.Assignments, out.Apply.Positions = legacyOnly(out.Apply.Assignments, out.Apply.Positions)
 				out.Apply.BadgeOn = nil // plug-ins before 0.9.15 know none of it
+				out.Apply.Order = nil
 			} else if len(p.Data.ImageOnly) > 0 && !pluginBefore(plugin, 0, 9, 16) {
 				hidden, err := a.hiddenValues(ctx, v, p.Data.ImageOnly, out.Apply.Assignments)
 				if err != nil {

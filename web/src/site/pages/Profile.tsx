@@ -134,6 +134,7 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
   const [positions, setPositions] = useState<Record<string, string>>(d.positions || {});
   const [imageOnly, setImageOnly] = useState<string[]>(d.imageOnly || []);
   const [badgeOn, setBadgeOn] = useState<Record<string, boolean>>(d.badgeOn || {});
+  const [order, setOrder] = useState<string[]>(d.order || []);
   /** onBadgeOn sets a badge on, off, or (undefined) back to following its images. */
   const onBadgeOn = (badge: string, on: boolean | undefined) => {
     setBadgeOn((cur) => {
@@ -271,6 +272,13 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
       const logo = b.logos.find((l) => l.key === r.logo);
       posterBadges.push({ key: r.id, image: logo?.url, text: b.label.replace(/ \(.*\)$/, ""), position: r.position || b.defaultPosition, score: scoreOf(r.id, sample?.ratings), rating: true });
     }
+  // The profile's order, top to bottom where badges share a place; the
+  // others follow in Silo's own order (the sort keeps theirs).
+  const rank = (id: string) => {
+    const i = order.indexOf(id);
+    return i < 0 ? order.length + 1000 : i;
+  };
+  posterBadges.sort((a, b) => rank(a.key) - rank(b.key));
 
   const save = async (): Promise<boolean> => {
     setSaving(true);
@@ -282,7 +290,7 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
     try {
       const drawnRatings = manageRatings ? await withRatingLogos(ratings, kit.ratings, setSaveMsg) : ratings;
       const saved = await api.put<Profile>("/api/profiles/" + prof.id, profileBody(name, prof.packUrl, prof.packName,
-        { assignments: list, ...opts, badgeSize: manageSize ? level : 0, manageRatings, ratings: drawnRatings, positions, look, imageOnly, badgeOn }));
+        { assignments: list, ...opts, badgeSize: manageSize ? level : 0, manageRatings, ratings: drawnRatings, positions, look, imageOnly, badgeOn, order }));
       const drawFailed = failed.length ? ` ${failed.length} SVG badge(s) could not be drawn: ${failed.join("; ")}` : "";
       if (edits.current === started) {
         setAssigned(Object.fromEntries(saved.data.assignments.map((a) => [a.target, a])));
@@ -369,6 +377,8 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
               <PosterStrip items={[...silo, ...samples]} pick={sample?.id || ""} onPick={setPosterId} />
             </div>
           </section>
+
+          <BadgeOrderPanel badges={posterBadges} order={order} onOrder={change(setOrder)} kit={kit} />
 
           <BadgeLookPanel look={look} onChange={change(setLook)}
             sample={Object.values(assigned).slice(0, 8).map((a) => ({ ...a, plate: a.plate || choices.find((c) => c.imageURL === a.imageURL)?.plate }))} />
@@ -577,5 +587,71 @@ function OnInSilo({ badge, label, badgeOn, onBadgeOn, auto }: {
         <option value="off">Off</option>
       </select>
     </label>
+  );
+}
+
+// Silo's places, as the poster draws them (Poster.tsx); a stored top-right
+// badge sits on the right edge.
+const ORDER_SPOTS = ["top-left", "left-edge", "bottom-left", "right-edge", "bottom-right"];
+const spotOf = (p?: string) => (p === "top-right" ? "right-edge" : p && ORDER_SPOTS.includes(p) ? p : "top-left");
+
+/** BadgeOrderPanel orders the badges that share a corner or an edge, top to
+ * bottom, as Silo's own order list does. badges come sorted by the order. */
+function BadgeOrderPanel({ badges, order, onOrder, kit }: { badges: PosterBadge[]; order: string[]; onOrder: (o: string[]) => void; kit: Kit }) {
+  const groups = ORDER_SPOTS.map((spot) => [spot, badges.filter((b) => spotOf(b.position) === spot)] as const);
+  const name = (b: PosterBadge) => kit.badges[b.key] || kit.ratings.find((r) => r.id === b.key)?.label.replace(/ \(.*\)$/, "") || b.text || b.key;
+  const move = (spot: string, i: number, by: number) => {
+    const ids = groups.flatMap(([s, list]) => {
+      const keys = list.map((b) => b.key);
+      if (s === spot) [keys[i], keys[i + by]] = [keys[i + by], keys[i]];
+      return keys;
+    });
+    // Badges not shown now (turned off, or no image) keep their rank after.
+    onOrder([...ids, ...order.filter((id) => !ids.includes(id))].slice(0, 64));
+  };
+  return (
+    <section className="panel">
+      <div className="phd">
+        <h2>Badge order</h2>
+        <span className="sub">Top to bottom where badges share a corner or an edge</span>
+        {order.length > 0 && <button className="btn ghost sm" onClick={() => onOrder([])} title="Back to Silo's own order">Silo's order</button>}
+      </div>
+      {/* Laid out like the poster: the left side, then the right one. */}
+      <div className="order-groups">
+        {groups.map(([spot, list]) => {
+          const cap = spot.endsWith("-edge") ? 4 : 3;
+          return (
+            <div className={"order-group og-" + spot} key={spot}>
+              <h4>
+                {kit.positions.find((p) => p.id === spot)?.label || spot}
+                <span className="muted"> · {list.length ? `${list.length} badge${list.length > 1 ? "s" : ""}, shows ${cap}` : "none"}</span>
+              </h4>
+              {list.length === 0 ? (
+                <p className="muted small order-none">No badge here. A badge's Place puts it here.</p>
+              ) : (
+                <ol>
+                  {list.map((b, i) => (
+                    <li key={b.key} className={i >= cap ? "over" : ""}>
+                      <span className="order-n">{i + 1}</span>
+                      <span className="order-img">{b.image ? <img src={b.image} alt="" /> : <span className="ttag">{b.text}</span>}</span>
+                      <span className="order-name">{name(b)}</span>
+                      <button className="btn sm" disabled={i === 0} onClick={() => move(spot, i, -1)} aria-label={"Move " + name(b) + " up"} title="Up">▲</button>
+                      <button className="btn sm" disabled={i === list.length - 1} onClick={() => move(spot, i, 1)} aria-label={"Move " + name(b) + " down"} title="Down">▼</button>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          );
+        })}
+        <div className="order-group og-top-right">
+          <h4>Top right<span className="muted"> · Silo's own</span></h4>
+          <p className="muted small order-none">Silo keeps this corner for its watched mark and episode count.</p>
+        </div>
+      </div>
+      <p className="muted small" style={{ margin: "10px 0 0" }}>
+        Silo shows at most 3 badges in a corner and 4 on an edge, counting only the ones a title has a value for, so the first ones win. Needs the BadgARR plug-in 0.9.22 or later.
+      </p>
+    </section>
   );
 }

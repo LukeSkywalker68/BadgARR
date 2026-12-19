@@ -309,7 +309,7 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 			return res, errors.New("no badge image could be uploaded, so nothing was changed")
 		}
 	}
-	if len(refs) == 0 && req.StyleSize == 0 && len(req.Positions) == 0 && len(req.BadgeOn) == 0 {
+	if len(refs) == 0 && req.StyleSize == 0 && len(req.Positions) == 0 && len(req.BadgeOn) == 0 && len(req.Order) == 0 {
 		return res, nil
 	}
 
@@ -628,6 +628,9 @@ func mergeDocumentKeeping(stored string, req ApplyRequest, refs map[string]strin
 	if len(moved) > 0 {
 		summary = append(summary, "Moved: "+strings.Join(moved, ", ")+".")
 	}
+	if setOrder(doc, req.Order) {
+		summary = append(summary, "Badge order: set as the profile has it.")
+	}
 	if len(turned) > 0 {
 		summary = append(summary, "Turned: "+strings.Join(turned, ", ")+".")
 	}
@@ -640,6 +643,49 @@ func mergeDocumentKeeping(stored string, req ApplyRequest, refs map[string]strin
 		return nil, err
 	}
 	return &mergedDocument{encoded: encoded, summary: strings.Join(summary, "\n"), shown: valueImageRefs(doc)}, nil
+}
+
+// setOrder writes the profile's order of the badges that share a place, top
+// to bottom, into Silo's order list: its badges first, then the ones the
+// list had that it does not name, in their order (another client's choices
+// stay). It says whether the list changed. An empty order leaves it.
+func setOrder(doc map[string]any, order []string) bool {
+	if len(order) == 0 {
+		return false
+	}
+	next := []any{}
+	seen := map[string]bool{}
+	add := func(id string) {
+		if id != "" && !seen[id] && len(next) < badgekit.MaxOrder {
+			seen[id] = true
+			next = append(next, id)
+		}
+	}
+	for _, id := range order {
+		if badgekit.OrderID(id) {
+			add(id)
+		}
+	}
+	old, _ := doc["order"].([]any)
+	for _, v := range old {
+		if id, ok := v.(string); ok {
+			add(id)
+		}
+	}
+	if len(old) == len(next) {
+		same := true
+		for i := range old {
+			if old[i] != next[i] {
+				same = false
+				break
+			}
+		}
+		if same {
+			return false
+		}
+	}
+	doc["order"] = next
+	return true
 }
 
 // setStyleSize sets style.size, keeping the other style fields; 1 removes
