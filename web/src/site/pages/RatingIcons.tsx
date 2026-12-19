@@ -173,6 +173,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
 
   const look = ri.look === "reception" ? "reception" : "row";
   const titleBadges = ri.titleBadges !== "off";
+  const badgeSize = ri.badgeSize && ri.badgeSize >= 0.8 && ri.badgeSize <= 2 ? ri.badgeSize : 1;
   const posterBadges = iconPosterBadges(ri, dir, kit, (badge) => {
     const s = SOURCES.find((x) => x.badge === badge);
     return s ? scoreText(s.id, SAMPLES[0].scores[s.id]) : undefined;
@@ -212,14 +213,21 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
               </div>
             </div>
             <div className="ri-look">
-              <span title="The images your profile gives Silo's poster badges for the title's values: 2160p, Dolby Vision, Atmos, PG-13, its studio or network...">
-                Badges above the ratings
+              <span title="Year, age rating and runtime as badges, and the images your profile gives Silo's poster badges for the title (4K, Dolby Vision, Atmos, its studio or network...) right above the ratings.">
+                Title page badges
               </span>
-              <div className="seg" role="group" aria-label="Badges on title pages">
+              <div className="seg" role="group" aria-label="Title page badges">
                 <button className={titleBadges ? "on" : ""} aria-pressed={titleBadges} onClick={() => change({ titleBadges: "on" })}>Show</button>
                 <button className={!titleBadges ? "on" : ""} aria-pressed={!titleBadges} onClick={() => change({ titleBadges: "off" })}>Hide</button>
               </div>
             </div>
+            {titleBadges && (
+              <div className="ri-size" style={{ marginBottom: 14 }}>
+                <span title="1.00x is as tall as Silo's own chips">Badge size</span>
+                <input type="range" min={0.8} max={2} step={0.05} value={badgeSize} onChange={(e) => change({ badgeSize: +e.target.value })} aria-label="Title page badge size" />
+                <b>{badgeSize.toFixed(2)}x</b>
+              </div>
+            )}
             <div className="ri-preview">
               <div className="ri-rows">
                 {SAMPLES.map((t) => (look === "reception" ? <ReceptionPreview key={t.title} ri={ri} dir={dir} sample={t} /> : <PreviewRow key={t.title} ri={ri} dir={dir} sample={t} />))}
@@ -227,7 +235,8 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
                   {look === "reception"
                     ? "Like MDBList's Reception: each score with its scale and the votes behind it, in place of Silo's row. Overall icon size sets its size; the icons need Silo Rating Icons."
                     : "The web player's title pages, with Silo Rating Icons and this add-on."}
-                  {titleBadges && " Above the ratings: your profile's badge images for the title (2160p, DV, Atmos, PG-13, its studio...), the ones your posters use."}
+                  {titleBadges &&
+                    " Title page badges: the year and runtime with a calendar and a clock, your age rating image, and above the ratings your profile's badge images for the title (4K, DV, Atmos, its studio...), the ones your posters use. Silo's 2160P-style chips step aside for them. 1.00x is as tall as Silo's chips."}
                 </p>
               </div>
               <div className="ri-poster">

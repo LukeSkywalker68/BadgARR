@@ -110,8 +110,8 @@ func TestWebPlayerScripts(t *testing.T) {
 		if !strings.Contains(addon, "(SETTINGS, seen, {") || !strings.Contains(proxy, "(SETTINGS, true, {") {
 			t.Errorf("the web player is not started with the settings")
 		}
-		if ri.TitleBadges != "on" || !strings.Contains(proxy, `"titleBadges":true`) {
-			t.Errorf("title page badges are not on by default: %q", ri.TitleBadges)
+		if ri.TitleBadges != "on" || !strings.Contains(proxy, `"titleBadges":true`) || ri.BadgeSize != 1 || !strings.Contains(proxy, `"badgeSize":1`) {
+			t.Errorf("title page badges are not on, as tall as Silo's chips, by default: %q %v", ri.TitleBadges, ri.BadgeSize)
 		}
 	}
 	off := RatingIcons{TitleBadges: "off"}
@@ -123,6 +123,16 @@ func TestWebPlayerScripts(t *testing.T) {
 	}
 	if err := (&RatingIcons{TitleBadges: "maybe"}).check(); err == nil {
 		t.Error("an unknown title badges value was accepted")
+	}
+	big := RatingIcons{BadgeSize: 1.42}
+	if err := big.check(); err != nil || big.BadgeSize != 1.4 || !strings.Contains(webPlayerCall(big, "S", "true"), `"badgeSize":1.4`) {
+		t.Errorf("badge size 1.42: %v %v", err, big.BadgeSize)
+	}
+	if err := (&RatingIcons{BadgeSize: 2.5}).check(); err == nil {
+		t.Error("a badge size of 2.5x was accepted")
+	}
+	if js := webPlayerCall(RatingIcons{}, "S", "true"); !strings.Contains(js, `"badgeSize":1`) {
+		t.Error("settings saved before the badge size do not get 1x")
 	}
 	if err := (&RatingIcons{Modes: map[string]string{"rogerebert": "text"}}).check(); err != nil {
 		t.Errorf("Roger Ebert as text: %v", err)

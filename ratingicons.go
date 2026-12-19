@@ -71,10 +71,14 @@ type RatingIcons struct {
 	// own row) or "reception" (a Reception block like MDBList's: big scores
 	// with their scale and vote counts; reception.js).
 	Look string `json:"look"`
-	// TitleBadges shows the poster badge images Silo has for a title on its
-	// page in the web player, right above the ratings: "on" (the default)
-	// or "off".
+	// TitleBadges shows badges on the web player's title pages: the poster
+	// badge images Silo has for the title right above its ratings, and the
+	// year, age rating and runtime as badges on Silo's chip line: "on" (the
+	// default) or "off".
 	TitleBadges string `json:"titleBadges"`
+	// BadgeSize is their height in Silo's chip heights, 0.8 to 2 (1 when
+	// unset: as tall as Silo's chips).
+	BadgeSize float64 `json:"badgeSize"`
 
 	// Posters sets Silo's poster rating badges; off leaves them as they are.
 	Posters   bool              `json:"posters"`
@@ -104,7 +108,7 @@ func defaultRatingIcons() RatingIcons {
 	}
 	return RatingIcons{
 		Scale: 1.5, Modes: modes, Scales: map[string]float64{},
-		CertifiedFreshAt: 75, VerifiedHotAt: 90, MustSeeAt: 81, Top250Style: "icon", Look: "row", TitleBadges: "on",
+		CertifiedFreshAt: 75, VerifiedHotAt: 90, MustSeeAt: 81, Top250Style: "icon", Look: "row", TitleBadges: "on", BadgeSize: 1,
 		Positions: map[string]string{}, Drawn: map[string]string{},
 	}
 }
@@ -191,6 +195,13 @@ func (ri *RatingIcons) check() error {
 	if ri.TitleBadges != "on" && ri.TitleBadges != "off" {
 		return errors.New("the title page badges must be on or off")
 	}
+	if ri.BadgeSize == 0 {
+		ri.BadgeSize = 1
+	}
+	if ri.BadgeSize < 0.8 || ri.BadgeSize > 2 {
+		return errors.New("the title page badge size must be between 0.8x and 2x")
+	}
+	ri.BadgeSize = roundTo(ri.BadgeSize, 0.05)
 	if ri.Positions == nil {
 		ri.Positions = map[string]string{}
 	}

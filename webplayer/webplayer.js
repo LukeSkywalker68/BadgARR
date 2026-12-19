@@ -16,20 +16,26 @@
 //   page the poster's top then lines up with the title's, as on MDBList
 //   (Silo lines its bottom up with the buttons', so a taller block moved it
 //   down).
-// - Badges (unless turned off): on a title page, right above the ratings,
-//   the poster badge images Silo has for the title's values (2160p, DV,
-//   Atmos, PG-13, a studio or network logo...), as set by the BadgARR
+// - Title page badges (unless turned off): on a title page, right above the
+//   ratings, the poster badge images Silo has for the title's values
+//   (2160p, DV, Atmos, a studio or network logo...), as set by the BadgARR
 //   profile: Silo's own poster badge settings (the profile's, or the
 //   server's) and the title's values, read as Silo's own page loads them.
 //   Only badges turned on with an image for the value show; a combined
-//   badge (Resolution + HDR...) stands for its parts, as on posters.
+//   badge (Resolution + HDR...) stands for its parts, as on posters. On
+//   Silo's chip line, the year and runtime become badges with a calendar
+//   and a clock, the age rating the profile's image for it (or a drawn
+//   badge), and Silo's resolution, HDR and audio chips step aside for the
+//   badges that show them (while the version picked is the badges' file).
+//   All are as tall as Silo's chips, times the chosen badge size.
 //
 // Called as badgarrWebPlayer(SETTINGS, onSilo, OPTS): SETTINGS are BadgARR's
 // saved rating icons (the userscript's own stored settings win, as they
 // include changes made in its panel); onSilo says the page is known to be
 // Silo, else it starts only once the page shows itself to be Silo; OPTS holds
-// the look ("row" or "reception"), titleBadges (false turns the badges off)
-// and BadgARR's own icons as data: URIs.
+// the look ("row" or "reception"), titleBadges (false turns the badges off),
+// badgeSize (their height in Silo's chip heights) and BadgARR's own icons as
+// data: URIs.
 function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   "use strict";
   var KEY = "silo-rating-icons:settings";
@@ -41,6 +47,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   var SCORE = /^\d+(?:[.,]\d+)?\s*%?$/;
   var RECEPTION = OPTS && OPTS.look === "reception";
   var BADGES = !(OPTS && OPTS.titleBadges === false);
+  var SIZE = OPTS && OPTS.badgeSize >= 0.5 && OPTS.badgeSize <= 3 ? OPTS.badgeSize : 1;
   var LOCAL = (OPTS && OPTS.icons) || {};
   var EBERT = "Roger Ebert";
   var NAMES = {
@@ -184,12 +191,22 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       }
     });
     if (BADGES) {
-      // As tall as two lines of chips at the default overall icon size (1.5).
+      // --bgr-h: Silo's chip height times the badge size (renderChips).
+      var H = "var(--bgr-h,26px)";
       css.push(
+        "[data-badgarr-swapped]{display:none!important;}",
         "[data-badgarr-badges]{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 14px;}",
         "[data-badgarr-badges]:empty{display:none;}",
-        "[data-badgarr-badges] img{display:block;flex:none;width:auto;max-width:260px;" +
-          "height:calc(var(--silo-ri-scale,1.5) * 20px);object-fit:contain;}"
+        "[data-badgarr-badges] img,img[data-badgarr-chip]{display:block;flex:none;width:auto;max-width:calc(" + H + " * 10);" +
+          "height:" + H + ";object-fit:contain;}",
+        "span[data-badgarr-chip]{display:inline-flex;align-items:center;box-sizing:border-box;flex:none;height:" + H + ";" +
+          "gap:calc(" + H + " * .24);padding:0 calc(" + H + " * .34);border-radius:calc(" + H + " * .2);background:#161b1a;" +
+          "border:1.5px solid rgba(220,230,226,.42);color:#fff;font-size:calc(" + H + " * .54);font-weight:800;line-height:1;" +
+          "letter-spacing:.01em;text-transform:uppercase;white-space:nowrap;}",
+        "span[data-badgarr-chip] svg{flex:none;width:calc(" + H + " * .56);height:calc(" + H + " * .56);fill:none;stroke:#8fd3b5;" +
+          "stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;}",
+        "span[data-badgarr-chip] i{font-style:normal;font-size:calc(" + H + " * .3);font-weight:800;letter-spacing:.12em;" +
+          "color:#8fd3b5;padding-left:calc(" + H + " * .24);border-left:1.5px solid rgba(220,230,226,.42);line-height:1.4;}"
       );
     }
     if (RECEPTION) {
@@ -293,6 +310,9 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   // parts, as it does on posters.
   var BADGE_ORDER = ["resolution_hdr_audio", "resolution_hdr", "resolution", "hdr", "audio", "audio_channels", "video_codec",
     "container", "aspect_ratio", "release_type", "edition", "content_rating", "original_language", "studio", "network", "show_status"];
+  // The age rating takes Silo's own chip's place (renderChips), so the row
+  // leaves it out.
+  var ROW_SKIP = { content_rating: true };
   var PARTS = { resolution_hdr_audio: ["resolution_hdr", "resolution", "hdr", "audio"], resolution_hdr: ["resolution", "hdr"] };
   var BADGE_NAMES = {
     resolution_hdr_audio: "Resolution + HDR + Audio", resolution_hdr: "Resolution + HDR", resolution: "Resolution",
@@ -424,7 +444,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     var skip = {}, seen = {}, out = [];
     BADGE_ORDER.forEach(function (id) {
       var entry = doc.items[id];
-      if (skip[id] || !entry || !entry.enabled) return;
+      if (ROW_SKIP[id] || skip[id] || !entry || !entry.enabled) return;
       var key = values[id];
       var ref = imageFor(entry, key);
       if (!ref || (known && !known.has(ref))) return;
@@ -457,7 +477,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       if (!keep && placed && o.getAttribute("data-sig") === sig) keep = o;
       else o.remove();
     }
-    if (keep || (!row && !facts)) return;
+    if (keep || (!row && !facts)) return renderChips(data, doc);
     var block = el("div");
     block.setAttribute("data-badgarr-badges", "");
     block.setAttribute("data-sig", sig);
@@ -466,6 +486,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     list.forEach(function (b) {
       var img = el("img");
       img.setAttribute("role", "listitem");
+      img.setAttribute("data-id", b.id);
       img.alt = b.key;
       img.title = (BADGE_NAMES[b.id] || b.id) + ": " + b.key;
       img.decoding = "async";
@@ -478,6 +499,140 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     });
     if (row) row.parentNode.insertBefore(block, row);
     else facts.appendChild(block);
+    renderChips(data, doc);
+  }
+
+  // ------------------------------------------------------------------ Chips --
+  // Silo's chip line (MetadataBadges, then QualityBadges): the year, age
+  // rating and runtime chips (span.metadata-badge) become badges, each put
+  // just before Silo's chip, which is hidden; the resolution, HDR and audio
+  // chips (QualityBadges') are hidden while the badge row shows them.
+  var CHIP_ICONS = {
+    year: ["rect", { x: "3.5", y: "5", width: "17", height: "15.5", rx: "2.5" }, "path", { d: "M3.5 10h17M8 3v4M16 3v4" }],
+    runtime: ["circle", { cx: "12", cy: "12", r: "8.5" }, "path", { d: "M12 7.5V12l3 2" }],
+  };
+  var CHIP_NAMES = { year: "Year", rating: "Age rating", runtime: "Runtime" };
+  var YEAR_CHIP = /^\d{4}(?:\s*[\u2013\u2014-]\s*(?:\d{4})?)?$/;
+  var RUNTIME_CHIP = /^\d+\s*(?:h|hr|hrs|min|m)\b/i;
+  var RES_CHIP = /^(?:\d{3,4}\s*[pi]|[248]k|sd|hd|fhd|uhd)$/i;
+  var HDR_CHIP = /hdr|dolby\s*vision|^dv\b|hlg|sdr/i;
+  var chipH = 0;
+  var failedRefs = {};
+
+  function chipIcon(kind) {
+    var NS = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    var parts = CHIP_ICONS[kind];
+    for (var i = 0; i < parts.length; i += 2) {
+      var n = document.createElementNS(NS, parts[i]);
+      var attrs = parts[i + 1];
+      for (var k in attrs) n.setAttribute(k, attrs[k]);
+      svg.appendChild(n);
+    }
+    return svg;
+  }
+
+  function chipBadge(kind, text, ref) {
+    var n;
+    if (ref) {
+      n = el("img");
+      n.alt = text;
+      n.decoding = "async";
+      // An image gone from Silo's library: drawn instead.
+      n.addEventListener("error", function () {
+        failedRefs[ref] = true;
+        schedule();
+      }, { once: true });
+      n.src = "/api/v2/overlay-images/" + encodeURIComponent(ref);
+    } else {
+      n = el("span");
+      if (CHIP_ICONS[kind]) n.appendChild(chipIcon(kind));
+      n.appendChild(document.createTextNode(text));
+      if (kind === "rating") n.appendChild(el("i", null, "Rated"));
+    }
+    n.setAttribute("data-badgarr-chip", kind);
+    n.title = CHIP_NAMES[kind] + ": " + text;
+    return n;
+  }
+
+  function resKey(t) {
+    t = t.toLowerCase().replace(/\s+/g, "");
+    return { "4k": "2160p", uhd: "2160p", "8k": "4320p", fhd: "1080p", hd: "720p" }[t] || t;
+  }
+
+  function renderChips(data, doc) {
+    // Put back what the last pass hid, then hide again: both before the page
+    // is painted, so nothing flickers.
+    var swapped = document.querySelectorAll("[data-badgarr-swapped]");
+    for (var i = 0; i < swapped.length; i++) swapped[i].removeAttribute("data-badgarr-swapped");
+    var facts = document.querySelector(".detail-hero-facts");
+    var keep = new Set();
+    if (facts) {
+      // Silo's chip height, as drawn with nothing of ours beside it: the
+      // smallest seen, as a chip the line stretches to a taller badge must
+      // not make the badges taller still. A resize measures again.
+      var metas = facts.querySelectorAll("span.metadata-badge");
+      for (var j = 0; j < metas.length; j++) {
+        var mh = metas[j].offsetHeight;
+        if (mh > 0) {
+          chipH = chipH ? Math.min(chipH, mh) : mh;
+          break;
+        }
+      }
+      var rating = data && data.values ? data.values.content_rating : "";
+      var ratings = doc && doc.items.content_rating;
+      Array.prototype.forEach.call(metas, function (chip) {
+        var text = chip.textContent.trim();
+        var kind = YEAR_CHIP.test(text) ? "year" : rating && text === rating ? "rating" : RUNTIME_CHIP.test(text) ? "runtime" : "";
+        if (!kind) return;
+        // The profile's age rating image, whether or not posters show it.
+        var ref = kind === "rating" && ratings ? imageFor(ratings, text) : "";
+        if (failedRefs[ref]) ref = "";
+        var sig = kind + "|" + text + "|" + ref;
+        var ours = chip.previousElementSibling;
+        if (!ours || ours.getAttribute("data-badgarr-chip") !== kind || ours.getAttribute("data-sig") !== sig) {
+          ours = chipBadge(kind, text, ref);
+          ours.setAttribute("data-sig", sig);
+          chip.parentNode.insertBefore(ours, chip);
+        }
+        keep.add(ours);
+        chip.setAttribute("data-badgarr-swapped", "");
+      });
+      // What the badge row shows (its images that loaded).
+      var shown = {};
+      var imgs = document.querySelectorAll("[data-badgarr-badges] img[data-id]");
+      for (var m = 0; m < imgs.length; m++) shown[imgs[m].getAttribute("data-id")] = true;
+      var cover = {
+        res: shown.resolution || shown.resolution_hdr || shown.resolution_hdr_audio,
+        hdr: shown.hdr || shown.resolution_hdr || shown.resolution_hdr_audio,
+        audio: shown.audio || shown.resolution_hdr_audio,
+      };
+      var quality = facts.querySelectorAll('span[class*="border-primary"]:not(.metadata-badge)');
+      var kinds = [];
+      var res = "";
+      Array.prototype.forEach.call(quality, function (q) {
+        var t = q.textContent.trim();
+        var k = RES_CHIP.test(t) ? "res" : HDR_CHIP.test(t) ? "hdr" : "audio";
+        if (k === "res" && !res) res = t;
+        kinds.push(k);
+      });
+      // Silo's chips follow the version picked, the badges the title's file:
+      // another resolution means another version, whose chips stay.
+      var want = data && data.values ? data.values.resolution : "";
+      var same = !res || !want || resKey(res) === resKey(want);
+      if (same) {
+        Array.prototype.forEach.call(quality, function (q, n) {
+          if (cover[kinds[n]]) q.setAttribute("data-badgarr-swapped", "");
+        });
+      }
+    }
+    var ours = document.querySelectorAll("[data-badgarr-chip]");
+    for (var o = 0; o < ours.length; o++) if (!keep.has(ours[o])) ours[o].remove();
+    var h = Math.round((chipH || 26) * SIZE * 10) / 10 + "px";
+    var root = document.documentElement;
+    if (root.style.getPropertyValue("--bgr-h") !== h) root.style.setProperty("--bgr-h", h);
   }
 
   // -------------------------------------------------------------- Reception --
@@ -766,7 +921,10 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       addStyle();
       new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
       window.addEventListener("popstate", schedule);
-      window.addEventListener("resize", schedule);
+      window.addEventListener("resize", function () {
+        chipH = 0;
+        schedule();
+      });
       schedule();
     };
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch, { once: true });

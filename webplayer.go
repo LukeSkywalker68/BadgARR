@@ -9,7 +9,8 @@ import (
 
 // webPlayerJS is BadgARR's script for Silo's web player (webplayer/
 // webplayer.js): Roger Ebert's icon on Silo's ratings row, the Reception
-// look when it is chosen, and the poster badge images above a title's ratings.
+// look when it is chosen, and the title page badges: the poster badge images
+// above a title's ratings, and the year, age rating and runtime as badges.
 //
 //go:embed webplayer/webplayer.js
 var webPlayerJS string
@@ -34,6 +35,15 @@ func dataURI(mime string, b []byte) string {
 	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(b)
 }
 
+// badgeSize is the title page badges' height in Silo's chip heights; 1 for
+// settings saved before there was a choice.
+func badgeSize(k float64) float64 {
+	if k < 0.8 || k > 2 {
+		return 1
+	}
+	return k
+}
+
 // webPlayerCall runs the web player script with the saved settings. settings
 // and onSilo are JavaScript expressions.
 func webPlayerCall(ri RatingIcons, settings, onSilo string) string {
@@ -44,6 +54,7 @@ func webPlayerCall(ri RatingIcons, settings, onSilo string) string {
 	opts, _ := json.Marshal(map[string]any{
 		"look":        look,
 		"titleBadges": ri.TitleBadges != "off",
+		"badgeSize":   badgeSize(ri.BadgeSize),
 		"icons": map[string]string{
 			"rogerebert_up": dataURI("image/svg+xml", ebertUp), "rogerebert_down": dataURI("image/svg+xml", ebertDown),
 			"rogerebert_mdblist_up": dataURI("image/png", ebertAltUp), "rogerebert_mdblist_down": dataURI("image/png", ebertAltDown),
