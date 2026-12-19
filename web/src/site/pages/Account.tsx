@@ -68,8 +68,8 @@ export function SignIn({ error }: { error: string }) {
         )}
         {step === "email" ? (
           <form onSubmit={start}>
-            <label htmlFor="email">Email</label>
-            <input className="field" type="email" id="email" required autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <label htmlFor="email">Email or username</label>
+            <input className="field" type="text" id="email" required autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
             <button className="btn primary" type="submit" disabled={busy}>Send code</button>
           </form>
         ) : (
@@ -77,7 +77,7 @@ export function SignIn({ error }: { error: string }) {
             <label htmlFor="code">6-digit code</label>
             <input type="text" id="code" className="field code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required ref={codeField} value={code} onChange={(e) => setCode(e.target.value)} />
             <button className="btn primary" type="submit" disabled={busy}>Sign in</button>
-            <button type="button" className="btn ghost" onClick={() => (setStep("email"), setMsg(null), setCode(""))}>Use another email</button>
+            <button type="button" className="btn ghost" onClick={() => (setStep("email"), setMsg(null), setCode(""))}>Use another email or username</button>
           </form>
         )}
         {msg && <div className={"msg " + msg.cls} style={{ marginTop: 12 }}>{msg.text}</div>}

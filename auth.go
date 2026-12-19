@@ -56,7 +56,7 @@ func codeHash(email, code string) string { return hashToken(email + "\x00" + cod
 // startSession signs a user in on this browser.
 func (a *App) startSession(w http.ResponseWriter, r *http.Request, u *User) error {
 	token := randomToken()
-	if err := a.store.CreateSession(r.Context(), hashToken(token), u.ID, sessionTTL); err != nil {
+	if err := a.store.CreateSessionFor(r.Context(), hashToken(token), u.ID, sessionTTL, r.UserAgent()); err != nil {
 		return err
 	}
 	http.SetCookie(w, &http.Cookie{ // NOSONAR: Secure follows the address in use (a.secure); BadgARR also runs on plain http at home
@@ -71,10 +71,12 @@ func (a *App) currentUser(r *http.Request) *User {
 	if err != nil || c.Value == "" {
 		return nil
 	}
-	u, err := a.store.SessionUser(r.Context(), hashToken(c.Value))
+	hash := hashToken(c.Value)
+	u, err := a.store.SessionUser(r.Context(), hash)
 	if err != nil {
 		return nil
 	}
+	_ = a.store.SessionSeen(r.Context(), hash) // for Settings › Security; at most every few minutes
 	return u
 }
 
@@ -181,27 +183,31 @@ func (a *App) emailStart(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	email := normEmail(body.Email)
-	if email == "" {
-		writeError(w, http.StatusBadRequest, errors.New("enter a valid email address"))
-		return
-	}
 	if !a.ipLimit.Allow(a.rateKey(r)) {
 		writeError(w, http.StatusTooManyRequests, errors.New("too many sign-in attempts; wait a few minutes"))
 		return
 	}
 	ctx := r.Context()
+	email, byName := a.signInEmail(ctx, body.Email)
+	if email == "" {
+		writeError(w, http.StatusBadRequest, errors.New("enter a valid email address or username"))
+		return
+	}
 	// The same answers whether or not the address has an account, so the
 	// form cannot be used to find out who uses this server: every address
 	// has the same quota, and an address that cannot sign in records an
 	// unusable code instead of getting an email.
 	ok := map[string]string{"message": "If this address can sign in, a 6-digit code is on its way. It works for 10 minutes."}
+	if byName {
+		ok["message"] = "If this username can sign in, a 6-digit code is on its way to its account's email. It works for 10 minutes."
+	}
 	if n, err := a.store.RecentCodes(ctx, email, time.Now().Add(-codeWindow)); err != nil || n >= codesPerWindow {
 		writeError(w, http.StatusTooManyRequests, errors.New("a code was sent several times already; wait 15 minutes or use the last code"))
 		return
 	}
 	_, err := a.store.UserByEmail(ctx, email)
-	if errors.Is(err, ErrNotFound) && !a.mayCreate(ctx, email) {
+	// A username never makes an account: only an address can.
+	if errors.Is(err, ErrNotFound) && (byName || !a.mayCreate(ctx, email)) {
 		// A real code hash is 64 hex digits; this one matches no code.
 		if err := a.store.AddCode(ctx, email, "none:"+randomToken(), codeTTL); err != nil {
 			writeError(w, http.StatusInternalServerError, err)
@@ -233,7 +239,7 @@ func (a *App) emailVerify(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	email := normEmail(body.Email)
+	email, _ := a.signInEmail(r.Context(), body.Email)
 	if email == "" || len(body.Code) != 6 {
 		writeError(w, http.StatusBadRequest, errors.New("enter the 6-digit code from the email"))
 		return

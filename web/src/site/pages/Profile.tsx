@@ -158,6 +158,9 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
   // Every edit counts here, so a save that returns knows whether the profile
   // changed while it ran.
   const edits = useRef(0);
+  // The images as last saved, by badge value: a save sends only the ones
+  // that changed (sentForSave), as a big profile is megabytes to upload.
+  const savedImages = useRef(imagesOf(d.assignments));
   const touched = () => {
     edits.current++;
     setDirty(true);
@@ -289,8 +292,12 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
     const failed = await withPngs(list, setSaveMsg);
     try {
       const drawnRatings = manageRatings ? await withRatingLogos(ratings, kit.ratings, setSaveMsg) : ratings;
+      const send = sentForSave(list, savedImages.current);
+      const kb = Math.round(JSON.stringify(send).length / 1024);
+      if (kb > 512) setSaveMsg(`Saving ${(kb / 1024).toFixed(1)} MB of new badge images…`);
       const saved = await api.put<Profile>("/api/profiles/" + prof.id, profileBody(name, prof.packUrl, prof.packName,
-        { assignments: list, ...opts, badgeSize: manageSize ? level : 0, manageRatings, ratings: drawnRatings, positions, look, imageOnly, badgeOn, order }));
+        { assignments: send, ...opts, badgeSize: manageSize ? level : 0, manageRatings, ratings: drawnRatings, positions, look, imageOnly, badgeOn, order }));
+      savedImages.current = imagesOf(saved.data.assignments);
       const drawFailed = failed.length ? ` ${failed.length} SVG badge(s) could not be drawn: ${failed.join("; ")}` : "";
       if (edits.current === started) {
         setAssigned(Object.fromEntries(saved.data.assignments.map((a) => [a.target, a])));
@@ -379,6 +386,8 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
           </section>
 
           <BadgeOrderPanel badges={posterBadges} order={order} onOrder={change(setOrder)} kit={kit} />
+
+          <BadgeCoveragePanel lib={lib} assigned={assigned} imageOnly={imageOnly} kit={kit} />
 
           <BadgeLookPanel look={look} onChange={change(setLook)}
             sample={Object.values(assigned).slice(0, 8).map((a) => ({ ...a, plate: a.plate || choices.find((c) => c.imageURL === a.imageURL)?.plate }))} />
@@ -477,7 +486,7 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
       }
       if (!list.length) return null;
       return (
-        <section className="panel" key={badge}>
+        <section className="panel" key={badge} id={"badge-" + badge}>
           <div className="phd">
             <h2>{kit.badges[badge] || badge}</h2>
             <span className="sub">{list.filter((t) => assigned[badge + "|" + t.key]).length} of {list.length} with an image</span>
@@ -652,6 +661,71 @@ function BadgeOrderPanel({ badges, order, onOrder, kit }: { badges: PosterBadge[
       <p className="muted small" style={{ margin: "10px 0 0" }}>
         Silo shows at most 3 badges in a corner and 4 on an edge, counting only the ones a title has a value for, so the first ones win. Needs the BadgARR plug-in 0.9.22 or later.
       </p>
+    </section>
+  );
+}
+
+// KEEP, as an image, asks the server to keep the one saved for that badge
+// value (sync.go, keepImage).
+const KEEP = "badgarr:keep";
+type SavedImage = { imageURL: string; imageData?: string; design?: string };
+
+function imagesOf(list: Assignment[]): Map<string, SavedImage> {
+  return new Map(list.map((a) => [a.target, { imageURL: a.imageURL, imageData: a.imageData, design: a.design === undefined ? undefined : JSON.stringify(a.design) }]));
+}
+
+/** sentForSave is the assignments to send: the images (data: addresses, and
+ * made badges' settings) unchanged since the last save become KEEP. */
+function sentForSave(list: Assignment[], saved: Map<string, SavedImage>): Assignment[] {
+  return list.map((a) => {
+    const s = saved.get(a.target);
+    if (!s) return a;
+    const out: Assignment = { ...a };
+    if (a.imageURL.startsWith("data:") && a.imageURL === s.imageURL) out.imageURL = KEEP;
+    if (a.imageData && a.imageData === s.imageData) out.imageData = KEEP;
+    if (a.design !== undefined && s.design !== undefined && JSON.stringify(a.design) === s.design) out.design = KEEP;
+    return out;
+  });
+}
+
+/** BadgeCoveragePanel: for each badge whose values come from your library
+ * (age rating, language, studio, network), how many of the values your
+ * titles have get an image, and how many titles that covers. The others
+ * show Silo's text badge, or nothing when the badge hides values without an
+ * image (up to Silo's 32 a badge). */
+function BadgeCoveragePanel({ lib, assigned, imageOnly, kit }: { lib: Record<string, LibraryValue[]>; assigned: Record<string, Assignment>; imageOnly: string[]; kit: Kit }) {
+  const most = kit.maxValueImages || 32;
+  const rows = Object.entries(lib)
+    .filter(([, vals]) => vals.length > 0)
+    .map(([badge, vals]) => {
+      const has = vals.filter((v) => assigned[badge + "|" + v.key]);
+      const titles = vals.reduce((n, v) => n + v.count, 0);
+      const covered = has.reduce((n, v) => n + v.count, 0);
+      const rest = vals.length - has.length;
+      const hidden = imageOnly.includes(badge) ? Math.min(rest, Math.max(0, most - has.length)) : 0;
+      return { badge, total: vals.length, has: has.length, titles, covered, hidden, text: rest - hidden };
+    });
+  return (
+    <section className="panel">
+      <div className="phd"><h2>Badge coverage</h2><span className="sub">The values your Silo library has</span></div>
+      {rows.length === 0 ? (
+        <p className="muted small" style={{ margin: 0 }}>Your Silo's library values show here once the BadgARR plug-in (0.9.15 or later) has sent them.</p>
+      ) : (
+        <table className="coverage">
+          <thead><tr><th>Badge</th><th>Values with an image</th><th>Titles</th><th>The others</th><th /></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.badge}>
+                <td>{kit.badges[r.badge] || r.badge}</td>
+                <td><span className="cov-bar"><i style={{ width: `${r.total ? (100 * r.has) / r.total : 0}%` }} /></span> {r.has} of {r.total}</td>
+                <td>{r.titles ? Math.round((100 * r.covered) / r.titles) : 0}%</td>
+                <td className="muted small">{[r.text && `${r.text} show Silo's text`, r.hidden && `${r.hidden} hidden`].filter(Boolean).join(", ") || "None"}</td>
+                <td><button className="btn sm" onClick={() => document.getElementById("badge-" + r.badge)?.scrollIntoView({ behavior: "smooth", block: "start" })}>Go to</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </section>
   );
 }

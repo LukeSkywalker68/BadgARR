@@ -38,12 +38,15 @@ const logoCacheFor = 24 * time.Hour
 
 var errTMDBNotFound = errors.New("TMDB does not know it")
 
-// tmdbGet reads one TMDB answer into into.
+// tmdbGet reads one TMDB answer into into, with the TMDB key in use.
 func (a *App) tmdbGet(ctx context.Context, path string, q url.Values, into any) error {
+	return a.tmdbGetWith(ctx, a.tmdbKey(ctx), path, q, into)
+}
+
+func (a *App) tmdbGetWith(ctx context.Context, key, path string, q url.Values, into any) error {
 	if q == nil {
 		q = url.Values{}
 	}
-	key := a.cfg.TMDBKey
 	bearer := strings.Count(key, ".") == 2 && len(key) > 60 // an API Read Access Token
 	if !bearer {
 		q.Set("api_key", key)
@@ -123,8 +126,8 @@ func (a *App) findLogo(ctx context.Context, badge, name, id string) (string, err
 
 // GET /api/logo?badge=studio|network&name=…&tmdb=…: {"image": address}.
 func (a *App) logo(w http.ResponseWriter, r *http.Request, u *User) {
-	if a.cfg.TMDBKey == "" {
-		writeError(w, http.StatusNotImplemented, errors.New("no logo service is set up (TMDB_API_KEY)"))
+	if a.tmdbKey(r.Context()) == "" {
+		writeError(w, http.StatusNotImplemented, errors.New("no logo service is set up: an admin adds a TMDB key under Connections (or TMDB_API_KEY in Docker)"))
 		return
 	}
 	q := r.URL.Query()

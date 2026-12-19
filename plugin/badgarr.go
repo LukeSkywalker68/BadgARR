@@ -628,6 +628,17 @@ func (s *Syncer) SyncOnce(ctx context.Context, force bool) {
 		return
 	}
 
+	if p.Paused {
+		s.updateFor(f, func(st *SyncStatus) {
+			st.Revision = p.Revision
+			st.Failed, st.Retries, st.RetryAt = "", 0, time.Time{}
+		})
+		msg := "Syncing is paused for this server on BadgARR, so Silo keeps its badges as they are."
+		finish(true, msg)
+		s.report(rctx, f, true, msg, p.Revision, 0)
+		return
+	}
+
 	out := s.apply(rctx, p, f)
 	if !s.holds(ctx, f) {
 		// The link or the settings changed while it ran: what it did is
@@ -658,7 +669,7 @@ func (s *Syncer) SyncOnce(ctx context.Context, force bool) {
 		wait = out.retryIn
 	}
 	finishIn(out.ok, out.msg, wait)
-	s.report(rctx, f, out.ok, out.msg, p.Revision, out.applied)
+	s.report(rctx, f, out.ok, out.msg, p.Revision, out.applied, out.held)
 }
 
 // retryDelay is how long a profile whose badge images could not all be
@@ -729,6 +740,8 @@ type applyOutcome struct {
 	// retryIn, when set, brings the next check forward to that long from
 	// now (it never pushes it later than the usual interval).
 	retryIn time.Duration
+	// held: the removal guard held the sync back (Apply.Guard).
+	held bool
 }
 
 // retryNote ends the message of an apply that will be retried.
@@ -789,6 +802,13 @@ func (s *Syncer) apply(ctx context.Context, p *badgekit.SyncPayload, f fence) ap
 	var parts []string
 	res, err := runApply(actx, client, req, job, guard)
 	s.keepScales(ctx, res)
+	var held *heldError
+	if errors.As(err, &held) {
+		job.end("held", "", err)
+		s.logger.Warn("badgarr profile held back by the removal guard", "profile", req.PackName, "removed", held.removed, "of", held.total)
+		return applyOutcome{held: true, backoff: true, msg: "Held back by the removal guard: " + held.Error() +
+			". If that is what you want, press Apply anyway for this server on BadgARR (Connections). Until then Silo keeps its badges as they are."}
+	}
 	if err != nil {
 		return fail("Applying the profile failed: ", err)
 	}
@@ -871,8 +891,9 @@ func (s *Syncer) keepScales(ctx context.Context, res applyResult) {
 
 // report tells BadgARR how the sync went. It stays pending until the
 // website takes it, and later checks send it again (resendReport).
-func (s *Syncer) report(ctx context.Context, f fence, ok bool, msg, revision string, applied int) {
+func (s *Syncer) report(ctx context.Context, f fence, ok bool, msg, revision string, applied int, held ...bool) {
 	rep := badgekit.SyncReport{OK: ok, Message: msg, Revision: revision, Applied: applied, Plugin: s.rt.manifest.GetVersion(), At: time.Now().UTC()}
+	rep.Held = len(held) > 0 && held[0]
 	if !s.updateFor(f, func(st *SyncStatus) { st.PendingReport = &rep }) {
 		return
 	}

@@ -567,8 +567,9 @@ func (a *App) syncRatings(w http.ResponseWriter, r *http.Request) {
 	refuse := func(status int, code, msg string) {
 		writeJSON(w, status, map[string]string{"error": msg, "code": code})
 	}
-	if a.ratings == nil {
-		refuse(http.StatusServiceUnavailable, badgekit.RatingsOff, "Extra ratings are off on this BadgARR: its owner sets MDBLIST_API_KEY to turn them on.")
+	x := a.ratingsLookup(r.Context())
+	if x == nil {
+		refuse(http.StatusServiceUnavailable, badgekit.RatingsOff, "Extra ratings are off on this BadgARR: its admin adds an MDBList key under Connections (or MDBLIST_API_KEY in Docker) to turn them on.")
 		return
 	}
 	admin, err := a.store.UserIsAdmin(r.Context(), v.userID)
@@ -585,7 +586,7 @@ func (a *App) syncRatings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("send 1 to %d titles", badgekit.MaxRatingsLookups))
 		return
 	}
-	writeJSON(w, http.StatusOK, badgekit.RatingsResponse{Results: a.ratings.Lookup(r.Context(), req.Items)})
+	writeJSON(w, http.StatusOK, badgekit.RatingsResponse{Results: x.Lookup(r.Context(), req.Items)})
 }
 
 // ratingsStatus says on the Rating Icons page whether extra ratings are on
@@ -598,13 +599,14 @@ type ratingsStatus struct {
 	TraktProblem string `json:"traktProblem,omitempty"`
 }
 
-func (a *App) ratingsStatusFor(u *User) ratingsStatus {
-	if a.ratings == nil {
+func (a *App) ratingsStatusFor(ctx context.Context, u *User) ratingsStatus {
+	x := a.ratingsLookup(ctx)
+	if x == nil {
 		return ratingsStatus{}
 	}
-	st := ratingsStatus{On: true, Trakt: a.ratings.traktID != "", Mine: u.IsAdmin}
+	st := ratingsStatus{On: true, Trakt: x.traktID != "", Mine: u.IsAdmin}
 	if u.IsAdmin && st.Trakt {
-		st.TraktProblem = a.ratings.traktStatus()
+		st.TraktProblem = x.traktStatus()
 	}
 	return st
 }

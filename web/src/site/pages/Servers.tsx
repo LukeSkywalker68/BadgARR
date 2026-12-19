@@ -220,6 +220,14 @@ function ServerCard({ v, profiles, reload }: { v: Server; profiles: ProfileSumma
       toast(errText(e));
     }
   };
+  const approve = async () => {
+    try {
+      toast((await api.post<{ message: string }>(`/api/servers/${v.id}/approve`, {})).message);
+      reload();
+    } catch (e) {
+      toast(errText(e));
+    }
+  };
   const remove = async () => {
     if (!confirm(`Remove "${v.name}"? Its plug-in stops getting changes (pair it again to reconnect); Silo keeps the badges it has.`)) return;
     try {
@@ -240,6 +248,7 @@ function ServerCard({ v, profiles, reload }: { v: Server; profiles: ProfileSumma
         <input type="checkbox" checked={locked} onChange={(e) => setLocked(e.target.checked)} /> Remove badge images Silo no longer uses
       </label>
       <div className="sstat">
+        {v.paused && <span className="pill-s wait">Paused</span>}
         {!v.lastSeen ? (
           <>
             <span className="pill-s wait">Waiting for Silo</span>
@@ -250,9 +259,16 @@ function ServerCard({ v, profiles, reload }: { v: Server; profiles: ProfileSumma
             {v.pending ? <span className="pill-s wait pulse">Waiting for Silo to apply the change</span> : r ? r.ok ? <span className="pill-s ok">Synced</span> : <span className="pill-s bad">Problem</span> : <span className="pill-s ok">Connected</span>}
             <span className="muted small">Last check {ago(v.lastSeen)}{r?.plugin ? ` · plug-in ${r.plugin}` : ""}</span>
             {r?.message && <div className={"rmsg" + (r.ok ? "" : " bad")}>{r.message}</div>}
+            {r?.held && (
+              <div className="row" style={{ gap: 8, marginTop: 8 }}>
+                <button className="btn primary sm" onClick={approve}>Apply anyway</button>
+                <span className="muted small">Lets this version of the profile through, removals and all.</span>
+              </div>
+            )}
           </>
         )}
       </div>
+      <ServerControls v={v} reload={reload} />
       <div className="sbtns">
         <button className="btn primary sm" onClick={save} disabled={!dirty}>Save</button>
         <button className="btn sm" onClick={newKey}>New key</button>
@@ -261,4 +277,54 @@ function ServerCard({ v, profiles, reload }: { v: Server; profiles: ProfileSumma
       {key && <KeyBox value={key} />}
     </section>
   );
+}
+
+const CHECK_EVERY = [
+  { s: 60, label: "1 minute" }, { s: 300, label: "5 minutes" }, { s: 900, label: "15 minutes" }, { s: 3600, label: "1 hour" },
+];
+
+/** ServerControls: pause syncing, how often the plug-in checks, and the
+ * removal guard (plug-in 0.9.23 or later). Each change is saved at once. */
+function ServerControls({ v, reload }: { v: Server; reload: () => void }) {
+  const { toast } = useApp();
+  const set = async (patch: Partial<Pick<Server, "paused" | "checkSeconds" | "guard">>) => {
+    const next = { paused: !!v.paused, checkSeconds: v.checkSeconds || 60, guard: v.guard !== false, ...patch };
+    try {
+      await api.put(`/api/servers/${v.id}/controls`, next);
+      toast(patch.paused !== undefined ? (next.paused ? `${v.name} is paused: Silo keeps its badges as they are.` : `${v.name} syncs again.`) : "Saved.");
+      reload();
+    } catch (e) {
+      toast(errText(e));
+    }
+  };
+  const every = v.checkSeconds || 60;
+  return (
+    <div className="sctl">
+      <div className="sctl-row">
+        <span className="sctl-l">Syncing</span>
+        <div className="seg" role="group" aria-label={`Syncing for ${v.name}`}>
+          <button className={!v.paused ? "on" : ""} aria-pressed={!v.paused} onClick={() => v.paused && set({ paused: false })}>On</button>
+          <button className={v.paused ? "on" : ""} aria-pressed={!!v.paused} onClick={() => !v.paused && set({ paused: true })}>Paused</button>
+        </div>
+      </div>
+      <div className="sctl-row">
+        <span className="sctl-l">Check BadgARR every</span>
+        <select className="field" value={every} onChange={(e) => void set({ checkSeconds: +e.target.value })} aria-label={`How often ${v.name} checks`}>
+          {CHECK_EVERY.map((c) => <option key={c.s} value={c.s}>{c.label}</option>)}
+        </select>
+      </div>
+      <label className="toggle small sctl-row" title="When a sync would take away more than half of the badge images Silo shows (from 10 up), the plug-in waits for Apply anyway here.">
+        <input type="checkbox" checked={v.guard !== false} onChange={(e) => void set({ guard: e.target.checked })} /> Removal guard: hold back a sync that would remove more than half of this server's badge images
+      </label>
+      {v.report?.plugin && /^0\.(\d+)\.(\d+)/.test(v.report.plugin) && olderThan(v.report.plugin, "0.9.23") && (
+        <p className="muted small" style={{ margin: 0 }}>Pause and the guard need the BadgARR plug-in 0.9.23 or later; this server runs {v.report.plugin}.</p>
+      )}
+    </div>
+  );
+}
+
+function olderThan(a: string, b: string): boolean {
+  const x = a.split(/[.-]/).map(Number), y = b.split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== y[i]) return (x[i] || 0) < y[i];
+  return false;
 }

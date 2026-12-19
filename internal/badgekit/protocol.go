@@ -91,6 +91,10 @@ type Apply struct {
 	// MaxOrder. Badges it does not name keep their rank after these. Empty
 	// leaves Silo's order as it is. Plug-ins before 0.9.22 ignore it.
 	Order []string `json:"order,omitempty"`
+	// Guard holds a sync back when it would remove more than this share of
+	// the badge images Silo shows (0.5: half), counting from 10 images up;
+	// 0 never does. Plug-ins before 0.9.23 ignore it.
+	Guard float64 `json:"guard,omitempty"`
 }
 
 // MaxOrder is the most ids Silo's order list takes (card-overlays.json).
@@ -118,15 +122,18 @@ const SyncTokenPrefix = "bgr_"
 
 // SyncPayload is what GET /sync/{token} answers.
 type SyncPayload struct {
-	Format       int          `json:"format"`
-	Badgarr      string       `json:"badgarr"` // website version
-	URL          string       `json:"url"`     // website address
-	Server       string       `json:"server"`  // the server's name on the website
-	Locked       bool         `json:"locked"`  // remove imported images no badge uses
-	CheckSeconds int          `json:"checkSeconds"`
-	Profile      *SyncProfile `json:"profile"`
-	Apply        *Apply       `json:"apply"` // nil: no profile chosen
-	Revision     string       `json:"revision"`
+	Format       int    `json:"format"`
+	Badgarr      string `json:"badgarr"` // website version
+	URL          string `json:"url"`     // website address
+	Server       string `json:"server"`  // the server's name on the website
+	Locked       bool   `json:"locked"`  // remove imported images no badge uses
+	CheckSeconds int    `json:"checkSeconds"`
+	// Paused: Silo keeps its badges as they are until the server is resumed
+	// on BadgARR. Plug-ins before 0.9.23 ignore it.
+	Paused   bool         `json:"paused,omitempty"`
+	Profile  *SyncProfile `json:"profile"`
+	Apply    *Apply       `json:"apply"` // nil: no profile chosen
+	Revision string       `json:"revision"`
 }
 
 // SyncProfile names the profile a server follows.
@@ -144,6 +151,8 @@ type SyncReport struct {
 	Applied  int       `json:"applied"`
 	Plugin   string    `json:"plugin"`
 	At       time.Time `json:"at"`
+	// Held: the removal guard held this sync back (Apply.Guard).
+	Held bool `json:"held,omitempty"`
 }
 
 // Pairing: the plug-in asks the website for a code, a person approves it on

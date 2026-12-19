@@ -271,3 +271,35 @@ func TestPluginLogs(t *testing.T) {
 		t.Errorf("an older BadgARR: %v", err)
 	}
 }
+
+// The removal guard holds back a sync that would remove more than the
+// share it is given of Silo's badge images, from 10 images up.
+func TestRemovalGuard(t *testing.T) {
+	vi := map[string]any{}
+	for i := range 12 {
+		vi[fmt.Sprintf("S%d", i)] = fmt.Sprintf("ref%d", i)
+	}
+	doc, _ := json.Marshal(map[string]any{"version": 2, "preset": "pill", "order": []any{},
+		"items": map[string]any{"studio": map[string]any{"enabled": true, "position": "bottom-right", "valueImages": vi}}})
+	keepTwo := []badgekit.Assignment{{Target: "studio|S0", Name: "S0", ImageURL: "https://x/0.png"}, {Target: "studio|S1", Name: "S1", ImageURL: "https://x/1.png"}}
+	refs := map[string]string{"https://x/0.png": "ref0", "https://x/1.png": "ref1"}
+	req := ApplyRequest{Apply: badgekit.Apply{Assignments: keepTwo, ReplaceExisting: true, Guard: 0.5}}
+	_, err := mergeDocument(string(doc), req, refs)
+	var held *heldError
+	if !errors.As(err, &held) || held.removed != 10 || held.total != 12 {
+		t.Fatalf("10 of 12 removed: %v", err)
+	}
+	req.Guard = 0
+	if _, err := mergeDocument(string(doc), req, refs); err != nil {
+		t.Errorf("without the guard: %v", err)
+	}
+	// Keeping most of them passes.
+	var most []badgekit.Assignment
+	for i := range 9 {
+		most = append(most, badgekit.Assignment{Target: fmt.Sprintf("studio|S%d", i), Name: "s", ImageURL: fmt.Sprintf("https://x/%d.png", i)})
+		refs[fmt.Sprintf("https://x/%d.png", i)] = fmt.Sprintf("ref%d", i)
+	}
+	if _, err := mergeDocument(string(doc), ApplyRequest{Apply: badgekit.Apply{Assignments: most, ReplaceExisting: true, Guard: 0.5}}, refs); err != nil {
+		t.Errorf("3 of 12 removed: %v", err)
+	}
+}

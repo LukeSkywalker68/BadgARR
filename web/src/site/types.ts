@@ -1,4 +1,4 @@
-export type User = { id: number; email: string; name: string; avatar?: string; isAdmin: boolean; created?: string };
+export type User = { id: number; email: string; username?: string; name: string; avatar?: string; isAdmin: boolean; created?: string };
 export type Me = {
   user: User | null;
   version: string;
@@ -70,8 +70,12 @@ export const profileBody = (name: string, packUrl: string, packName: string, dat
 export type ProfileSummary = { id: number; name: string; packUrl: string; packName: string; badges: number; servers: number; updated: string };
 export type MappingRow = { name: string; imageURL: string; targets: string[]; candidates: string[]; plate?: Plate };
 
-export type Report = { ok: boolean; message: string; applied: number; plugin: string; at: string };
-export type Server = { id: number; name: string; profileId: number | null; locked: boolean; lastSeen?: string; report?: Report; pending?: boolean };
+export type Report = { ok: boolean; message: string; applied: number; plugin: string; at: string; held?: boolean };
+/** paused, checkSeconds (0: every minute) and guard are the server's own controls (Connections). */
+export type Server = {
+  id: number; name: string; profileId: number | null; locked: boolean; lastSeen?: string; report?: Report; pending?: boolean;
+  paused?: boolean; checkSeconds?: number; guard?: boolean;
+};
 export type Pairing = { code: string; name: string; plugin: string; silo: string; ip: string; status: string; requested: string; expires: string };
 
 /** A poster the live preview can show: from Silo (through the plug-in) or a sample. */

@@ -9,11 +9,12 @@ import { PackPage } from "./pages/Pack";
 import { SignIn } from "./pages/Account";
 import { Profiles } from "./pages/Profiles";
 import { ProfileEditor } from "./pages/Profile";
-import { Settings } from "./pages/Settings";
+import { Settings, type SettingsSection } from "./pages/Settings";
 import { RatingIconsPage } from "./pages/RatingIcons";
 import { PairPage } from "./pages/Pair";
 import { Studio } from "./pages/Studio";
 import { LogsPage } from "./pages/Logs";
+import { Connections } from "./pages/Connections";
 
 export function App() {
   const [me, setMe] = useState<Me | null>(null);
@@ -30,7 +31,7 @@ export function App() {
   );
 }
 
-type Tab = "packs" | "favorites" | "studio" | "profiles" | "ratings" | "logs" | "settings";
+type Tab = "packs" | "favorites" | "studio" | "profiles" | "ratings" | "connections" | "logs" | "settings";
 
 function tabOf(h: string): Tab {
   if (h === "#/favorites") return "favorites";
@@ -38,7 +39,8 @@ function tabOf(h: string): Tab {
   if (h.startsWith("#/studio")) return "studio";
   if (h.startsWith("#/ratings")) return "ratings";
   if (h.startsWith("#/logs")) return "logs";
-  if (["#/settings", "#/account", "#/signin", "#/servers", "#/pair"].some((p) => h.startsWith(p))) return "settings";
+  if (["#/connections", "#/servers", "#/settings/servers", "#/pair"].some((p) => h.startsWith(p))) return "connections";
+  if (["#/settings", "#/account", "#/signin"].some((p) => h.startsWith(p))) return "settings";
   return "packs";
 }
 
@@ -62,12 +64,13 @@ function route(h: string) {
   if ((m = path.match(/^\/pack\/(.+)$/)) && (packUrl = decoded(m[1])) !== null) return <PackPage key={packUrl} url={packUrl} />;
   if (path === "/signin") return <SignIn error={params.get("error") || ""} />;
   if (path === "/settings" || path === "/account") return <Settings />;
+  if ((m = path.match(/^\/settings\/(security|alerts)$/))) return <Settings section={m[1] as SettingsSection} />;
+  if (path === "/connections" || path === "/servers" || path === "/settings/servers") return <Connections />;
   if (path === "/ratings") return <RatingIconsPage />;
   if (path === "/logs") return <LogsPage />;
   if (path === "/profiles") return <Profiles />;
   if (path === "/studio") return <Studio />;
   if ((m = path.match(/^\/profile\/(\d+)$/))) return <ProfileEditor key={m[1]} id={+m[1]} />;
-  if (path === "/servers") return <Settings focus="servers" />;
   if (path === "/pair") return <PairPage code={params.get("code") || ""} />;
   return (
     <div className="empty">
@@ -82,12 +85,13 @@ const NAV: { tab: Tab; href: string; icon: IconName; label: string; short: strin
   { tab: "studio", href: "#/studio", icon: "studio", label: "Studio", short: "Studio" },
   { tab: "profiles", href: "#/profiles", icon: "profiles", label: "Profiles", short: "Profiles" },
   { tab: "ratings", href: "#/ratings", icon: "ratings", label: "Rating Icons", short: "Ratings" },
+  { tab: "connections", href: "#/connections", icon: "link", label: "Connections", short: "Connect" },
   { tab: "logs", href: "#/logs", icon: "logs", label: "Logs", short: "Logs" },
   { tab: "settings", href: "#/settings", icon: "settings", label: "Settings", short: "Settings" },
 ];
 
 export function Avatar({ user, size }: { user: User; size?: number }) {
-  const letter = (user.name || user.email || "?").trim().charAt(0).toUpperCase();
+  const letter = (user.name || user.username || user.email || "?").trim().charAt(0).toUpperCase();
   return (
     <span className="avatar" style={size ? { width: size, height: size, fontSize: size * 0.4 } : undefined}>
       {user.avatar ? <img src={user.avatar} alt="" referrerPolicy="no-referrer" /> : letter}
@@ -127,7 +131,7 @@ function Shell() {
               <a className="user" href="#/settings" style={{ textDecoration: "none", color: "inherit" }}>
                 <Avatar user={u} />
                 <span className="nm">
-                  <b>{u.name || u.email}</b>
+                  <b>{u.username || u.name || u.email}</b>
                   <span>{u.isAdmin ? "Admin" : "Member"}</span>
                 </span>
               </a>

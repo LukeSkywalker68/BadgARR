@@ -641,6 +641,43 @@ func TestConvertedPNGIsChecked(t *testing.T) {
 	}
 }
 
+// A save sends only the images that changed: the others come as keepImage
+// and are taken from the stored profile, for the same badge value.
+func TestSaveKeepsImages(t *testing.T) {
+	h := newHarness(t)
+	c := newClient()
+	h.signIn(c, "owner@x.test")
+	png := "data:image/png;base64," + base64.StdEncoding.EncodeToString(tinyPNG)
+	st, prof := h.do(c, "POST", "/api/profiles", `{"name":"P","data":{"assignments":[`+
+		`{"target":"hdr|DV","name":"DV","imageURL":"https://example.com/dv.svg","imageData":"`+png+`"},`+
+		`{"target":"studio|A24","name":"A24","imageURL":"`+png+`","design":{"txt":"A24"}}]}}`, true)
+	if st != 200 {
+		t.Fatalf("profile: %d %v", st, prof)
+	}
+	url := fmt.Sprintf("/api/profiles/%v", prof["id"])
+	keep := `{"name":"P2","data":{"order":["hdr","studio"],"assignments":[` +
+		`{"target":"hdr|DV","name":"DV","imageURL":"https://example.com/dv.svg","imageData":"badgarr:keep"},` +
+		`{"target":"studio|A24","name":"A24","imageURL":"badgarr:keep","design":"badgarr:keep"}]}}`
+	if st, got := h.do(c, "PUT", url, keep, true); st != 200 {
+		t.Fatalf("save with kept images: %d %v", st, got)
+	}
+	_, got := h.do(c, "GET", url, "", false)
+	as := got["data"].(map[string]any)["assignments"].([]any)
+	dv, a24 := as[0].(map[string]any), as[1].(map[string]any)
+	if got["name"] != "P2" || dv["imageData"] != png || a24["imageURL"] != png || fmt.Sprint(a24["design"]) != "map[txt:A24]" {
+		t.Errorf("kept images: %v", as)
+	}
+	// A value the stored profile has no image for cannot keep one.
+	gone := `{"name":"P2","data":{"assignments":[{"target":"studio|Neon","name":"Neon","imageURL":"badgarr:keep"}]}}`
+	if st, _ := h.do(c, "PUT", url, gone, true); st != 422 {
+		t.Errorf("keeping an image that was never saved: %d", st)
+	}
+	// A new profile has nothing to keep.
+	if st, _ := h.do(c, "POST", "/api/profiles", `{"name":"N","data":{"assignments":[{"target":"studio|A24","name":"A24","imageURL":"badgarr:keep"}]}}`, true); st != 422 {
+		t.Errorf("a new profile kept an image: %d", st)
+	}
+}
+
 func TestLimitsHoldUnderRaces(t *testing.T) {
 	h := newHarness(t)
 	c := newClient()

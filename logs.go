@@ -97,12 +97,12 @@ func (h *ringHandler) WithGroup(name string) slog.Handler {
 // AddServerLogs keeps the lines a server's plug-in sent after the ones it
 // has (the newest badgekit.MaxLogEntries): ErrNotFound when that sync
 // link was replaced meanwhile.
-func (s *Store) AddServerLogs(ctx context.Context, v *Server, add []badgekit.LogEntry) error {
+func (s *Store) AddServerLogs(ctx context.Context, v *Server, add []badgekit.LogEntry, since time.Time) error {
 	list, err := s.ServerLogs(ctx, v.ID)
 	if err != nil {
 		return err
 	}
-	list = append(list, add...)
+	list = keptSince(append(list, add...), since)
 	if len(list) > badgekit.MaxLogEntries {
 		list = list[len(list)-badgekit.MaxLogEntries:]
 	}
@@ -160,7 +160,7 @@ func (a *App) syncLogs(w http.ResponseWriter, r *http.Request) {
 			list = append(list, e)
 		}
 	}
-	if err := a.store.AddServerLogs(r.Context(), v, list); errors.Is(err, ErrNotFound) {
+	if err := a.store.AddServerLogs(r.Context(), v, list, a.logsSince(r.Context())); errors.Is(err, ErrNotFound) {
 		writeError(w, http.StatusNotFound, errLinkInvalid)
 		return
 	} else if err != nil {
@@ -187,7 +187,8 @@ func (a *App) getLogs(w http.ResponseWriter, r *http.Request, u *User) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	out := map[string]any{"version": version}
+	since := a.logsSince(r.Context())
+	out := map[string]any{"version": version, "keepDays": a.logKeepDays(r.Context())}
 	servers := make([]serverLogs, 0, len(list))
 	for _, v := range list {
 		entries, err := a.store.ServerLogs(r.Context(), v.ID)
@@ -195,18 +196,61 @@ func (a *App) getLogs(w http.ResponseWriter, r *http.Request, u *User) {
 			writeError(w, http.StatusInternalServerError, err)
 			return
 		}
-		if entries == nil {
-			entries = []badgekit.LogEntry{}
-		}
-		servers = append(servers, serverLogs{ID: v.ID, Name: v.Name, LastSeen: v.LastSeen, Report: v.Report, Entries: entries})
+		servers = append(servers, serverLogs{ID: v.ID, Name: v.Name, LastSeen: v.LastSeen, Report: v.Report, Entries: keptSince(entries, since)})
 	}
 	out["servers"] = servers
 	if u.IsAdmin {
-		site := siteLogs.All()
-		if site == nil {
-			site = []badgekit.LogEntry{}
-		}
-		out["site"] = site
+		out["site"] = keptSince(siteLogs.All(), since)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// How long log lines are kept: an admin's choice on the Logs page.
+const logKeepKey = "logs.keepDays"
+
+var logKeepChoices = map[int]bool{1: true, 7: true, 30: true, 90: true, 365: true}
+
+const defaultLogKeepDays = 30
+
+func (a *App) logKeepDays(ctx context.Context) int {
+	v, err := a.store.AppSetting(ctx, logKeepKey)
+	if n, _ := strconv.Atoi(v); err == nil && logKeepChoices[n] {
+		return n
+	}
+	return defaultLogKeepDays
+}
+
+func (a *App) logsSince(ctx context.Context) time.Time {
+	return time.Now().AddDate(0, 0, -a.logKeepDays(ctx))
+}
+
+// keptSince drops the lines older than since; never nil.
+func keptSince(list []badgekit.LogEntry, since time.Time) []badgekit.LogEntry {
+	out := make([]badgekit.LogEntry, 0, len(list))
+	for _, e := range list {
+		if !e.Time.Before(since) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// PUT /api/logs/settings (admins): {"keepDays": 1, 7, 30, 90 or 365}.
+func (a *App) setLogSettings(w http.ResponseWriter, r *http.Request, u *User) {
+	if !u.IsAdmin {
+		writeError(w, http.StatusForbidden, errors.New("only an admin can change how long logs are kept"))
+		return
+	}
+	var body struct {
+		KeepDays int `json:"keepDays"`
+	}
+	if err := readJSON(r, &body); err != nil || !logKeepChoices[body.KeepDays] {
+		writeError(w, http.StatusUnprocessableEntity, errors.New("keep log lines for 1, 7, 30, 90 or 365 days"))
+		return
+	}
+	if err := a.store.SetAppSetting(r.Context(), logKeepKey, strconv.Itoa(body.KeepDays)); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"keepDays": body.KeepDays})
 }

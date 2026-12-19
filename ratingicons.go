@@ -372,7 +372,7 @@ type ratingIconsResponse struct {
 }
 
 func (a *App) ratingIconsFor(ctx context.Context, r *http.Request, u *User) (*ratingIconsResponse, error) {
-	out := &ratingIconsResponse{Dir: badgekit.RatingIconsDir, Proxy: a.proxyAddress(r), Scores: a.ratingsStatusFor(u)}
+	out := &ratingIconsResponse{Dir: badgekit.RatingIconsDir, Proxy: a.proxyAddress(r), Scores: a.ratingsStatusFor(r.Context(), u)}
 	if out.Proxy != "" {
 		if owner, err := a.store.OwnerRatingIcons(ctx); err == nil {
 			mine, err := a.store.RatingIcons(ctx, u.ID)

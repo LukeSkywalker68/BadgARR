@@ -25,6 +25,14 @@ const (
 	maxImageData   = 2 << 20 // one rendered PNG, as a data: URI
 	maxDesign      = 8 << 10 // a made badge's maker settings
 	maxReportBody  = 16 << 10
+	// profileUploadTime is how long a profile save may take to arrive: a
+	// profile with many made badges is megabytes, which a slow upload
+	// through a proxy takes far longer than the server's 30 seconds to send.
+	profileUploadTime = 5 * time.Minute
+	// keepImage, as an assignment's imageURL, imageData or design, keeps
+	// what the stored profile has for that badge value, so a save sends
+	// only the images that changed.
+	keepImage = "badgarr:keep"
 	// syncCheckSeconds is how often plug-ins check: a 304 while nothing
 	// changed, so a change reaches Silo within a minute.
 	syncCheckSeconds = 60
@@ -295,7 +303,57 @@ type profileBody struct {
 	DataJSON *string `json:"dataJSON"`
 }
 
+var keepDesign = []byte(`"` + keepImage + `"`)
+
+// keepsImages says whether a save leaves any image as it was saved.
+func keepsImages(list []Assignment) bool {
+	for _, as := range list {
+		if as.ImageURL == keepImage || as.ImageData == keepImage || string(as.Design) == string(keepDesign) {
+			return true
+		}
+	}
+	return false
+}
+
+// keepImages puts back the images (and made badges' settings) a save left
+// as they were saved: the stored profile's, for the same badge value.
+func keepImages(d *ProfileData, stored ProfileData) error {
+	was := make(map[string]Assignment, len(stored.Assignments))
+	for _, as := range stored.Assignments {
+		was[as.Target] = as
+	}
+	gone := func(as *Assignment) error {
+		return fmt.Errorf("%s: the image it had when the page loaded is no longer saved (changed in another tab?); reload the page and save again", as.Name)
+	}
+	for i := range d.Assignments {
+		as := &d.Assignments[i]
+		old, ok := was[as.Target]
+		if as.ImageURL == keepImage {
+			if !ok || old.ImageURL == "" {
+				return gone(as)
+			}
+			as.ImageURL = old.ImageURL
+		}
+		if as.ImageData == keepImage {
+			if !ok || old.ImageData == "" {
+				return gone(as)
+			}
+			as.ImageData = old.ImageData
+		}
+		if string(as.Design) == string(keepDesign) {
+			if !ok || len(old.Design) == 0 {
+				return gone(as)
+			}
+			as.Design = old.Design
+		}
+	}
+	return nil
+}
+
 func (a *App) saveProfile(w http.ResponseWriter, r *http.Request, u *User) {
+	rc := http.NewResponseController(w)
+	_ = rc.SetReadDeadline(time.Now().Add(profileUploadTime))
+	_ = rc.SetWriteDeadline(time.Now().Add(profileUploadTime + time.Minute))
 	var body profileBody
 	dec := json.NewDecoder(io.LimitReader(r.Body, maxProfileBody))
 	if err := dec.Decode(&body); err != nil {
@@ -321,6 +379,21 @@ func (a *App) saveProfile(w http.ResponseWriter, r *http.Request, u *User) {
 	} else if n, err := a.store.CountProfiles(r.Context(), u.ID); err != nil || n >= maxProfiles {
 		writeError(w, http.StatusConflict, errTooManyProfiles)
 		return
+	}
+	if p.ID != 0 && keepsImages(p.Data.Assignments) {
+		stored, err := a.store.Profile(r.Context(), u.ID, p.ID)
+		if errors.Is(err, ErrNotFound) {
+			writeError(w, http.StatusNotFound, errors.New("no such profile"))
+			return
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		if err := keepImages(&p.Data, stored.Data); err != nil {
+			writeError(w, http.StatusUnprocessableEntity, err)
+			return
+		}
 	}
 	if err := validateProfile(&p); err != nil {
 		writeError(w, http.StatusUnprocessableEntity, err)
@@ -582,7 +655,7 @@ var errLinkInvalid = errors.New("this sync link is not valid: make a new one in 
 // badges a profile gives images (plugin: its User-Agent or version) gets
 // the ones it knows only, as it would refuse the whole profile.
 func (a *App) buildPayload(ctx context.Context, v *Server, plugin string) (*SyncPayload, error) {
-	out := &SyncPayload{Format: badgekit.SyncFormat, Badgarr: version, Server: v.Name, Locked: v.Locked, CheckSeconds: syncCheckSeconds}
+	out := &SyncPayload{Format: badgekit.SyncFormat, Badgarr: version, Server: v.Name, Locked: v.Locked, CheckSeconds: checkSecondsOf(v), Paused: v.Paused}
 	if v.ProfileID != nil {
 		p, err := a.store.Profile(ctx, v.userID, *v.ProfileID)
 		if err != nil && !errors.Is(err, ErrNotFound) {
@@ -594,7 +667,7 @@ func (a *App) buildPayload(ctx context.Context, v *Server, plugin string) (*Sync
 				PackName: p.Name, Source: p.PackURL, Assignments: p.Data.Assignments,
 				ReplaceExisting: p.Data.ReplaceExisting, EnableBadges: p.Data.EnableBadges, FillCombined: p.Data.FillCombined,
 				BadgeSize: p.Data.BadgeSize, Positions: placesShown(p.Data.Positions),
-				Look: p.Data.Look, BadgeOn: p.Data.BadgeOn, Order: p.Data.Order,
+				Look: p.Data.Look, BadgeOn: p.Data.BadgeOn, Order: p.Data.Order, Guard: guardFor(v, p),
 			}
 			if p.Data.ManageRatings {
 				out.Apply.Ratings = append([]RatingSetting{}, p.Data.Ratings...)
@@ -686,6 +759,7 @@ func (a *App) syncReport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	a.keepApplied(r.Context(), v, rep)
 	writeJSON(w, http.StatusOK, map[string]string{"message": "Thanks."})
 }
 

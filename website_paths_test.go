@@ -284,11 +284,11 @@ func TestEmailSignInRefusals(t *testing.T) {
 	for _, tc := range []struct{ what, path, body string }{
 		{"unreadable start", "/auth/email/start", `{`},
 		{"no address", "/auth/email/start", `{"email":""}`},
-		{"not an address", "/auth/email/start", `{"email":"owner.x.test"}`},
+		{"not an address or username", "/auth/email/start", `{"email":"owner x.test"}`},
 		{"two at signs", "/auth/email/start", `{"email":"a@b@x.test"}`},
 		{"unreadable verify", "/auth/email/verify", `[`},
 		{"short code", "/auth/email/verify", `{"email":"owner@x.test","code":"123"}`},
-		{"not an address on verify", "/auth/email/verify", `{"email":"nobody","code":"123456"}`},
+		{"not an address on verify", "/auth/email/verify", `{"email":"no body","code":"123456"}`},
 	} {
 		wpCheck(t, h, c, tc.what, "POST", tc.path, tc.body, 400)
 	}

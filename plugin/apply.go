@@ -448,6 +448,7 @@ func mergeDocumentKeeping(stored string, req ApplyRequest, refs map[string]strin
 		return nil, err
 	}
 	items := doc["items"].(map[string]any)
+	before := valueImageKeys(items)
 
 	// target id -> ref
 	assigned := map[string]string{}
@@ -638,6 +639,18 @@ func mergeDocumentKeeping(stored string, req ApplyRequest, refs map[string]strin
 		setStyleSize(doc, req.StyleSize)
 		summary = append(summary, sizeLine(req))
 	}
+	if req.Guard > 0 {
+		after := valueImageKeys(items)
+		removed := 0
+		for k := range before {
+			if !after[k] {
+				removed++
+			}
+		}
+		if len(before) >= guardFrom && float64(removed) > req.Guard*float64(len(before)) {
+			return nil, &heldError{removed: removed, total: len(before)}
+		}
+	}
 	encoded, err := encodeDocument(doc)
 	if err != nil {
 		return nil, err
@@ -721,4 +734,30 @@ func sizeLine(req ApplyRequest) string {
 		line += fmt.Sprintf(" (Silo at %.0f%%)", req.StyleSize*100)
 	}
 	return line + "."
+}
+
+// guardFrom is how many badge images Silo must show for the removal guard
+// to count (Apply.Guard).
+const guardFrom = 10
+
+// heldError: the removal guard held a sync back.
+type heldError struct{ removed, total int }
+
+func (e *heldError) Error() string {
+	return fmt.Sprintf("this sync would remove %d of the %d badge images Silo shows", e.removed, e.total)
+}
+
+// valueImageKeys are the badge values that have an image: "badge|value".
+func valueImageKeys(items map[string]any) map[string]bool {
+	out := map[string]bool{}
+	for badge, it := range items {
+		item, _ := it.(map[string]any)
+		vi, _ := item["valueImages"].(map[string]any)
+		for key, ref := range vi {
+			if r, ok := ref.(string); ok && r != "" {
+				out[badge+"|"+key] = true
+			}
+		}
+	}
+	return out
 }

@@ -86,8 +86,18 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
   (1x is as tall as Silo's chips), on **Rating Icons**, whose preview shows them with your badges.
 - **Logs**: one page with what went wrong: each Silo server's plug-in lines, the requests that
   failed in your browser (naming a firewall such as CrowdSec when it refused one), and, for admins,
-  BadgARR's own lines. Keys, sign-in codes, sync links and email names are hidden. Copy or download
-  them for a bug report.
+  BadgARR's own lines. Keys, sign-in codes, sync links and email names are hidden. Filter, search
+  and fold repeats; copy or download them, or make a **Support bundle** (.zip) for a bug report.
+- **Profiles you can move**: export a profile as a file, import it on any BadgARR, or duplicate it;
+  **Badge coverage** shows how much of your library's studios, networks, languages and age
+  ratings have an image.
+- **Settings**: a setup checklist, a note when a server's plug-in is out of date, a username you
+  can sign in with, the browsers signed in to your account (sign any out), and **Alerts** to ntfy,
+  Pushover, Discord, a webhook or Healthchecks when a server goes quiet or a sync fails.
+- **Connections**: your Silo servers with their own controls (pause, check interval, a guard
+  against syncs that would remove most badges), and the MDBList, Trakt and TMDB keys, which an
+  admin can enter and test on the website instead of in Docker.
+- **Sync now preview**: what a sync changes on each server before it goes.
 - **Badge order**: which badge is on top, in the middle and at the bottom where badges share a
   corner or an edge, set per profile with the poster preview following it.
 - **On or off in Silo**: each badge can be turned on or off from the profile (**In Silo**), and

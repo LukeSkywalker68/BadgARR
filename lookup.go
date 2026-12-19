@@ -87,7 +87,7 @@ func (a *App) tmdb(ctx context.Context, kind, title string, year int) (*posterFo
 			q.Set("year", strconv.Itoa(year))
 		}
 	}
-	key := a.cfg.TMDBKey
+	key := a.tmdbKey(ctx)
 	bearer := strings.Count(key, ".") == 2 && len(key) > 60 // an API Read Access Token
 	if !bearer {
 		q.Set("api_key", key)
@@ -142,8 +142,8 @@ func (a *App) tmdb(ctx context.Context, kind, title string, year int) (*posterFo
 
 // GET /api/poster-lookup?q=<release name>
 func (a *App) posterLookup(w http.ResponseWriter, r *http.Request, u *User) {
-	if a.cfg.TMDBKey == "" {
-		writeError(w, http.StatusNotImplemented, errors.New("no poster service is set up (TMDB_API_KEY)"))
+	if a.tmdbKey(r.Context()) == "" {
+		writeError(w, http.StatusNotImplemented, errors.New("no poster service is set up: an admin adds a TMDB key under Connections (or TMDB_API_KEY in Docker)"))
 		return
 	}
 	title, year, kind := parseRelease(r.URL.Query().Get("q"))

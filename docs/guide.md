@@ -124,6 +124,24 @@ packs) and, further down, your Silo servers and how their syncs went.
 
 ![The Settings page](images/settings.png)
 
+**Settings** has three sections. **Account** starts with a **Setup** checklist (pick a pack, make
+a profile, connect a Silo server, first sync) and notes a Silo server whose plug-in is older than
+BadgARR; set your **Name** and a **Username** there (unique; you can sign in with it instead of
+your email, and the code still goes to your email). **Security** lists the browsers signed in to
+your account: sign one out, or **Sign out everywhere else**. **Alerts** sends your Silo servers'
+troubles to ntfy, Pushover, Discord, a webhook (JSON) or Healthchecks, each with **Test**: a
+server that stops checking in (after 5 to 60 minutes; a paused one never counts), a sync that fails
+or that the removal guard holds back, a server that is back, a plug-in update. Each trouble alerts
+once.
+
+**Connections** has your Silo servers (add, pair, pick a profile) and the services BadgARR uses:
+MDBList and Trakt for extra ratings, TMDB for studio and network logos and posters. An admin can
+enter a service's key there (kept in BadgARR's database, never shown again) and **Test** it; a key
+set in Docker takes its place. Each Silo server also has its own controls (plug-in 0.9.23 or
+later): **Syncing** On or **Paused** (Silo keeps its badges as they are), **Check BadgARR every**
+1, 5, 15 or 60 minutes, and the **Removal guard**, which holds back a sync that would remove more
+than half of the badge images Silo shows (from 10 up) until you press **Apply anyway**.
+
 ## 3. Pick a badge pack
 
 The **Packs** page opens with a search box and the number of packs, badges and creators. The
@@ -195,7 +213,16 @@ In the profile editor you can:
 
 ![Studio and Network: the networks take the FR Neon pack's streaming badges, and Studio hides its values without an image](images/networks.png)
 
-**Sync now** saves the profile and sends it to your Silo servers.
+**Badge coverage** lists, for the age rating, language, studio and network, how many of the values
+your Silo library has get an image, and how many titles that covers; **Go to** opens the badge's
+section. A save sends only the images that changed, so saving a big profile stays quick.
+
+**Sync now** saves the profile, shows what it changes on each server compared with what that
+server applied last (badge images added, removed and changed, places, order, switches, size and
+rating badges, and whether the removal guard would hold it back), and sends it to your Silo
+servers. On **Profiles**, **Export**
+downloads a profile as a file, **Import a profile…** makes a new one from such a file (on this or
+another BadgARR), and **Duplicate** copies one.
 
 ## 5. Fill in the badges a pack lacks
 
@@ -341,9 +368,13 @@ shape and border, then **Apply** it or **Customize first**.
 Open **Logs** in the sidebar first. It shows each Silo server's last sync and the lines its
 plug-in sent (plug-in 0.9.21 or later), the requests that failed in this browser (with what
 refused them: a firewall such as CrowdSec in front of BadgARR, or BadgARR itself), and, for
-admins, BadgARR's own lines since it started. **Problems only** hides the rest; **Copy** and
-**Download** give it all as text for a bug report, with keys, sign-in codes, sync links and email
-names hidden.
+admins, BadgARR's own lines since it started. Pick a server, **All** or **Problems**, or search
+the lines; **Fold repeats** shows a run of the same line once with how many times it came. **Copy**
+and **Download** give it all as text, with keys, sign-in codes, sync links and email names hidden.
+**Support bundle** downloads one .zip for a bug report: the logs, your servers' last reports, what
+your profiles set (without their images), BadgARR's version and which optional settings are on,
+with IP addresses, the hosts in links and server names hidden too. Admins choose how long lines
+are kept (**Keep lines for**, 30 days unless changed).
 
 | What you see | What to do |
 | --- | --- |

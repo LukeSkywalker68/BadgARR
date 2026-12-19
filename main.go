@@ -54,8 +54,15 @@ type App struct {
 	// MDBList key.
 	ratings      *extraRatings
 	ratingsLimit *rateLimiter
-	art          *artCache
-	artLimit     *rateLimiter
+	// keyedLookups: extra ratings for the keys entered on Connections;
+	// providerStatus: each service's last test there.
+	keyedLookups
+	providerStatus sync.Map
+	// alertHTTP reaches admins' alert channels, which may be on the home
+	// network (alerts.go).
+	alertHTTP alertClients
+	art       *artCache
+	artLimit  *rateLimiter
 	// patterns limits the work of running pack patterns.
 	patterns *patternRunner
 	// recall lets a plug-in collect its pairing link again for a moment.
@@ -111,6 +118,7 @@ func run() error {
 			}
 		}
 	}()
+	go app.watchAlerts(ctx)
 	signIn := []string{"email code"}
 	if cfg.HasGitHub() {
 		signIn = append(signIn, "GitHub")
@@ -223,6 +231,23 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("GET /api/profiles/{id}", requireUser(a.getProfile))
 	mux.HandleFunc("PUT /api/profiles/{id}", requireUser(a.saveProfile))
 	mux.HandleFunc("DELETE /api/profiles/{id}", requireUser(a.deleteProfile))
+	mux.HandleFunc("PUT /api/logs/settings", requireUser(a.setLogSettings))
+	mux.HandleFunc("POST /api/logs/bundle", requireUser(a.supportBundle))
+	mux.HandleFunc("PUT /api/account", requireUser(a.updateAccount))
+	mux.HandleFunc("GET /api/alerts", requireUser(a.getAlerts))
+	mux.HandleFunc("POST /api/alerts/channels", requireUser(a.addAlertChannel))
+	mux.HandleFunc("DELETE /api/alerts/channels/{id}", requireUser(a.deleteAlertChannel))
+	mux.HandleFunc("POST /api/alerts/channels/{id}/test", requireUser(a.testAlertChannel))
+	mux.HandleFunc("PUT /api/alerts/prefs", requireUser(a.setAlertPrefs))
+	mux.HandleFunc("PUT /api/servers/{id}/controls", requireUser(a.setServerControls))
+	mux.HandleFunc("POST /api/servers/{id}/approve", requireUser(a.approveServerSync))
+	mux.HandleFunc("GET /api/profiles/{id}/preview", requireUser(a.previewProfile))
+	mux.HandleFunc("GET /api/connections", requireUser(a.listConnections))
+	mux.HandleFunc("PUT /api/connections/{id}", requireUser(a.setConnection))
+	mux.HandleFunc("POST /api/connections/{id}/test", requireUser(a.testConnection))
+	mux.HandleFunc("GET /api/sessions", requireUser(a.listSessions))
+	mux.HandleFunc("DELETE /api/sessions/{id}", requireUser(a.deleteSession))
+	mux.HandleFunc("POST /api/sessions/others/sign-out", requireUser(a.signOutOthers))
 	mux.HandleFunc("GET /api/servers", requireUser(a.listServers))
 	mux.HandleFunc("POST /api/servers", requireUser(a.createServer))
 	mux.HandleFunc("PUT /api/servers/{id}", requireUser(a.updateServer))

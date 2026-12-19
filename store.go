@@ -16,12 +16,15 @@ import (
 type Store struct{ db *sql.DB }
 
 type User struct {
-	ID      int64     `json:"id"`
-	Email   string    `json:"email"`
-	Name    string    `json:"name"`
-	Avatar  string    `json:"avatar,omitempty"`
-	IsAdmin bool      `json:"isAdmin"`
-	Created time.Time `json:"created"`
+	ID    int64  `json:"id"`
+	Email string `json:"email"`
+	// Username (optional, unique whatever the case) shows instead of the
+	// email, and signs in like the email.
+	Username string    `json:"username,omitempty"`
+	Name     string    `json:"name"`
+	Avatar   string    `json:"avatar,omitempty"`
+	IsAdmin  bool      `json:"isAdmin"`
+	Created  time.Time `json:"created"`
 }
 
 var ErrNotFound = errors.New("not found")
@@ -75,9 +78,13 @@ func OpenStore(dir string) (*Store, error) {
 	}
 	// SQLite writes one at a time; one connection avoids "database is locked".
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema + syncSchema + pairSchema + samplesSchema + ratingIconsSchema + extraRatingsSchema + logsSchema); err != nil { // NOSONAR: the schema is constant
+	if _, err := db.Exec(schema + syncSchema + pairSchema + samplesSchema + ratingIconsSchema + extraRatingsSchema + logsSchema + appSettingsSchema + alertsSchema); err != nil { // NOSONAR: the schema is constant
 		db.Close()
 		return nil, fmt.Errorf("preparing the database: %w", err)
+	}
+	if err := migrate(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("updating the database: %w", err)
 	}
 	return &Store{db: db}, nil
 }
@@ -88,25 +95,32 @@ func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 	var u User
 	var admin int
 	var created int64
-	if err := row.Scan(&u.ID, &u.Email, &u.Name, &u.Avatar, &admin, &created); err != nil {
+	var username sql.NullString
+	if err := row.Scan(&u.ID, &u.Email, &u.Name, &u.Avatar, &admin, &created, &username); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
 	u.IsAdmin = admin == 1
+	u.Username = username.String
 	u.Created = time.Unix(created, 0)
 	return &u, nil
 }
 
-const userCols = "id, email, name, avatar, is_admin, created_at"
+// UserByID is the account with that id.
+func (s *Store) UserByID(ctx context.Context, id int64) (*User, error) {
+	return scanUser(s.db.QueryRowContext(ctx, "SELECT "+userCols+" FROM users WHERE id = ?", id))
+}
+
+const userCols = "id, email, name, avatar, is_admin, created_at, username"
 
 func (s *Store) UserByEmail(ctx context.Context, email string) (*User, error) {
 	return scanUser(s.db.QueryRowContext(ctx, "SELECT "+userCols+" FROM users WHERE email = ?", email))
 }
 
 func (s *Store) UserByIdentity(ctx context.Context, provider, subject string) (*User, error) {
-	return scanUser(s.db.QueryRowContext(ctx, "SELECT u."+"id, u.email, u.name, u.avatar, u.is_admin, u.created_at FROM users u JOIN identities i ON i.user_id = u.id WHERE i.provider = ? AND i.subject = ?", provider, subject))
+	return scanUser(s.db.QueryRowContext(ctx, "SELECT u."+"id, u.email, u.name, u.avatar, u.is_admin, u.created_at, u.username FROM users u JOIN identities i ON i.user_id = u.id WHERE i.provider = ? AND i.subject = ?", provider, subject))
 }
 
 func (s *Store) CountUsers(ctx context.Context) (int, error) {
@@ -168,7 +182,7 @@ func (s *Store) CreateSession(ctx context.Context, tokenHash string, userID int6
 }
 
 func (s *Store) SessionUser(ctx context.Context, tokenHash string) (*User, error) {
-	return scanUser(s.db.QueryRowContext(ctx, "SELECT u.id, u.email, u.name, u.avatar, u.is_admin, u.created_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?", tokenHash, time.Now().Unix()))
+	return scanUser(s.db.QueryRowContext(ctx, "SELECT u.id, u.email, u.name, u.avatar, u.is_admin, u.created_at, u.username FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?", tokenHash, time.Now().Unix()))
 }
 
 func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {

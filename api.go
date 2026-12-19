@@ -19,7 +19,7 @@ func (a *App) me(w http.ResponseWriter, r *http.Request) {
 			"email":  true,
 		},
 		"emailByLog":   !a.cfg.HasSMTP(),
-		"posterLookup": a.cfg.TMDBKey != "",
+		"posterLookup": a.tmdbKey(r.Context()) != "",
 		"signups":      a.cfg.Signups,
 	})
 }

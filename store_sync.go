@@ -100,7 +100,15 @@ type Server struct {
 	Created   time.Time   `json:"created"`
 	// Pending says Silo has not applied the server's current setup yet.
 	Pending bool `json:"pending"`
-	userID  int64
+	// Paused, CheckSeconds and Guard are the server's own controls
+	// (servercontrols.go); CheckSeconds 0 is the default.
+	Paused       bool `json:"paused"`
+	CheckSeconds int  `json:"checkSeconds"`
+	Guard        bool `json:"guard"`
+	// guardOK is the profile version the user let past the guard; applied
+	// is what the plug-in last applied, for the Sync now preview.
+	guardOK, applied string
+	userID           int64
 	// tokenHash is the hash of the sync link that found the server
 	// (ServerByToken); writes made for that link are bound to it.
 	tokenHash string
@@ -238,7 +246,7 @@ func (s *Store) DeleteProfile(ctx context.Context, userID, id int64) error {
 	return nil
 }
 
-const serverCols = `id, user_id, name, profile_id, locked, last_seen_at, report, created_at`
+const serverCols = `id, user_id, name, profile_id, locked, last_seen_at, report, created_at, paused, check_seconds, guard, guard_ok, applied`
 
 func scanServer(row interface{ Scan(...any) error }) (*Server, error) {
 	var v Server
@@ -246,7 +254,8 @@ func scanServer(row interface{ Scan(...any) error }) (*Server, error) {
 	var locked int
 	var seen, created int64
 	var report string
-	if err := row.Scan(&v.ID, &v.userID, &v.Name, &profile, &locked, &seen, &report, &created); err != nil {
+	var paused, guard int
+	if err := row.Scan(&v.ID, &v.userID, &v.Name, &profile, &locked, &seen, &report, &created, &paused, &v.CheckSeconds, &guard, &v.guardOK, &v.applied); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -257,6 +266,7 @@ func scanServer(row interface{ Scan(...any) error }) (*Server, error) {
 		v.ProfileID = &id
 	}
 	v.Locked = locked == 1
+	v.Paused, v.Guard = paused == 1, guard == 1
 	if seen > 0 {
 		t := unix(seen)
 		v.LastSeen = &t
