@@ -44,6 +44,15 @@ func badgeSize(k float64) float64 {
 	return k
 }
 
+// chipSize is the year, age rating and runtime badges' height in Silo's chip
+// heights: the badge row's when it was never set on its own.
+func chipSize(ri RatingIcons) float64 {
+	if ri.ChipSize < 0.8 || ri.ChipSize > 2 {
+		return badgeSize(ri.BadgeSize)
+	}
+	return ri.ChipSize
+}
+
 // webPlayerCall runs the web player script with the saved settings. settings
 // and onSilo are JavaScript expressions.
 func webPlayerCall(ri RatingIcons, settings, onSilo string) string {
@@ -55,6 +64,7 @@ func webPlayerCall(ri RatingIcons, settings, onSilo string) string {
 		"look":        look,
 		"titleBadges": ri.TitleBadges != "off",
 		"badgeSize":   badgeSize(ri.BadgeSize),
+		"chipSize":    chipSize(ri),
 		"icons": map[string]string{
 			"rogerebert_up": dataURI("image/svg+xml", ebertUp), "rogerebert_down": dataURI("image/svg+xml", ebertDown),
 			"rogerebert_mdblist_up": dataURI("image/png", ebertAltUp), "rogerebert_mdblist_down": dataURI("image/png", ebertAltDown),

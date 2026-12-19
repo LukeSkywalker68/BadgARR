@@ -131,8 +131,23 @@ func TestWebPlayerScripts(t *testing.T) {
 	if err := (&RatingIcons{BadgeSize: 2.5}).check(); err == nil {
 		t.Error("a badge size of 2.5x was accepted")
 	}
-	if js := webPlayerCall(RatingIcons{}, "S", "true"); !strings.Contains(js, `"badgeSize":1`) {
-		t.Error("settings saved before the badge size do not get 1x")
+	if js := webPlayerCall(RatingIcons{}, "S", "true"); !strings.Contains(js, `"badgeSize":1`) || !strings.Contains(js, `"chipSize":1`) {
+		t.Error("settings saved before the badge sizes do not get 1x")
+	}
+	// The year, rating and runtime size: the row's when never set apart.
+	shared := RatingIcons{BadgeSize: 1.3}
+	if err := shared.check(); err != nil || shared.ChipSize != 1.3 {
+		t.Errorf("chip size from the row's: %v %v", err, shared.ChipSize)
+	}
+	apart := RatingIcons{BadgeSize: 1.3, ChipSize: 0.9}
+	if err := apart.check(); err != nil || !strings.Contains(webPlayerCall(apart, "S", "true"), `"chipSize":0.9`) {
+		t.Errorf("chip size apart: %v", err)
+	}
+	if js := webPlayerCall(RatingIcons{BadgeSize: 1.2}, "S", "true"); !strings.Contains(js, `"chipSize":1.2`) {
+		t.Error("an unset chip size does not follow the row's")
+	}
+	if err := (&RatingIcons{ChipSize: 2.5}).check(); err == nil {
+		t.Error("a chip size of 2.5x was accepted")
 	}
 	if err := (&RatingIcons{Modes: map[string]string{"rogerebert": "text"}}).check(); err != nil {
 		t.Errorf("Roger Ebert as text: %v", err)

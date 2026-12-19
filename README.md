@@ -82,7 +82,8 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
   calendar and a clock, the age rating your profile's image for it, and right above the ratings
   sit the badge images your profile gives the title's values (4K DV, Atmos, its studio or
   network), the same ones your posters use; Silo's 2160P and DD+ ATMOS chips step aside for
-  them. Show or hide them, and size them (1x is as tall as Silo's chips), on **Rating Icons**.
+  them. Show or hide them, and size the year, rating and runtime and the badge row each on its own
+  (1x is as tall as Silo's chips), on **Rating Icons**, whose preview shows them with your badges.
 - **Logs**: one page with what went wrong: each Silo server's plug-in lines, the requests that
   failed in your browser (naming a firewall such as CrowdSec when it refused one), and, for admins,
   BadgARR's own lines. Keys, sign-in codes, sync links and email names are hidden. Copy or download

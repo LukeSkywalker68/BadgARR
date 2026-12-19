@@ -27,15 +27,17 @@
 //   and a clock, the age rating the profile's image for it (or a drawn
 //   badge), and Silo's resolution, HDR and audio chips step aside for the
 //   badges that show them (while the version picked is the badges' file).
-//   All are as tall as Silo's chips, times the chosen badge size.
+//   All are as tall as Silo's chips, times the size chosen for the row or
+//   for the year, rating and runtime.
 //
 // Called as badgarrWebPlayer(SETTINGS, onSilo, OPTS): SETTINGS are BadgARR's
 // saved rating icons (the userscript's own stored settings win, as they
 // include changes made in its panel); onSilo says the page is known to be
 // Silo, else it starts only once the page shows itself to be Silo; OPTS holds
 // the look ("row" or "reception"), titleBadges (false turns the badges off),
-// badgeSize (their height in Silo's chip heights) and BadgARR's own icons as
-// data: URIs.
+// badgeSize and chipSize (the badge row's and the year, rating and runtime
+// badges' heights in Silo's chip heights) and BadgARR's own icons as data:
+// URIs.
 function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   "use strict";
   var KEY = "silo-rating-icons:settings";
@@ -48,6 +50,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   var RECEPTION = OPTS && OPTS.look === "reception";
   var BADGES = !(OPTS && OPTS.titleBadges === false);
   var SIZE = OPTS && OPTS.badgeSize >= 0.5 && OPTS.badgeSize <= 3 ? OPTS.badgeSize : 1;
+  var CHIP_SIZE = OPTS && OPTS.chipSize >= 0.5 && OPTS.chipSize <= 3 ? OPTS.chipSize : SIZE;
   var LOCAL = (OPTS && OPTS.icons) || {};
   var EBERT = "Roger Ebert";
   var NAMES = {
@@ -191,14 +194,16 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       }
     });
     if (BADGES) {
-      // --bgr-h: Silo's chip height times the badge size (renderChips).
-      var H = "var(--bgr-h,26px)";
+      // Silo's chip height times the size chosen (renderChips): --bgr-h for
+      // the badge row, --bgr-ch for the year, rating and runtime.
+      var R = "var(--bgr-h,26px)";
+      var H = "var(--bgr-ch,26px)";
       css.push(
         "[data-badgarr-swapped]{display:none!important;}",
         "[data-badgarr-badges]{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 14px;}",
         "[data-badgarr-badges]:empty{display:none;}",
-        "[data-badgarr-badges] img,img[data-badgarr-chip]{display:block;flex:none;width:auto;max-width:calc(" + H + " * 10);" +
-          "height:" + H + ";object-fit:contain;}",
+        "[data-badgarr-badges] img{display:block;flex:none;width:auto;max-width:calc(" + R + " * 10);height:" + R + ";object-fit:contain;}",
+        "img[data-badgarr-chip]{display:block;flex:none;width:auto;max-width:calc(" + H + " * 10);height:" + H + ";object-fit:contain;}",
         "span[data-badgarr-chip]{display:inline-flex;align-items:center;box-sizing:border-box;flex:none;height:" + H + ";" +
           "gap:calc(" + H + " * .24);padding:0 calc(" + H + " * .34);border-radius:calc(" + H + " * .2);background:#161b1a;" +
           "border:1.5px solid rgba(220,230,226,.42);color:#fff;font-size:calc(" + H + " * .54);font-weight:800;line-height:1;" +
@@ -630,9 +635,12 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     }
     var ours = document.querySelectorAll("[data-badgarr-chip]");
     for (var o = 0; o < ours.length; o++) if (!keep.has(ours[o])) ours[o].remove();
-    var h = Math.round((chipH || 26) * SIZE * 10) / 10 + "px";
     var root = document.documentElement;
-    if (root.style.getPropertyValue("--bgr-h") !== h) root.style.setProperty("--bgr-h", h);
+    var sizes = { "--bgr-h": SIZE, "--bgr-ch": CHIP_SIZE };
+    for (var v in sizes) {
+      var px = Math.round((chipH || 26) * sizes[v] * 10) / 10 + "px";
+      if (root.style.getPropertyValue(v) !== px) root.style.setProperty(v, px);
+    }
   }
 
   // -------------------------------------------------------------- Reception --

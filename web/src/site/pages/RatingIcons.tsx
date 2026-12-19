@@ -6,7 +6,8 @@ import { Poster, type PosterBadge } from "../../shared/Poster";
 import { api, useApp, useLoad } from "../state";
 import { NeedUser } from "../App";
 import { svgToPng } from "../svg";
-import type { Kit, RatingIcons, RatingIconsState } from "../types";
+import { artSrc, fallback, useArtRedraw } from "../art";
+import type { Assignment, Kit, Look, Profile, ProfileSummary, RatingIcons, RatingIconsState, Server } from "../types";
 import ebertUp from "../../assets/ratings/rogerebert-up.svg";
 import ebertDown from "../../assets/ratings/rogerebert-down.svg";
 import ebertAltUp from "../../assets/ratings/rogerebert-mdblist-up.png";
@@ -120,6 +121,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
   const setMode = (id: string, mode: Mode) => change({ modes: { ...ri.modes, [id]: mode } });
   const setScale = (key: string, v: number) => change({ scales: { ...ri.scales, [key]: v } });
   const setPos = (badge: string, pos: string) => change({ positions: { ...ri.positions, [badge]: pos } });
+  const titleImgs = useTitleImages();
 
   // Warn before leaving with unsaved changes.
   useEffect(() => {
@@ -174,6 +176,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
   const look = ri.look === "reception" ? "reception" : "row";
   const titleBadges = ri.titleBadges !== "off";
   const badgeSize = ri.badgeSize && ri.badgeSize >= 0.8 && ri.badgeSize <= 2 ? ri.badgeSize : 1;
+  const chipSize = ri.chipSize && ri.chipSize >= 0.8 && ri.chipSize <= 2 ? ri.chipSize : badgeSize;
   const posterBadges = iconPosterBadges(ri, dir, kit, (badge) => {
     const s = SOURCES.find((x) => x.badge === badge);
     return s ? scoreText(s.id, SAMPLES[0].scores[s.id]) : undefined;
@@ -222,15 +225,26 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
               </div>
             </div>
             {titleBadges && (
-              <div className="ri-size" style={{ marginBottom: 14 }}>
-                <span title="1.00x is as tall as Silo's own chips">Badge size</span>
-                <input type="range" min={0.8} max={2} step={0.05} value={badgeSize} onChange={(e) => change({ badgeSize: +e.target.value })} aria-label="Title page badge size" />
-                <b>{badgeSize.toFixed(2)}x</b>
-              </div>
+              <>
+                <div className="ri-size" style={{ marginBottom: 10 }}>
+                  <span style={{ minWidth: 124 }} title="The year, age rating and runtime badges on Silo's chip line. 1.00x is as tall as Silo's own chips.">Year, rating, time</span>
+                  <input type="range" min={0.8} max={2} step={0.05} value={chipSize} onChange={(e) => change({ chipSize: +e.target.value })} aria-label="Year, rating and runtime badge size" />
+                  <b>{chipSize.toFixed(2)}x</b>
+                </div>
+                <div className="ri-size" style={{ marginBottom: 14 }}>
+                  <span style={{ minWidth: 124 }} title="The badge row above the ratings (4K, Atmos, 5.1...). 1.00x is as tall as Silo's own chips.">Badge row</span>
+                  <input type="range" min={0.8} max={2} step={0.05} value={badgeSize} onChange={(e) => change({ badgeSize: +e.target.value })} aria-label="Badge row size" />
+                  <b>{badgeSize.toFixed(2)}x</b>
+                </div>
+              </>
             )}
             <div className="ri-preview">
               <div className="ri-rows">
-                {SAMPLES.map((t) => (look === "reception" ? <ReceptionPreview key={t.title} ri={ri} dir={dir} sample={t} /> : <PreviewRow key={t.title} ri={ri} dir={dir} sample={t} />))}
+                {SAMPLES.map((t, i) => {
+                  // The title page badges, on the first title, at the size chosen.
+                  const top = i === 0 && titleBadges ? <TitleBadgesPreview size={badgeSize} chipSize={chipSize} imgs={titleImgs} /> : null;
+                  return look === "reception" ? <ReceptionPreview key={t.title} ri={ri} dir={dir} sample={t} top={top} /> : <PreviewRow key={t.title} ri={ri} dir={dir} sample={t} top={top} />;
+                })}
                 <p className="muted small" style={{ margin: 0 }}>
                   {look === "reception"
                     ? "Like MDBList's Reception: each score with its scale and the votes behind it, in place of Silo's row. Overall icon size sets its size; the icons need Silo Rating Icons."
@@ -425,11 +439,12 @@ function BadgeRow({ label, sub, on, at, unit, img, onToggle, onAt }: {
   );
 }
 
-function PreviewRow({ ri, dir, sample }: { ri: RatingIcons; dir: string; sample: (typeof SAMPLES)[number] }) {
+function PreviewRow({ ri, dir, sample, top }: { ri: RatingIcons; dir: string; sample: (typeof SAMPLES)[number]; top?: React.ReactNode }) {
   const base = 14;
   return (
     <div className="ri-row">
       <b>{sample.title}</b>
+      {top}
       <div className="ri-marks">
         {SOURCES.map((s) => {
           const mode = modeOf(ri, s.id);
@@ -467,7 +482,7 @@ function votesText(n: number) {
 }
 
 /** ReceptionPreview is a title page with the Reception look (webplayer/reception.js draws the real one). */
-function ReceptionPreview({ ri, dir, sample }: { ri: RatingIcons; dir: string; sample: (typeof SAMPLES)[number] }) {
+function ReceptionPreview({ ri, dir, sample, top }: { ri: RatingIcons; dir: string; sample: (typeof SAMPLES)[number]; top?: React.ReactNode }) {
   const base = 14; // as the web player: icons and scores 14px times the overall size
   // The awards line: the IMDb Top 250 rank and Metacritic's Must-See, each with its source's mark.
   const rank = !!(ri.top250 && sample.rank && modeOf(ri, "imdb") !== "hide");
@@ -481,6 +496,7 @@ function ReceptionPreview({ ri, dir, sample }: { ri: RatingIcons; dir: string; s
   return (
     <div className="ri-row rcp">
       <b>{sample.title}</b>
+      {top}
       <div className="rcp-h">Reception</div>
       <div className="rcp-list">
         {SOURCES.map((s) => {
@@ -571,5 +587,75 @@ function Top250({ ri, rank, h }: { ri: RatingIcons; rank: number; h: number }) {
       <span className="ri-top" style={{ height: h, fontSize: h * 0.5 }}>Top 250</span>
       <span>#{rank}</span>
     </>
+  );
+}
+
+/** The badges the title page preview shows: the age rating, then a row like
+ * the web player's, from the profile of the user's first Silo server (or
+ * their first profile). */
+type TitleImages = { rating?: Assignment; row: Assignment[]; look: Look | null };
+
+// Values a 4K movie's row would show, badge by badge (the first that the
+// profile has an image for).
+const PREVIEW_ROW: [string, RegExp][][] = [
+  [["resolution_hdr_audio", /^2160p/i], ["resolution_hdr", /^2160p/i], ["resolution", /^2160p$/i], ["resolution", /./]],
+  [["audio", /atmos/i], ["audio", /./]],
+  [["audio_channels", /^5\.1$/], ["audio_channels", /./]],
+  [["video_codec", /hevc|h\.?265/i], ["video_codec", /./]],
+  [["container", /^mkv$/i], ["container", /./]],
+];
+
+function useTitleImages(): TitleImages | null {
+  const [imgs, setImgs] = useState<TitleImages | null>(null);
+  useEffect(() => {
+    let gone = false;
+    (async () => {
+      const { servers } = await api.get<{ servers: Server[] }>("/api/servers");
+      let id = servers.find((s) => s.profileId)?.profileId;
+      if (!id) id = (await api.get<{ profiles: ProfileSummary[] }>("/api/profiles")).profiles[0]?.id;
+      if (!id) return;
+      const p = await api.get<Profile>("/api/profiles/" + id);
+      const as = p.data.assignments || [];
+      const pick = (badge: string, want: RegExp) => as.find((a) => a.target.startsWith(badge + "|") && want.test(a.target.slice(badge.length + 1)));
+      const row: Assignment[] = [];
+      for (const choices of PREVIEW_ROW) {
+        const a = choices.map(([b, w]) => pick(b, w)).find(Boolean);
+        // A combined badge stands for the resolution, HDR and audio, as in the web player.
+        if (a && !(row.length && /^resolution_hdr_audio\|/.test(row[0].target) && a.target.startsWith("audio|"))) row.push(a);
+      }
+      if (!gone) setImgs({ rating: pick("content_rating", /^PG-13$/) || pick("content_rating", /./), row, look: p.data.look || null });
+    })().catch(() => {
+      /* drawn samples instead */
+    });
+    return () => {
+      gone = true;
+    };
+  }, []);
+  return imgs;
+}
+
+const CalIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
+);
+const ClockIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
+);
+
+/** TitleBadgesPreview is the title page badges as the web player draws
+ * them (webplayer.js): Silo's chips are about 26px tall at 1x. */
+function TitleBadgesPreview({ size, chipSize, imgs }: { size: number; chipSize: number; imgs: TitleImages | null }) {
+  useArtRedraw();
+  const img = (a: Assignment) => <img key={a.target} src={artSrc(a, imgs?.look)} onError={fallback(a.imageData || a.imageURL)} alt={a.name} title={a.name} />;
+  return (
+    <div className="tb" style={{ "--bgr-h": Math.round(26 * size) + "px", "--bgr-ch": Math.round(26 * chipSize) + "px" } as React.CSSProperties}>
+      <div className="tb-line tb-chips">
+        <span className="tb-chip"><CalIcon />2025</span>
+        {imgs?.rating ? img(imgs.rating) : <span className="tb-chip">PG-13<i>Rated</i></span>}
+        <span className="tb-chip"><ClockIcon />2H 4M</span>
+      </div>
+      <div className="tb-line">
+        {imgs?.row.length ? imgs.row.map(img) : ["4K", "Atmos", "5.1", "HEVC", "MKV"].map((t) => <span className="tb-chip" key={t}>{t}</span>)}
+      </div>
+    </div>
   );
 }

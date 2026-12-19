@@ -737,3 +737,12 @@ button.url:hover svg { opacity: 1; }
 .log-row.lv-warn .log-lv { color: #f5b942; }
 .log-row.lv-error .log-lv { color: #ff6b6b; }
 .log-row.lv-error { background: rgba(255, 80, 80, .06); }
+
+/* Rating Icons: the title page badges preview, drawn as webplayer.js draws them. */
+.tb { --bgr-h: 26px; --bgr-ch: 26px; display: flex; flex-direction: column; gap: 10px; margin: 2px 0 4px; }
+.tb-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.tb-line img { display: block; flex: none; width: auto; height: var(--bgr-h); max-width: calc(var(--bgr-h) * 10); object-fit: contain; }
+.tb-chips { --bgr-h: var(--bgr-ch); }
+.tb-chip { display: inline-flex; align-items: center; box-sizing: border-box; flex: none; height: var(--bgr-h); gap: calc(var(--bgr-h) * .24); padding: 0 calc(var(--bgr-h) * .34); border-radius: calc(var(--bgr-h) * .2); background: #161b1a; border: 1.5px solid rgba(220,230,226,.42); color: #fff; font-size: calc(var(--bgr-h) * .54); font-weight: 800; line-height: 1; letter-spacing: .01em; text-transform: uppercase; white-space: nowrap; }
+.tb-chip svg { flex: none; width: calc(var(--bgr-h) * .56); height: calc(var(--bgr-h) * .56); fill: none; stroke: #8fd3b5; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.tb-chip i { font-style: normal; font-size: calc(var(--bgr-h) * .3); font-weight: 800; letter-spacing: .12em; color: #8fd3b5; padding-left: calc(var(--bgr-h) * .24); border-left: 1.5px solid rgba(220,230,226,.42); line-height: 1.4; }

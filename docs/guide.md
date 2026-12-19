@@ -286,7 +286,9 @@ top shows your choices on two made-up titles, in the web player and on a poster.
   - Silo's resolution, HDR and audio chips (2160P, DD+ ATMOS) step aside while the row above the
     ratings shows them. They come back when you pick another version of the title, as the row
     describes the title's main file.
-  - **Badge size** sets their height: 1.00x is as tall as Silo's chips, from 0.8x to 2x.
+  - **Year, rating, time** and **Badge row** set the heights of the two lines, each from 0.8x to
+    2x; 1.00x is as tall as Silo's chips. The preview's first title shows both with the badges of
+    the profile on your Silo server.
 - **Badges**: Certified Fresh, Verified Hot and Metacritic Must-See from a score you choose, and
   the IMDb Top 250 rank. With Reception, the Top 250 rank and Must-See (Must-Watch on a series)
   sit on a line of their own, named.
