@@ -266,14 +266,20 @@ func (s *Store) Favorites(ctx context.Context, userID int64) ([]string, error) {
 	return out, rows.Err()
 }
 
+// maxFavorites bounds one account's favorite packs.
+const maxFavorites = 1000
+
+// errTooManyFavorites: the account has as many favorites as it may.
+var errTooManyFavorites = fmt.Errorf("at most %d favorites", maxFavorites)
+
 func (s *Store) SetFavorite(ctx context.Context, userID int64, pack string, on bool) error {
 	if on {
 		var n int
 		if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM favorites WHERE user_id = ?", userID).Scan(&n); err != nil {
 			return err
 		}
-		if n >= 1000 {
-			return fmt.Errorf("at most 1000 favorites")
+		if n >= maxFavorites {
+			return errTooManyFavorites
 		}
 		_, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO favorites (user_id, pack, created_at) VALUES (?, ?, ?)", userID, pack, time.Now().Unix())
 		return err

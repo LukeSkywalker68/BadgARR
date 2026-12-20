@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -167,8 +168,13 @@ func (a *App) setFavorite(w http.ResponseWriter, r *http.Request, u *User) {
 		writeError(w, http.StatusBadRequest, errors.New("no pack named"))
 		return
 	}
-	if err := a.store.SetFavorite(r.Context(), u.ID, body.Pack, body.On); err != nil {
+	if err := a.store.SetFavorite(r.Context(), u.ID, body.Pack, body.On); errors.Is(err, errTooManyFavorites) {
 		writeError(w, http.StatusBadRequest, err)
+		return
+	} else if err != nil {
+		// The database's own words stay in BadgARR's log.
+		slog.Error("favorites: not saved", "user", u.ID, "err", err)
+		writeError(w, http.StatusInternalServerError, errors.New("BadgARR could not save the favorite; try again in a moment"))
 		return
 	}
 	a.getFavorites(w, r, u)

@@ -3,6 +3,7 @@ package main
 import (
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -78,5 +79,24 @@ func TestDatabaseFailures(t *testing.T) {
 				t.Errorf("%d %v, want %d", st, out, tc.want)
 			}
 		})
+	}
+}
+
+// Adding a favorite: a database failure answers 500 without the
+// database's words; the limit of favorites stays a plain refusal.
+func TestFavoriteFailures(t *testing.T) {
+	h := newHarness(t)
+	c := newClient()
+	h.signIn(c, "owner@x.test")
+	for i := 0; i < maxFavorites; i++ {
+		h.app.store.db.Exec(`INSERT INTO favorites (user_id, pack, created_at) VALUES (1, ?, 1)`, "https://example.com/"+strconv.Itoa(i)+".json")
+	}
+	if st, out := h.do(c, "POST", "/api/favorites", `{"pack":"https://example.com/one-more.json","on":true}`, true); st != 400 || out["error"] != "at most 1000 favorites" {
+		t.Errorf("over the limit: %d %v", st, out)
+	}
+	h.app.store.db.Exec(`DROP TABLE favorites`)
+	st, out := h.do(c, "POST", "/api/favorites", `{"pack":"https://example.com/a.json","on":true}`, true)
+	if msg := out["error"].(string); st != 500 || strings.Contains(msg, "SQL") || strings.Contains(msg, "table") || !strings.Contains(msg, "could not save the favorite") {
+		t.Errorf("database failure: %d %v", st, out)
 	}
 }
