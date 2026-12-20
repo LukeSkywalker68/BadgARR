@@ -320,6 +320,18 @@ func TestAddonSites(t *testing.T) {
 	if strings.Contains(head, "http://*/*") || !strings.Contains(addon, `"src":"https://badgarr.example/age-marks/mpa/pg-13.svg?v=`) || len(addon) > 300<<10 {
 		t.Errorf("the add-on runs everywhere or carries the marks (%d KB)", len(addon)>>10)
 	}
+	// An IPv6 address: its host in brackets, with and without the port.
+	v6 := RatingIcons{AddonSites: []string{"http://[FD00::5]:8090"}}
+	if err := v6.check(); err != nil || strings.Join(v6.AddonSites, " ") != "http://[fd00::5]:8090" {
+		t.Fatalf("IPv6: %v %q", err, v6.AddonSites)
+	}
+	if m := addonMatches(v6.AddonSites); m != "// @match        http://[fd00::5]/*\n// @match        http://[fd00::5]:8090/*\n" {
+		t.Errorf("IPv6 matches:\n%s", m)
+	}
+	// An address that no longer reads as one is left out.
+	if m := addonMatches([]string{"http://[bad", "https://silo.example.com"}); m != "// @match        https://silo.example.com/*\n" {
+		t.Errorf("a bad stored address:\n%s", m)
+	}
 	everywhere, _ := ratingIconsScript(&savedIcons{Icons: RatingIcons{}}, "https://badgarr.example/rating-icons/bri_x.user.js", "https://badgarr.example/age-marks/")
 	if !strings.Contains(everywhere, "// @match        http://*/*\n// @match        https://*/*\n") {
 		t.Error("with no address the add-on does not run on every site")

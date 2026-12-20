@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -253,5 +254,12 @@ func TestServeScript(t *testing.T) {
 	b, _ := c.get("k", build)
 	if builds != 1 || a != b {
 		t.Errorf("%d builds", builds)
+	}
+	// A build that fails is not kept: the next request tries again.
+	if _, err := c.get("bad", func() (string, error) { return "", errors.New("no settings") }); err == nil {
+		t.Error("a failed build was served")
+	}
+	if _, kept := c.byKey["bad"]; kept {
+		t.Error("a failed build was kept")
 	}
 }

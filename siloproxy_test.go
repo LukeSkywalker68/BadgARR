@@ -255,6 +255,40 @@ func TestSiloProxy(t *testing.T) {
 	}
 }
 
+// When BadgARR cannot download the userscript or read the rating icons,
+// the proxy says so in a script the browser never keeps, and Silo's page
+// still loads, naming no settings version.
+func TestSiloProxyErrors(t *testing.T) {
+	h := newHarness(t)
+	silo := &fakeSilo{}
+	siloSrv := httptest.NewServer(silo.handler())
+	defer siloSrv.Close()
+	missing := httptest.NewServer(http.NotFoundHandler())
+	defer missing.Close()
+	old := userscriptURL
+	userscriptURL = missing.URL + "/silo-rating-icons.user.js"
+	defer func() { userscriptURL = old }()
+	h.app.cfg.SiloURL, _ = url.Parse(siloSrv.URL)
+	proxy := httptest.NewServer(h.app.SiloProxy())
+	defer proxy.Close()
+
+	resp, js := getPage(t, proxy.URL+proxyUserscriptPath+"?v="+userscriptVersion(), false)
+	if resp.StatusCode != http.StatusBadGateway || resp.Header.Get("Cache-Control") != "no-store" ||
+		!strings.HasPrefix(js, "/* downloading Silo Rating Icons: 404") {
+		t.Errorf("userscript download failed: %d %v %q", resp.StatusCode, resp.Header, js)
+	}
+
+	h.app.store.Close() // reading the rating icons now fails
+	resp, js = getPage(t, proxy.URL+proxySettingsPath, false)
+	if resp.StatusCode != http.StatusInternalServerError || resp.Header.Get("Cache-Control") != "no-store" || !strings.Contains(js, "could not read the rating icons") {
+		t.Errorf("rating icons unreadable: %d %v %q", resp.StatusCode, resp.Header, js)
+	}
+	resp, body := getPage(t, proxy.URL+"/movies/42", true)
+	if resp.StatusCode != 200 || !strings.Contains(body, `<head><script src="/__badgarr/rating-icons-settings.js"></script><script src="/__badgarr/silo-rating-icons.js?v=`) {
+		t.Errorf("page with the rating icons unreadable: %d %s", resp.StatusCode, body)
+	}
+}
+
 // Behind a trusted proxy (Nginx Proxy Manager, say) Silo still learns that
 // the visitor came over https to the address they opened; from an
 // untrusted caller such claims are dropped.
