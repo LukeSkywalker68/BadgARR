@@ -23,6 +23,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 )
 
 // version is set at build time: -ldflags "-X main.version=1.2.3".
@@ -342,8 +344,31 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("Content-Security-Policy", "default-src 'self'; img-src * data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(&requestWriter{ResponseWriter: w, req: requestLabel(r)}, r)
 	})
+}
+
+// requestWriter carries the request it answers, so a failure's log line
+// (writeError) can name it.
+type requestWriter struct {
+	http.ResponseWriter
+	req string
+}
+
+// Unwrap lets http.ResponseController reach the connection's writer.
+func (w *requestWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// requestLabel names a request for the log without the secrets some
+// addresses hold (sync links, add-on and pairing tokens): a part of the
+// path that looks like one is left out.
+func requestLabel(r *http.Request) string {
+	parts := strings.Split(r.URL.Path, "/")
+	for i, p := range parts {
+		if len(p) > 24 || strings.HasPrefix(p, badgekit.SyncTokenPrefix) || strings.HasPrefix(p, "bri_") || strings.HasPrefix(p, "bgp_") {
+			parts[i] = "…"
+		}
+	}
+	return r.Method + " " + strings.Join(parts, "/")
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -353,7 +378,33 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
+// pageError is an error whose words are written for the page: a 500
+// answer shows them as they are.
+type pageError struct{ msg string }
+
+func (e pageError) Error() string { return e.msg }
+
+// plainError is a message for the page, also on a 500 answer.
+func plainError(msg string) error { return pageError{msg} }
+
+// errSomethingWrong is what a 500 answer says when its error was not
+// written for the page: a database's or the system's own words stay in
+// BadgARR's log.
+var errSomethingWrong = plainError("Something went wrong in BadgARR; try again in a moment. The details are in BadgARR's log (Logs).")
+
+// writeError answers with an error. A 500 answer never shows an error's
+// own words unless they are written for the page (plainError): they go to
+// the log with the request instead.
 func writeError(w http.ResponseWriter, status int, err error) {
+	var pe pageError
+	if status == http.StatusInternalServerError && !errors.As(err, &pe) {
+		req := ""
+		if rw, ok := w.(*requestWriter); ok {
+			req = rw.req
+		}
+		slog.Error("request failed", "request", req, "err", err)
+		err = errSomethingWrong
+	}
 	writeJSON(w, status, map[string]string{"error": err.Error()})
 }
 

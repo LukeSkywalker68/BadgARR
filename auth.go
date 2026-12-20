@@ -179,7 +179,7 @@ func (a *App) signIn(ctx context.Context, provider, subject, email, name, avatar
 // plain words, the same for every address, the database's own in the log.
 func codeNotSent(w http.ResponseWriter, err error) {
 	slog.Error("sign-in code: not kept", "err", err)
-	writeError(w, http.StatusInternalServerError, errors.New("BadgARR could not send a sign-in code; try again in a moment"))
+	writeError(w, http.StatusInternalServerError, plainError("BadgARR could not send a sign-in code; try again in a moment"))
 }
 
 func (a *App) emailStart(w http.ResponseWriter, r *http.Request) {

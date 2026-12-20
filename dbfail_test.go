@@ -1,8 +1,12 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -76,8 +80,13 @@ func TestDatabaseFailures(t *testing.T) {
 				}
 				return
 			}
-			if st, out := h.do(c, tc.method, tc.path, tc.body, true); st != tc.want {
+			st, out := h.do(c, tc.method, tc.path, tc.body, true)
+			if st != tc.want {
 				t.Errorf("%d %v, want %d", st, out, tc.want)
+			}
+			// A 500 answer never shows the database's words.
+			if msg, _ := out["error"].(string); st == 500 && (strings.Contains(msg, "SQL") || strings.Contains(msg, "no such table")) {
+				t.Errorf("the answer shows the database's error: %q", msg)
 			}
 		})
 	}
@@ -177,6 +186,41 @@ func TestServerChangeFailures(t *testing.T) {
 		st, out := h.do(c, tc.method, tc.path, "", true)
 		if msg, _ := out["error"].(string); st != 500 || strings.Contains(msg, "SQL") || strings.Contains(msg, "no such server") || !strings.Contains(msg, tc.want) {
 			t.Errorf("%s %s without %s: %d %v", tc.method, tc.path, tc.drop, st, out)
+		}
+	}
+}
+
+// A 500 answer shows a plain message unless its words were written for the
+// page; other answers show theirs. The log names the request without the
+// secrets its address may hold.
+func TestWriteErrorPlain(t *testing.T) {
+	answer := func(status int, err error) string {
+		w := httptest.NewRecorder()
+		writeError(&requestWriter{ResponseWriter: w, req: "GET /api/x"}, status, err)
+		var out map[string]string
+		json.NewDecoder(w.Body).Decode(&out)
+		if w.Code != status {
+			t.Errorf("status %d, want %d", w.Code, status)
+		}
+		return out["error"]
+	}
+	if got := answer(500, errors.New("SQL logic error: no such table: x")); got != errSomethingWrong.Error() {
+		t.Errorf("raw 500: %q", got)
+	}
+	if got := answer(500, fmt.Errorf("saving: %w", plainError("BadgARR could not save it"))); got != "saving: BadgARR could not save it" {
+		t.Errorf("a 500 written for the page: %q", got)
+	}
+	if got := answer(404, errors.New("no such server")); got != "no such server" {
+		t.Errorf("404: %q", got)
+	}
+	for path, want := range map[string]string{
+		"/sync/bgr_abcdefghijklmnop/report":    "POST /sync/…/report",
+		"/rating-icons/bri_abc.user.js":        "POST /rating-icons/…",
+		"/api/servers/3/link":                  "POST /api/servers/3/link",
+		"/x/" + strings.Repeat("a", 30) + "/y": "POST /x/…/y",
+	} {
+		if got := requestLabel(httptest.NewRequest("POST", path, nil)); got != want {
+			t.Errorf("%s: %q, want %q", path, got, want)
 		}
 	}
 }

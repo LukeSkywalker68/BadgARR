@@ -174,7 +174,7 @@ func (a *App) setFavorite(w http.ResponseWriter, r *http.Request, u *User) {
 	} else if err != nil {
 		// The database's own words stay in BadgARR's log.
 		slog.Error("favorites: not saved", "user", u.ID, "err", err)
-		writeError(w, http.StatusInternalServerError, errors.New("BadgARR could not save the favorite; try again in a moment"))
+		writeError(w, http.StatusInternalServerError, plainError("BadgARR could not save the favorite; try again in a moment"))
 		return
 	}
 	a.getFavorites(w, r, u)

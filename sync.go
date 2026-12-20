@@ -423,7 +423,7 @@ func (a *App) saveProfile(w http.ResponseWriter, r *http.Request, u *User) {
 // the database's own in BadgARR's log.
 func profileNotSaved(w http.ResponseWriter, u *User, err error) {
 	slog.Error("profiles: not saved", "user", u.ID, "err", err)
-	writeError(w, http.StatusInternalServerError, errors.New("BadgARR could not save the profile; try again in a moment"))
+	writeError(w, http.StatusInternalServerError, plainError("BadgARR could not save the profile; try again in a moment"))
 }
 
 func (a *App) deleteProfile(w http.ResponseWriter, r *http.Request, u *User) {
@@ -642,7 +642,7 @@ func (a *App) deleteServer(w http.ResponseWriter, r *http.Request, u *User) {
 // in plain words ("BadgARR could not <what>"), the database's own in the log.
 func serverNotChanged(w http.ResponseWriter, u *User, what string, err error) {
 	slog.Error("servers: not changed", "user", u.ID, "what", what, "err", err)
-	writeError(w, http.StatusInternalServerError, errors.New("BadgARR could not "+what+"; try again in a moment"))
+	writeError(w, http.StatusInternalServerError, plainError("BadgARR could not "+what+"; try again in a moment"))
 }
 
 // ---------- the sync link (used by the plug-in, not by browsers)
