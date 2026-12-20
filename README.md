@@ -80,7 +80,7 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
 - **Placement**: put each group of badges in a corner or on an edge of the poster.
 - **Badges on title pages**: in Silo's web player, the year and runtime become badges with a
   calendar and a clock, the age rating its official mark (MPA, TV Parental Guidelines, ClassInd,
-  BBFC, FSK, MTRCB and more: every country's, with the title's own country deciding a rating
+  BBFC, FSK, MTRCB, KMRB, CBFC and more: 40 countries, with the title's own country deciding a rating
   several share; a rating with no mark uses your profile's Age rating badge image when that badge
   is on), and right above the ratings
   sit the badge images your profile gives the title's values (4K DV, Atmos, its studio or
@@ -603,8 +603,11 @@ and does not re-host them.
 - Age rating marks: from [age-rating-kit](https://mrcanelas.github.io/age-rating-kit) by
   mrcanelas (MIT for its rating tables), which takes them from Wikimedia Commons. The marks are
   trademarks of their rating bodies, keep the licence of their Commons files and are not under
-  BadgARR's MIT licence. The Philippine (MTRCB) marks come from Wikimedia Commons, public domain
-  as works of the Philippine government; Brazilian ratings: ClassInd / SNJ–DJCTQ. See
+  BadgARR's MIT licence. The other 28 countries' marks (the Philippines, South Korea, India,
+  Canada and more) come from Wikimedia Commons, as SVG or as Wikimedia's own PNG rendering. Most
+  are public domain; those under CC BY-SA (Hong Kong, Greece, Vietnam, Korea's Restricted
+  Screening) are credited with their authors on the Rating Icons page and in the notice, and keep
+  their licence. Brazilian ratings: ClassInd / SNJ–DJCTQ. See
   `web/src/assets/agerating/NOTICE`.
 - Pack badges and FR's streaming logos are not bundled: the one you pick is downloaded from its
   creator's site into your badge.

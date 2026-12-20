@@ -1,5 +1,5 @@
 {
- "source": "age-rating-kit 67ad021; Philippines: MTRCB marks from Wikimedia Commons",
+ "source": "age-rating-kit 67ad021; the other boards' marks from Wikimedia Commons (see NOTICE)",
  "boards": [
   {
    "id": "us",
@@ -1074,6 +1074,10 @@
         "r-18",
         "r18",
         "r 18"
+       ],
+       "homeAliases": [
+        "19",
+        "19+"
        ]
       }
      ]
@@ -1101,6 +1105,2060 @@
    "languages": [
     "tl",
     "fil"
+   ]
+  },
+  {
+   "id": "kr",
+   "country": "South Korea",
+   "sample": "19",
+   "systems": [
+    {
+     "id": "kmrb",
+     "name": "KMRB",
+     "aliases": [
+      "kmrb",
+      "korea",
+      "south korea",
+      "kr",
+      "korea media rating board",
+      "영상물등급위원회"
+     ],
+     "codes": [
+      {
+       "code": "all",
+       "label": "ALL",
+       "description": "All ages (전체관람가)",
+       "aliases": [
+        "all",
+        "전체관람가",
+        "전체 관람가"
+       ]
+      },
+      {
+       "code": "12",
+       "label": "12",
+       "description": "12 and over (12세이상관람가)",
+       "aliases": [
+        "12",
+        "12세이상관람가",
+        "12세 이상 관람가"
+       ]
+      },
+      {
+       "code": "15",
+       "label": "15",
+       "description": "15 and over (15세이상관람가)",
+       "aliases": [
+        "15",
+        "15세이상관람가",
+        "15세 이상 관람가"
+       ]
+      },
+      {
+       "code": "18",
+       "label": "18",
+       "description": "No one under 18 (청소년관람불가), the adult rating before May 2024",
+       "aliases": [
+        "18",
+        "18세이상관람가",
+        "18세 이상 관람가"
+       ]
+      },
+      {
+       "code": "19",
+       "label": "19",
+       "description": "No one under 19 (청소년관람불가)",
+       "aliases": [
+        "19",
+        "19+",
+        "청소년관람불가",
+        "청소년 관람불가",
+        "19세이상관람가",
+        "19세 이상 관람가"
+       ]
+      },
+      {
+       "code": "rs",
+       "label": "Restricted Screening",
+       "description": "Only in licensed cinemas (제한상영가)",
+       "aliases": [
+        "rs",
+        "restricted screening",
+        "제한상영가",
+        "제한 상영가"
+       ],
+       "credit": "Kuipuru, CC BY-SA 4.0"
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Korea_Media_Rating_Board",
+   "languages": [
+    "ko"
+   ]
+  },
+  {
+   "id": "ar",
+   "country": "Argentina",
+   "sample": "atp",
+   "systems": [
+    {
+     "id": "incaa",
+     "name": "INCAA",
+     "aliases": [
+      "incaa",
+      "argentina"
+     ],
+     "codes": [
+      {
+       "code": "atp",
+       "label": "ATP",
+       "description": "Apta para todo público",
+       "aliases": [
+        "atp",
+        "apta para todo publico"
+       ]
+      },
+      {
+       "code": "13",
+       "label": "+13",
+       "description": "Apta para mayores de 13 años",
+       "aliases": [
+        "+13",
+        "13+",
+        "+ 13"
+       ]
+      },
+      {
+       "code": "16",
+       "label": "+16",
+       "description": "Apta para mayores de 16 años",
+       "aliases": [
+        "+16",
+        "16+",
+        "+ 16"
+       ]
+      },
+      {
+       "code": "18",
+       "label": "+18",
+       "description": "Apta para mayores de 18 años",
+       "aliases": [
+        "+18",
+        "18+",
+        "+ 18"
+       ]
+      },
+      {
+       "code": "c",
+       "label": "C",
+       "description": "Condicionada: exhibición en salas autorizadas",
+       "aliases": [
+        "c",
+        "condicionada"
+       ]
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Media_content_rating_in_Argentina",
+   "languages": [
+    "es"
+   ]
+  },
+  {
+   "id": "ca",
+   "country": "Canada",
+   "sample": "14a",
+   "systems": [
+    {
+     "id": "ca-film",
+     "name": "Canada",
+     "aliases": [
+      "canada",
+      "canadian"
+     ],
+     "codes": [
+      {
+       "code": "g",
+       "label": "G",
+       "description": "General: suitable for all ages",
+       "aliases": [
+        "g"
+       ]
+      },
+      {
+       "code": "pg",
+       "label": "PG",
+       "description": "Parental guidance advised",
+       "aliases": [
+        "pg"
+       ]
+      },
+      {
+       "code": "14a",
+       "label": "14A",
+       "description": "14 and over; under 14 with an adult",
+       "aliases": [
+        "14a",
+        "14-a"
+       ]
+      },
+      {
+       "code": "18a",
+       "label": "18A",
+       "description": "18 and over; under 18 with an adult",
+       "aliases": [
+        "18a",
+        "18-a"
+       ]
+      },
+      {
+       "code": "r",
+       "label": "R",
+       "description": "Restricted to 18 and over",
+       "aliases": [
+        "r"
+       ]
+      },
+      {
+       "code": "a",
+       "label": "A",
+       "description": "Adult: not for under 18",
+       "aliases": [
+        "a"
+       ]
+      },
+      {
+       "code": "e",
+       "label": "E",
+       "description": "Exempt",
+       "aliases": [
+        "e",
+        "exempt"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "ca-tv",
+     "name": "Canada TV",
+     "aliases": [
+      "canada tv",
+      "canadian tv"
+     ],
+     "codes": [
+      {
+       "code": "c",
+       "label": "C",
+       "description": "Children",
+       "aliases": [
+        "c"
+       ]
+      },
+      {
+       "code": "c8",
+       "label": "C8",
+       "description": "Children 8 and over",
+       "aliases": [
+        "c8",
+        "c 8"
+       ]
+      },
+      {
+       "code": "g",
+       "label": "G",
+       "description": "General",
+       "aliases": [
+        "tv g"
+       ]
+      },
+      {
+       "code": "pg",
+       "label": "PG",
+       "description": "Parental guidance",
+       "aliases": [
+        "tv pg"
+       ]
+      },
+      {
+       "code": "14",
+       "label": "14+",
+       "description": "Over 14 years",
+       "aliases": [
+        "14+"
+       ]
+      },
+      {
+       "code": "18",
+       "label": "18+",
+       "description": "Adults",
+       "aliases": [
+        "18+"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "ca-qc",
+     "name": "Québec",
+     "aliases": [
+      "quebec",
+      "qc",
+      "régie du cinéma"
+     ],
+     "codes": [
+      {
+       "code": "g",
+       "label": "G",
+       "description": "Visa général",
+       "aliases": [
+        "general"
+       ]
+      },
+      {
+       "code": "13",
+       "label": "13+",
+       "description": "13 ans et plus",
+       "aliases": [
+        "13+",
+        "13 ans et +"
+       ]
+      },
+      {
+       "code": "16",
+       "label": "16+",
+       "description": "16 ans et plus",
+       "aliases": [
+        "16+",
+        "16 ans et +"
+       ]
+      },
+      {
+       "code": "18",
+       "label": "18+",
+       "description": "18 ans et plus",
+       "aliases": [
+        "18+",
+        "18 ans et +"
+       ]
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Media_content_rating_in_Canada",
+   "languages": []
+  },
+  {
+   "id": "dk",
+   "country": "Denmark",
+   "sample": "11",
+   "systems": [
+    {
+     "id": "medieradet",
+     "name": "Medierådet",
+     "aliases": [
+      "medieradet",
+      "denmark",
+      "danmark"
+     ],
+     "codes": [
+      {
+       "code": "a",
+       "label": "A",
+       "description": "Tilladt for alle",
+       "aliases": [
+        "a",
+        "alle",
+        "tilladt for alle"
+       ]
+      },
+      {
+       "code": "7",
+       "label": "7",
+       "description": "Tilladt for alle, men frarådes børn under 7 år",
+       "aliases": [
+        "7"
+       ]
+      },
+      {
+       "code": "11",
+       "label": "11",
+       "description": "Tilladt for børn over 11 år",
+       "aliases": [
+        "11"
+       ]
+      },
+      {
+       "code": "15",
+       "label": "15",
+       "description": "Tilladt for børn over 15 år",
+       "aliases": [
+        "15"
+       ]
+      },
+      {
+       "code": "f",
+       "label": "F",
+       "description": "Censurfri: exempt",
+       "aliases": [
+        "f",
+        "censurfri"
+       ]
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Medierådet_for_Børn_og_Unge",
+   "languages": [
+    "da"
+   ]
+  },
+  {
+   "id": "fi",
+   "country": "Finland",
+   "sample": "k-12",
+   "systems": [
+    {
+     "id": "kavi",
+     "name": "KAVI",
+     "aliases": [
+      "kavi",
+      "finland",
+      "suomi"
+     ],
+     "codes": [
+      {
+       "code": "s",
+       "label": "S",
+       "description": "Sallittu: for all",
+       "aliases": [
+        "s",
+        "sallittu",
+        "t",
+        "tillaten"
+       ]
+      },
+      {
+       "code": "k-7",
+       "label": "7",
+       "description": "Suitable for 7 and older",
+       "aliases": [
+        "k-7",
+        "k7",
+        "7"
+       ]
+      },
+      {
+       "code": "k-12",
+       "label": "12",
+       "description": "Suitable for 12 and older",
+       "aliases": [
+        "k-12",
+        "k12",
+        "12"
+       ]
+      },
+      {
+       "code": "k-16",
+       "label": "16",
+       "description": "Suitable for 16 and older",
+       "aliases": [
+        "k-16",
+        "k16",
+        "16"
+       ]
+      },
+      {
+       "code": "k-18",
+       "label": "18",
+       "description": "Forbidden under 18",
+       "aliases": [
+        "k-18",
+        "k18",
+        "18",
+        "kk"
+       ]
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Finnish_age_limit_symbols",
+   "languages": [
+    "fi",
+    "sv"
+   ]
+  },
+  {
+   "id": "hu",
+   "country": "Hungary",
+   "sample": "16",
+   "systems": [
+    {
+     "id": "nmhh",
+     "name": "NMHH",
+     "aliases": [
+      "nmhh",
+      "hungary",
+      "magyarorszag"
+     ],
+     "codes": [
+      {
+       "code": "kn",
+       "label": "KN",
+       "description": "Korhatár nélkül: for all",
+       "aliases": [
+        "kn",
+        "korhatar nelkul"
+       ]
+      },
+      {
+       "code": "6",
+       "label": "6",
+       "description": "Not recommended under 6",
+       "aliases": [
+        "6",
+        "6+"
+       ]
+      },
+      {
+       "code": "12",
+       "label": "12",
+       "description": "Not recommended under 12",
+       "aliases": [
+        "12",
+        "12+"
+       ]
+      },
+      {
+       "code": "16",
+       "label": "16",
+       "description": "Not recommended under 16",
+       "aliases": [
+        "16",
+        "16+"
+       ]
+      },
+      {
+       "code": "18",
+       "label": "18",
+       "description": "Not recommended under 18",
+       "aliases": [
+        "18",
+        "18+"
+       ]
+      },
+      {
+       "code": "x",
+       "label": "X",
+       "description": "Adults only",
+       "aliases": [
+        "x"
+       ]
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Media_content_rating_in_Hungary",
+   "languages": [
+    "hu"
+   ]
+  },
+  {
+   "id": "ie",
+   "country": "Ireland",
+   "sample": "15a",
+   "systems": [
+    {
+     "id": "ifco",
+     "name": "IFCO",
+     "aliases": [
+      "ifco",
+      "ireland",
+      "irish"
+     ],
+     "codes": [
+      {
+       "code": "g",
+       "label": "G",
+       "description": "General",
+       "aliases": [
+        "g"
+       ]
+      },
+      {
+       "code": "pg",
+       "label": "PG",
+       "description": "Parental guidance",
+       "aliases": [
+        "pg"
+       ]
+      },
+      {
+       "code": "12a",
+       "label": "12A",
+       "description": "12 and over; under 12 with an adult",
+       "aliases": [
+        "12a",
+        "12"
+       ]
+      },
+      {
+       "code": "15a",
+       "label": "15A",
+       "description": "15 and over; under 15 with an adult",
+       "aliases": [
+        "15a",
+        "15"
+       ]
+      },
+      {
+       "code": "16",
+       "label": "16",
+       "description": "16 and over",
+       "aliases": [
+        "16"
+       ]
+      },
+      {
+       "code": "18",
+       "label": "18",
+       "description": "18 and over",
+       "aliases": [
+        "18"
+       ]
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Irish_Film_Classification_Office",
+   "languages": [
+    "ga"
+   ]
+  },
+  {
+   "id": "it",
+   "country": "Italy",
+   "sample": "14",
+   "systems": [
+    {
+     "id": "mic",
+     "name": "MiC",
+     "aliases": [
+      "mic",
+      "mibact",
+      "italy",
+      "italia"
+     ],
+     "codes": [
+      {
+       "code": "t",
+       "label": "T",
+       "description": "Per tutti",
+       "aliases": [
+        "t",
+        "tutti",
+        "per tutti"
+       ]
+      },
+      {
+       "code": "6",
+       "label": "6+",
+       "description": "Non adatto ai minori di 6 anni",
+       "aliases": [
+        "6+",
+        "6"
+       ]
+      },
+      {
+       "code": "10",
+       "label": "10+",
+       "description": "Non adatto ai minori di 10 anni",
+       "aliases": [
+        "10+"
+       ]
+      },
+      {
+       "code": "14",
+       "label": "14+",
+       "description": "Vietato ai minori di 14 anni",
+       "aliases": [
+        "14+",
+        "vm14",
+        "vm 14",
+        "14"
+       ]
+      },
+      {
+       "code": "18",
+       "label": "18+",
+       "description": "Vietato ai minori di 18 anni",
+       "aliases": [
+        "18+",
+        "vm18",
+        "vm 18",
+        "18"
+       ]
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Media_content_rating_in_Italy",
+   "languages": [
+    "it"
+   ]
+  },
+  {
+   "id": "ng",
+   "country": "Nigeria",
+   "sample": "15",
+   "systems": [
+    {
+     "id": "nfvcb",
+     "name": "NFVCB",
+     "aliases": [
+      "nfvcb",
+      "nigeria"
+     ],
+     "codes": [
+      {
+       "code": "g",
+       "label": "G",
+       "description": "General",
+       "aliases": [
+        "g"
+       ]
+      },
+      {
+       "code": "pg",
+       "label": "PG",
+       "description": "Parental guidance",
+       "aliases": [
+        "pg"
+       ]
+      },
+      {
+       "code": "12",
+       "label": "12",
+       "description": "12 and over",
+       "aliases": [
+        "12"
+       ]
+      },
+      {
+       "code": "12a",
+       "label": "12A",
+       "description": "12 and over; under 12 with an adult",
+       "aliases": [
+        "12a"
+       ]
+      },
+      {
+       "code": "15",
+       "label": "15",
+       "description": "15 and over",
+       "aliases": [
+        "15"
+       ]
+      },
+      {
+       "code": "18",
+       "label": "18",
+       "description": "18 and over",
+       "aliases": [
+        "18"
+       ]
+      },
+      {
+       "code": "re",
+       "label": "RE",
+       "description": "Restricted exhibition",
+       "aliases": [
+        "re"
+       ]
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Media_content_rating_in_Nigeria",
+   "languages": [
+    "yo",
+    "ig",
+    "ha"
+   ]
+  },
+  {
+   "id": "no",
+   "country": "Norway",
+   "sample": "12",
+   "systems": [
+    {
+     "id": "medietilsynet",
+     "name": "Medietilsynet",
+     "aliases": [
+      "medietilsynet",
+      "norway",
+      "norge"
+     ],
+     "codes": [
+      {
+       "code": "a",
+       "label": "A",
+       "description": "Tillatt for alle",
+       "aliases": [
+        "a",
+        "alle"
+       ]
+      },
+      {
+       "code": "6",
+       "label": "6",
+       "description": "6 years",
+       "aliases": [
+        "6"
+       ]
+      },
+      {
+       "code": "9",
+       "label": "9",
+       "description": "9 years",
+       "aliases": [
+        "9"
+       ]
+      },
+      {
+       "code": "12",
+       "label": "12",
+       "description": "12 years",
+       "aliases": [
+        "12"
+       ]
+      },
+      {
+       "code": "15",
+       "label": "15",
+       "description": "15 years",
+       "aliases": [
+        "15"
+       ]
+      },
+      {
+       "code": "18",
+       "label": "18",
+       "description": "18 years",
+       "aliases": [
+        "18"
+       ]
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Medietilsynet",
+   "languages": [
+    "no",
+    "nb",
+    "nn"
+   ]
+  },
+  {
+   "id": "ru",
+   "country": "Russia",
+   "sample": "0",
+   "systems": [
+    {
+     "id": "rars",
+     "name": "RARS",
+     "aliases": [
+      "rars",
+      "russia"
+     ],
+     "codes": [
+      {
+       "code": "0",
+       "label": "0+",
+       "description": "For all ages",
+       "aliases": [
+        "0+",
+        "0"
+       ]
+      },
+      {
+       "code": "6",
+       "label": "6+",
+       "description": "6 and over",
+       "aliases": [
+        "6+"
+       ]
+      },
+      {
+       "code": "12",
+       "label": "12+",
+       "description": "12 and over",
+       "aliases": [
+        "12+"
+       ]
+      },
+      {
+       "code": "16",
+       "label": "16+",
+       "description": "16 and over",
+       "aliases": [
+        "16+"
+       ]
+      },
+      {
+       "code": "18",
+       "label": "18+",
+       "description": "18 and over",
+       "aliases": [
+        "18+"
+       ]
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Russian_Age_Rating_System",
+   "languages": [
+    "ru"
+   ]
+  },
+  {
+   "id": "sa",
+   "country": "Saudi Arabia",
+   "sample": "pg15",
+   "systems": [
+    {
+     "id": "gcam",
+     "name": "GCAM",
+     "aliases": [
+      "gcam",
+      "gmedia",
+      "saudi arabia",
+      "ksa"
+     ],
+     "codes": [
+      {
+       "code": "g",
+       "label": "G",
+       "description": "General",
+       "aliases": [
+        "g"
+       ]
+      },
+      {
+       "code": "pg",
+       "label": "PG",
+       "description": "Parental guidance",
+       "aliases": [
+        "pg"
+       ]
+      },
+      {
+       "code": "pg12",
+       "label": "PG12",
+       "description": "Parental guidance under 12",
+       "aliases": [
+        "pg12",
+        "pg-12"
+       ]
+      },
+      {
+       "code": "pg15",
+       "label": "PG15",
+       "description": "Parental guidance under 15",
+       "aliases": [
+        "pg15",
+        "pg-15"
+       ]
+      },
+      {
+       "code": "r12",
+       "label": "R12",
+       "description": "12 and over",
+       "aliases": [
+        "r12",
+        "r-12"
+       ]
+      },
+      {
+       "code": "r15",
+       "label": "R15",
+       "description": "15 and over",
+       "aliases": [
+        "r15",
+        "r-15"
+       ]
+      },
+      {
+       "code": "r18",
+       "label": "R18",
+       "description": "18 and over",
+       "aliases": [
+        "r18",
+        "r-18"
+       ]
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Media_content_rating_in_Saudi_Arabia",
+   "languages": [
+    "ar"
+   ]
+  },
+  {
+   "id": "sg",
+   "country": "Singapore",
+   "sample": "nc16",
+   "systems": [
+    {
+     "id": "imda",
+     "name": "IMDA",
+     "aliases": [
+      "imda",
+      "singapore"
+     ],
+     "codes": [
+      {
+       "code": "g",
+       "label": "G",
+       "description": "General",
+       "aliases": [
+        "g"
+       ]
+      },
+      {
+       "code": "pg",
+       "label": "PG",
+       "description": "Parental guidance",
+       "aliases": [
+        "pg"
+       ]
+      },
+      {
+       "code": "pg13",
+       "label": "PG13",
+       "description": "Parental guidance for under 13",
+       "aliases": [
+        "pg13",
+        "pg-13"
+       ]
+      },
+      {
+       "code": "nc16",
+       "label": "NC16",
+       "description": "No children under 16",
+       "aliases": [
+        "nc16",
+        "nc-16"
+       ]
+      },
+      {
+       "code": "m18",
+       "label": "M18",
+       "description": "Mature 18",
+       "aliases": [
+        "m18",
+        "m-18"
+       ]
+      },
+      {
+       "code": "r21",
+       "label": "R21",
+       "description": "Restricted 21",
+       "aliases": [
+        "r21",
+        "r-21"
+       ]
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Media_content_rating_in_Singapore",
+   "languages": []
+  },
+  {
+   "id": "sk",
+   "country": "Slovakia",
+   "sample": "12",
+   "systems": [
+    {
+     "id": "jso",
+     "name": "JSO",
+     "aliases": [
+      "jso",
+      "slovakia"
+     ],
+     "codes": [
+      {
+       "code": "u",
+       "label": "U",
+       "description": "Všeobecne prístupné: for all",
+       "aliases": [
+        "u"
+       ]
+      },
+      {
+       "code": "7",
+       "label": "7",
+       "description": "7 and over",
+       "aliases": [
+        "7",
+        "7+"
+       ]
+      },
+      {
+       "code": "12",
+       "label": "12",
+       "description": "12 and over",
+       "aliases": [
+        "12",
+        "12+"
+       ]
+      },
+      {
+       "code": "15",
+       "label": "15",
+       "description": "15 and over",
+       "aliases": [
+        "15",
+        "15+"
+       ]
+      },
+      {
+       "code": "18",
+       "label": "18",
+       "description": "18 and over",
+       "aliases": [
+        "18",
+        "18+"
+       ]
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Media_content_rating_in_Slovakia",
+   "languages": [
+    "sk"
+   ]
+  },
+  {
+   "id": "si",
+   "country": "Slovenia",
+   "sample": "15",
+   "systems": [
+    {
+     "id": "si-tv",
+     "name": "Slovenia TV",
+     "aliases": [
+      "slovenia"
+     ],
+     "codes": [
+      {
+       "code": "vs",
+       "label": "VS",
+       "description": "Vodstvo staršev: parental guidance",
+       "aliases": [
+        "vs",
+        "vodstvo starsev"
+       ]
+      },
+      {
+       "code": "12",
+       "label": "12",
+       "description": "Over 12",
+       "aliases": [
+        "12",
+        "12+"
+       ]
+      },
+      {
+       "code": "15",
+       "label": "15",
+       "description": "Over 15",
+       "aliases": [
+        "15",
+        "15+"
+       ]
+      },
+      {
+       "code": "18",
+       "label": "18",
+       "description": "Adults",
+       "aliases": [
+        "18",
+        "18+",
+        "odrasli"
+       ]
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Media_content_rating_in_Slovenia",
+   "languages": [
+    "sl"
+   ]
+  },
+  {
+   "id": "za",
+   "country": "South Africa",
+   "sample": "13",
+   "systems": [
+    {
+     "id": "fpb",
+     "name": "FPB",
+     "aliases": [
+      "fpb",
+      "south africa"
+     ],
+     "codes": [
+      {
+       "code": "a",
+       "label": "A",
+       "description": "All ages",
+       "aliases": [
+        "a"
+       ]
+      },
+      {
+       "code": "pg",
+       "label": "PG",
+       "description": "Parental guidance",
+       "aliases": [
+        "pg"
+       ]
+      },
+      {
+       "code": "7-9pg",
+       "label": "7-9 PG",
+       "description": "7 to 9 with parental guidance",
+       "aliases": [
+        "7-9pg",
+        "7-9 pg"
+       ]
+      },
+      {
+       "code": "10-12pg",
+       "label": "10-12 PG",
+       "description": "10 to 12 with parental guidance",
+       "aliases": [
+        "10-12pg",
+        "10-12 pg"
+       ]
+      },
+      {
+       "code": "13",
+       "label": "13",
+       "description": "13 and over",
+       "aliases": [
+        "13"
+       ]
+      },
+      {
+       "code": "16",
+       "label": "16",
+       "description": "16 and over",
+       "aliases": [
+        "16"
+       ]
+      },
+      {
+       "code": "18",
+       "label": "18",
+       "description": "18 and over",
+       "aliases": [
+        "18"
+       ]
+      },
+      {
+       "code": "x18",
+       "label": "X18",
+       "description": "Adults only, licensed premises",
+       "aliases": [
+        "x18"
+       ]
+      },
+      {
+       "code": "xx",
+       "label": "XX",
+       "description": "Prohibited",
+       "aliases": [
+        "xx"
+       ]
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Films_and_Publications_Board",
+   "languages": [
+    "af",
+    "zu",
+    "xh"
+   ]
+  },
+  {
+   "id": "th",
+   "country": "Thailand",
+   "sample": "15",
+   "systems": [
+    {
+     "id": "th-film",
+     "name": "Thai film",
+     "aliases": [
+      "thailand",
+      "thai"
+     ],
+     "codes": [
+      {
+       "code": "p",
+       "label": "P",
+       "description": "Promoted: educational",
+       "aliases": [
+        "p"
+       ],
+       "ratio": 1.5
+      },
+      {
+       "code": "g",
+       "label": "G",
+       "description": "General",
+       "aliases": [
+        "g"
+       ],
+       "ratio": 1.5
+      },
+      {
+       "code": "13",
+       "label": "13+",
+       "description": "13 and over",
+       "aliases": [
+        "13+",
+        "13",
+        "n13+"
+       ],
+       "ratio": 1.5
+      },
+      {
+       "code": "15",
+       "label": "15+",
+       "description": "15 and over",
+       "aliases": [
+        "15+",
+        "15",
+        "n15+"
+       ],
+       "ratio": 1.5
+      },
+      {
+       "code": "18",
+       "label": "18+",
+       "description": "18 and over",
+       "aliases": [
+        "18+",
+        "18",
+        "n18+"
+       ],
+       "ratio": 1.5
+      },
+      {
+       "code": "20",
+       "label": "20-",
+       "description": "Adults only, 20 and over",
+       "aliases": [
+        "20-",
+        "20",
+        "ch20-"
+       ],
+       "ratio": 1.5
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Motion_picture_content_rating_in_Thailand",
+   "languages": [
+    "th"
+   ]
+  },
+  {
+   "id": "tr",
+   "country": "Turkey",
+   "sample": "6",
+   "systems": [
+    {
+     "id": "tr-film",
+     "name": "Turkey film",
+     "aliases": [
+      "turkey",
+      "turkiye"
+     ],
+     "codes": [
+      {
+       "code": "6",
+       "label": "6+",
+       "description": "6 and over",
+       "aliases": [
+        "6+"
+       ],
+       "plate": true
+      },
+      {
+       "code": "6a",
+       "label": "6A",
+       "description": "Under 6 with an adult",
+       "aliases": [
+        "6a"
+       ],
+       "plate": true
+      },
+      {
+       "code": "10",
+       "label": "10+",
+       "description": "10 and over",
+       "aliases": [
+        "10+"
+       ],
+       "plate": true
+      },
+      {
+       "code": "10a",
+       "label": "10A",
+       "description": "Under 10 with an adult",
+       "aliases": [
+        "10a"
+       ],
+       "plate": true
+      },
+      {
+       "code": "13",
+       "label": "13+",
+       "description": "13 and over",
+       "aliases": [
+        "13+"
+       ],
+       "plate": true
+      },
+      {
+       "code": "13a",
+       "label": "13A",
+       "description": "Under 13 with an adult",
+       "aliases": [
+        "13a"
+       ],
+       "plate": true
+      },
+      {
+       "code": "16",
+       "label": "16+",
+       "description": "16 and over",
+       "aliases": [
+        "16+"
+       ],
+       "plate": true
+      },
+      {
+       "code": "18",
+       "label": "18+",
+       "description": "18 and over",
+       "aliases": [
+        "18+"
+       ],
+       "plate": true
+      }
+     ]
+    },
+    {
+     "id": "rtuk",
+     "name": "RTÜK",
+     "aliases": [
+      "rtuk"
+     ],
+     "codes": [
+      {
+       "code": "genel",
+       "label": "Genel",
+       "description": "Genel izleyici: for all",
+       "aliases": [
+        "genel izleyici",
+        "genel izleyici kitlesi",
+        "genel"
+       ],
+       "plate": true
+      },
+      {
+       "code": "7",
+       "label": "7+",
+       "description": "7 and over",
+       "aliases": [
+        "7+"
+       ],
+       "plate": true
+      },
+      {
+       "code": "13",
+       "label": "13+",
+       "description": "13 and over",
+       "aliases": [
+        "13+"
+       ],
+       "plate": true
+      },
+      {
+       "code": "18",
+       "label": "18+",
+       "description": "18 and over",
+       "aliases": [
+        "18+"
+       ],
+       "plate": true
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Media_content_rating_in_Turkey",
+   "languages": [
+    "tr"
+   ]
+  },
+  {
+   "id": "ae",
+   "country": "United Arab Emirates",
+   "sample": "15",
+   "systems": [
+    {
+     "id": "umc",
+     "name": "UAE Media Council",
+     "aliases": [
+      "uae",
+      "umc",
+      "united arab emirates"
+     ],
+     "codes": [
+      {
+       "code": "g",
+       "label": "G",
+       "description": "General",
+       "aliases": [
+        "g"
+       ]
+      },
+      {
+       "code": "pg",
+       "label": "PG",
+       "description": "Parental guidance",
+       "aliases": [
+        "pg"
+       ]
+      },
+      {
+       "code": "pg13",
+       "label": "PG13",
+       "description": "Parental guidance under 13",
+       "aliases": [
+        "pg13"
+       ]
+      },
+      {
+       "code": "pg15",
+       "label": "PG15",
+       "description": "Parental guidance under 15",
+       "aliases": [
+        "pg15"
+       ]
+      },
+      {
+       "code": "15",
+       "label": "15+",
+       "description": "15 and over",
+       "aliases": [
+        "15+"
+       ]
+      },
+      {
+       "code": "18",
+       "label": "18+",
+       "description": "18 and over",
+       "aliases": [
+        "18+"
+       ]
+      },
+      {
+       "code": "21",
+       "label": "21+",
+       "description": "21 and over",
+       "aliases": [
+        "21+"
+       ]
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:UAE_Media_Council",
+   "languages": [
+    "ar"
+   ]
+  },
+  {
+   "id": "id",
+   "country": "Indonesia",
+   "sample": "su",
+   "systems": [
+    {
+     "id": "lsf",
+     "name": "LSF",
+     "aliases": [
+      "lsf",
+      "indonesia"
+     ],
+     "codes": [
+      {
+       "code": "su",
+       "label": "SU",
+       "description": "Semua umur: all ages",
+       "aliases": [
+        "su",
+        "semua umur"
+       ]
+      },
+      {
+       "code": "13",
+       "label": "13+",
+       "description": "13 and over",
+       "aliases": [
+        "13+",
+        "13"
+       ]
+      },
+      {
+       "code": "17",
+       "label": "17+",
+       "description": "17 and over",
+       "aliases": [
+        "17+",
+        "17"
+       ]
+      },
+      {
+       "code": "21",
+       "label": "21+",
+       "description": "21 and over",
+       "aliases": [
+        "21+",
+        "21"
+       ]
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Film_Censorship_Board",
+   "languages": [
+    "id"
+   ]
+  },
+  {
+   "id": "hk",
+   "country": "Hong Kong",
+   "sample": "iib",
+   "systems": [
+    {
+     "id": "ofnaa",
+     "name": "OFNAA",
+     "aliases": [
+      "ofnaa",
+      "hong kong",
+      "hk"
+     ],
+     "codes": [
+      {
+       "code": "i",
+       "label": "I",
+       "description": "Suitable for all ages",
+       "aliases": [
+        "i"
+       ],
+       "credit": "Wrightbus (SVG source code), CC BY-SA 3.0"
+      },
+      {
+       "code": "iia",
+       "label": "IIA",
+       "description": "Not suitable for children",
+       "aliases": [
+        "iia",
+        "ii a"
+       ],
+       "credit": "Wrightbus (SVG source code), CC BY-SA 3.0"
+      },
+      {
+       "code": "iib",
+       "label": "IIB",
+       "description": "Not suitable for young persons and children",
+       "aliases": [
+        "iib",
+        "ii b"
+       ],
+       "credit": "Wrightbus (SVG source code), CC BY-SA 3.0"
+      },
+      {
+       "code": "iii",
+       "label": "III",
+       "description": "18 and over only",
+       "aliases": [
+        "iii"
+       ],
+       "credit": "Wrightbus (SVG source code), CC BY-SA 3.0"
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Media_content_rating_in_Hong_Kong",
+   "languages": [
+    "cn",
+    "zh"
+   ]
+  },
+  {
+   "id": "gr",
+   "country": "Greece",
+   "sample": "k12",
+   "systems": [
+    {
+     "id": "gr-tv",
+     "name": "Greece TV",
+     "aliases": [
+      "greece"
+     ],
+     "codes": [
+      {
+       "code": "k",
+       "label": "K",
+       "description": "Suitable for all",
+       "aliases": [
+        "k"
+       ],
+       "credit": "George754, CC BY-SA 4.0"
+      },
+      {
+       "code": "k8",
+       "label": "K8",
+       "description": "8 and over",
+       "aliases": [
+        "k8",
+        "k-8",
+        "8"
+       ],
+       "credit": "George754, CC BY-SA 4.0"
+      },
+      {
+       "code": "k12",
+       "label": "K12",
+       "description": "12 and over",
+       "aliases": [
+        "k12",
+        "k-12"
+       ],
+       "credit": "George754, CC BY-SA 4.0"
+      },
+      {
+       "code": "k16",
+       "label": "K16",
+       "description": "16 and over",
+       "aliases": [
+        "k16",
+        "k-16"
+       ],
+       "credit": "George754, CC BY-SA 4.0"
+      },
+      {
+       "code": "k18",
+       "label": "K18",
+       "description": "18 and over",
+       "aliases": [
+        "k18",
+        "k-18"
+       ],
+       "credit": "George754, CC BY-SA 4.0"
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Television_content_rating_in_Greece",
+   "languages": [
+    "el"
+   ]
+  },
+  {
+   "id": "vn",
+   "country": "Vietnam",
+   "sample": "c16",
+   "systems": [
+    {
+     "id": "vn-film",
+     "name": "Vietnam",
+     "aliases": [
+      "vietnam"
+     ],
+     "codes": [
+      {
+       "code": "p",
+       "label": "P",
+       "description": "Phổ biến: for all",
+       "aliases": [
+        "p"
+       ],
+       "credit": "Matuyda, CC BY-SA 4.0"
+      },
+      {
+       "code": "c13",
+       "label": "C13",
+       "description": "Under 13 not allowed (2017 to 2022)",
+       "aliases": [
+        "c13"
+       ],
+       "credit": "Matuyda, CC BY-SA 4.0"
+      },
+      {
+       "code": "c16",
+       "label": "C16",
+       "description": "Under 16 not allowed (2017 to 2022)",
+       "aliases": [
+        "c16"
+       ],
+       "credit": "Matuyda, CC BY-SA 4.0"
+      },
+      {
+       "code": "c18",
+       "label": "C18",
+       "description": "Under 18 not allowed (2017 to 2022)",
+       "aliases": [
+        "c18"
+       ],
+       "credit": "Matuyda, CC BY-SA 4.0"
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Vietnam's_2017_film_classification_system",
+   "languages": [
+    "vi"
+   ]
+  },
+  {
+   "id": "ke",
+   "country": "Kenya",
+   "sample": "pg",
+   "systems": [
+    {
+     "id": "kfcb",
+     "name": "KFCB",
+     "aliases": [
+      "kfcb",
+      "kenya"
+     ],
+     "codes": [
+      {
+       "code": "ge",
+       "label": "GE",
+       "description": "General exhibition",
+       "aliases": [
+        "ge"
+       ]
+      },
+      {
+       "code": "pg",
+       "label": "PG",
+       "description": "Parental guidance",
+       "aliases": [
+        "pg"
+       ]
+      },
+      {
+       "code": "16",
+       "label": "16",
+       "description": "16 and over",
+       "aliases": [
+        "16"
+       ]
+      },
+      {
+       "code": "18",
+       "label": "18",
+       "description": "18 and over",
+       "aliases": [
+        "18"
+       ]
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Media_content_rating_in_Kenya",
+   "languages": [
+    "sw"
+   ]
+  },
+  {
+   "id": "fr",
+   "country": "France",
+   "sample": "12",
+   "systems": [
+    {
+     "id": "arcom",
+     "name": "Arcom",
+     "aliases": [
+      "arcom",
+      "csa",
+      "france"
+     ],
+     "codes": [
+      {
+       "code": "10",
+       "label": "-10",
+       "description": "Déconseillé aux moins de 10 ans",
+       "aliases": [
+        "-10",
+        "10"
+       ]
+      },
+      {
+       "code": "12",
+       "label": "-12",
+       "description": "Interdit aux moins de 12 ans",
+       "aliases": [
+        "-12",
+        "12"
+       ]
+      },
+      {
+       "code": "16",
+       "label": "-16",
+       "description": "Interdit aux moins de 16 ans",
+       "aliases": [
+        "-16",
+        "16"
+       ]
+      },
+      {
+       "code": "18",
+       "label": "-18",
+       "description": "Interdit aux moins de 18 ans",
+       "aliases": [
+        "-18",
+        "18"
+       ]
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Television_content_rating_in_France",
+   "languages": [
+    "fr"
+   ]
+  },
+  {
+   "id": "pt",
+   "country": "Portugal",
+   "sample": "12ap",
+   "systems": [
+    {
+     "id": "pt-tv",
+     "name": "Portugal TV",
+     "aliases": [
+      "portugal"
+     ],
+     "codes": [
+      {
+       "code": "t",
+       "label": "T",
+       "description": "Todos: for all",
+       "aliases": [
+        "t",
+        "todos"
+       ]
+      },
+      {
+       "code": "10ap",
+       "label": "10AP",
+       "description": "Under 10 with parental guidance",
+       "aliases": [
+        "10ap",
+        "10 ap"
+       ]
+      },
+      {
+       "code": "12ap",
+       "label": "12AP",
+       "description": "Under 12 with parental guidance",
+       "aliases": [
+        "12ap",
+        "12 ap"
+       ]
+      },
+      {
+       "code": "16",
+       "label": "16",
+       "description": "16 and over",
+       "aliases": [
+        "16"
+       ]
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Media_content_rating_in_Portugal",
+   "languages": [
+    "pt"
+   ]
+  },
+  {
+   "id": "in",
+   "country": "India",
+   "sample": "ua",
+   "systems": [
+    {
+     "id": "cbfc",
+     "name": "CBFC",
+     "aliases": [
+      "cbfc",
+      "india"
+     ],
+     "codes": [
+      {
+       "code": "u",
+       "label": "U",
+       "description": "Unrestricted public exhibition",
+       "aliases": [
+        "u"
+       ]
+      },
+      {
+       "code": "ua",
+       "label": "UA",
+       "description": "Parental guidance for children under 12",
+       "aliases": [
+        "ua",
+        "u/a"
+       ]
+      },
+      {
+       "code": "a",
+       "label": "A",
+       "description": "Restricted to adults",
+       "aliases": [
+        "a"
+       ]
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Central_Board_of_Film_Certification",
+   "languages": [
+    "hi",
+    "ta",
+    "te",
+    "ml",
+    "kn",
+    "bn",
+    "mr",
+    "pa",
+    "gu"
    ]
   }
  ]

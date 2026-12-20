@@ -566,36 +566,62 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     prefixes.sort(function (x, y) {
       return y.p.length - x.p.length;
     });
-    var byKey = {};
-    a.marks.forEach(function (m) {
-      if (!m || !has.call(boards, m.board) || typeof m.src !== "string" || m.src.indexOf("data:image/svg+xml;base64,") !== 0) return;
-      [m.label].concat(Array.isArray(m.aliases) ? m.aliases : []).forEach(function (al) {
+    // byKey: names for a mark everywhere; homeByKey: names for it only on
+    // its board's own titles ("19" for R-18 on Filipino ones).
+    var byKey = {}, homeByKey = {};
+    function add(map, m, names) {
+      (Array.isArray(names) ? names : []).forEach(function (al) {
         var k = ageKey(al);
         if (!k) return;
-        var list = has.call(byKey, k) ? byKey[k] : (byKey[k] = []);
+        var list = has.call(map, k) ? map[k] : (map[k] = []);
         // One mark per board and name: the board's first (a film mark
         // before a TV one with the same name).
         if (!list.some(function (x) { return x.board === m.board; })) list.push(m);
       });
+    }
+    a.marks.forEach(function (m) {
+      if (!m || !has.call(boards, m.board) || typeof m.src !== "string" || !/^data:image\/(svg\+xml(;base64)?|png;base64),/.test(m.src)) return;
+      add(byKey, m, [m.label].concat(Array.isArray(m.aliases) ? m.aliases : []));
+      add(homeByKey, m, m.home);
     });
-    Object.keys(byKey).forEach(function (k) {
-      byKey[k].sort(function (x, y) {
-        return order[x.board] - order[y.board];
+    [byKey, homeByKey].forEach(function (map) {
+      Object.keys(map).forEach(function (k) {
+        map[k].sort(function (x, y) {
+          return order[x.board] - order[y.board];
+        });
       });
     });
-    return { byKey: byKey, prefixes: prefixes, boards: boards };
+    return { byKey: byKey, homeByKey: homeByKey, prefixes: prefixes, boards: boards };
+  }
+
+  // ageHome tells if a title is a board's own: made in its country, or in
+  // one of the languages of its country's titles.
+  function ageHome(board, title) {
+    if (!title) return false;
+    var countries = Array.isArray(title.countries) ? title.countries : [];
+    for (var c = 0; c < countries.length; c++) {
+      var cc = ageKey(countries[c]);
+      if ((cc === "uk" ? "gb" : cc) === board) return true;
+    }
+    var lang = ageKey(title.lang);
+    return !!lang && AGE.boards[board].languages.indexOf(lang) >= 0;
   }
 
   // ageMark is the mark for a rating's text, also after a board's or a
   // country's name before it ("FSK 16", "BR-14", "Rated R"); null if none.
-  // A rating several boards share (16, PG) goes to the title's production
-  // country, then the language of its country's titles, then the order the
-  // boards were chosen in.
+  // A name that means a rating only on a board's own titles goes to that
+  // board on them ("19" on a Filipino film is MTRCB R-18). A rating several
+  // boards share (16, PG) goes to the title's production country, then the
+  // language of its country's titles, then the order the boards were chosen
+  // in.
   function ageMark(text, title) {
     if (!AGE) return null;
     var has = Object.prototype.hasOwnProperty;
     var k = ageKey(text);
-    var marks = has.call(AGE.byKey, k) ? AGE.byKey[k] : [];
+    var marks = (has.call(AGE.homeByKey, k) ? AGE.homeByKey[k] : []).filter(function (m) {
+      return ageHome(m.board, title);
+    });
+    if (!marks.length) marks = has.call(AGE.byKey, k) ? AGE.byKey[k] : [];
     if (!marks.length) {
       for (var i = 0; i < AGE.prefixes.length && !marks.length; i++) {
         var p = AGE.prefixes[i].p;
@@ -655,6 +681,11 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         n.style.width = "calc(var(--bgr-ch,26px) * " + mark.ratio + ")";
         n.style.objectFit = "cover";
         n.style.objectPosition = "left center";
+      }
+      // A black line mark on a clear background, on a white backing.
+      if (mark.plate === true) {
+        n.style.background = "#fff";
+        n.style.borderRadius = "50%";
       }
       n.addEventListener("error", function () {
         mark.failed = true;

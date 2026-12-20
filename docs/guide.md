@@ -349,16 +349,24 @@ top shows your choices on two made-up titles, in the web player and on a poster.
     same ones its poster uses. Only badges turned on with an image for the value show, and a
     combined badge (Resolution + HDR) stands for its parts, as on posters.
   - On Silo's chip line, the year and runtime become badges with a calendar and a clock, and the
-    age rating becomes its rating board's official mark, from
-    [age-rating-kit](https://mrcanelas.github.io/age-rating-kit) and, for the Philippines,
-    Wikimedia Commons. Every country's marks are used, since a library mixes countries: the United
-    States (MPA for films, TV Parental Guidelines for shows), Brazil (ClassInd), the United Kingdom
-    (BBFC), Germany (FSK), Australia, the Netherlands, Japan, New Zealand, Mexico, Taiwan, Poland,
-    Spain and the Philippines (MTRCB: G, PG, R-13, R-16, R-18 and TV's SPG). PG-13, TV-MA, R-13 or
-    Livre each find their own mark, and "FSK 16", "BR-14" or "Rated R" too. A rating several
-    countries share (16, PG) goes to the title's production country, then its original language,
-    then the country picked under **Age ratings: first** (the United States unless you change it).
-    **All marks** opens the list of every country's marks. A rating with no mark (NR, Not Rated, another country's) uses the image your profile gives
+    age rating becomes its rating board's official mark. Every country's marks are used, since a
+    library mixes countries: 40 countries, from
+    [age-rating-kit](https://mrcanelas.github.io/age-rating-kit) (the United States' MPA and TV
+    Parental Guidelines, Brazil, the United Kingdom, Germany, Australia, the Netherlands, Japan, New
+    Zealand, Mexico, Taiwan, Poland and Spain) and from Wikimedia Commons: the Philippines (MTRCB),
+    South Korea (KMRB: ALL, 12, 15, 19, the 18 used before May 2024 and Restricted Screening),
+    India (CBFC: U, UA, A), Canada (films, TV and Québec), Ireland, Argentina, Denmark, Finland,
+    Hungary, Italy, Nigeria, Norway, Russia, Saudi Arabia, Singapore, Slovakia, Slovenia (TV),
+    South Africa, Thailand, Turkey (films and TV), the United Arab Emirates, Indonesia, Hong Kong,
+    Greece (TV), Vietnam (the 2017 film ratings), Kenya, France (TV) and Portugal (TV). Where the
+    Commons drawing is too heavy to carry, the mark is a small picture of it instead. PG-13,
+    TV-MA, R-13, NC16 or Livre each find their own mark, and "FSK 16", "BR-14" or "Rated R" too.
+    "19" (or "19+") on a Filipino or Tagalog title is MTRCB's R-18, since the MTRCB has no 19. India's
+    UA 7+, UA 13+ and UA 16+ (from November 2024) have no mark yet, so Silo's chip stays for them.
+    A rating several countries share (16, PG) goes to the title's production country, then its
+    original language, then the country picked under **Age ratings: first** (the United States
+    unless you change it). **All marks** opens the list of every country's marks, with the
+    credits the licences ask for. A rating with no mark (NR, Not Rated) uses the image your profile gives
     Silo's **Age rating** poster badge for it when that badge is on; otherwise Silo's own chip
     stays. Rating Icons is the one place that sets the title page's age rating; the profile's Age
     rating badge is for posters.

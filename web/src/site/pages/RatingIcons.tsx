@@ -8,7 +8,7 @@ import { NeedUser } from "../App";
 import { svgToPng } from "../svg";
 import { artSrc, fallback, useArtRedraw } from "../art";
 import type { Assignment, Kit, Look, Profile, ProfileSummary, RatingIcons, RatingIconsState, Server } from "../types";
-import { AGE_BOARDS, AGE_KIT_URL, ageBoard, ageBoardMarks, ageMarkStyle, ageSampleMark, type AgeMarkPic } from "../ageRatings";
+import { AGE_BOARDS, AGE_CREDITS, AGE_KIT_URL, ageBoard, ageBoardMarks, ageMarkStyle, ageSampleMark, type AgeMarkPic } from "../ageRatings";
 import ebertUp from "../../assets/ratings/rogerebert-up.svg";
 import ebertDown from "../../assets/ratings/rogerebert-down.svg";
 import ebertAltUp from "../../assets/ratings/rogerebert-mdblist-up.png";
@@ -179,7 +179,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
   const badgeSize = ri.badgeSize && ri.badgeSize >= 0.8 && ri.badgeSize <= 2 ? ri.badgeSize : 1;
   const chipSize = ri.chipSize && ri.chipSize >= 0.8 && ri.chipSize <= 2 ? ri.chipSize : badgeSize;
   const board = ageBoard(ri.ageBoard);
-  const commons = AGE_BOARDS.find((b) => b.from)?.from;
+  const fromCommons = AGE_BOARDS.filter((b) => b.from);
   const posterBadges = iconPosterBadges(ri, dir, kit, (badge) => {
     const s = SOURCES.find((x) => x.badge === badge);
     return s ? scoreText(s.id, SAMPLES[0].scores[s.id]) : undefined;
@@ -259,8 +259,14 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
                   <p className="muted small" style={{ margin: "8px 0 0" }}>
                     These marks belong to the rating bodies; BadgARR is not affiliated with them and uses them only to identify a rating. Marks from{" "}
                     <a href={AGE_KIT_URL} target="_blank" rel="noopener">age-rating-kit</a> (MIT for its code; the marks keep the licence of their
-                    Wikimedia Commons files), and the Philippine ones from {commons ? <a href={commons} target="_blank" rel="noopener">Wikimedia Commons</a> : "Wikimedia Commons"},
-                    public domain as government works.
+                    Wikimedia Commons files). From Wikimedia Commons, public domain unless credited below:{" "}
+                    {fromCommons.map((b, i) => (
+                      <span key={b.id}>
+                        {i ? (i === fromCommons.length - 1 ? " and " : ", ") : ""}
+                        <a href={b.from} target="_blank" rel="noopener">{b.country}</a>
+                      </span>
+                    ))}
+                    .{AGE_CREDITS.length ? " Credits: " + AGE_CREDITS.join("; ") + "." : ""}
                     {AGE_BOARDS.filter((b) => b.credit).map((b) => " " + b.country + ": " + b.credit + ".")}
                   </p>
                 </div>
