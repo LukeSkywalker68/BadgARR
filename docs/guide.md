@@ -221,7 +221,10 @@ In the profile editor you can:
   how many titles have each, most first: the BadgARR plug-in (0.9.15 or later) reads them from
   Silo with its poster samples. A pack's streaming-service badges (Netflix, Max / HBO Max, …) go on
   the networks and studios of the same name: **Use the pack's N** fills a section with them, and a
-  pack's logo-only versions are offered on each row. Silo keeps up to 32 images a badge; the other
+  pack's logo-only versions are offered on each row. **Use Kometa's N** gives the Studio and
+  Network values that have no image yet the logo badges of Kometa's
+  [Default-Images](https://github.com/Kometa-Team/Default-Images) (32 streaming services, about 280
+  networks and 480 studios, loaded from GitHub). Silo keeps up to 32 images a badge; the other
   values keep Silo's text badge. **Hide values without an image** shows nothing for them instead:
   BadgARR gives your library's other common values an invisible image (plug-in 0.9.16 or later;
   rarer values still get the text). Older plug-ins sync the other badges as before and leave these
@@ -255,8 +258,9 @@ in one go, in the pack's own style:
 - **A look**: one of the maker's 26 looks, with the words you type.
 
 For **Language** each badge gets the language's flag and code (🇯🇵 JA). For **Studio** and
-**Network** BadgARR finds each company's logo on TMDB (it needs `TMDB_API_KEY`) and draws it in one
-colour on the pack's plate; a company without a logo gets its name. **Edit** can give a logo its
+**Network** BadgARR takes each company's logo from Kometa's Default-Images, else from TMDB (that
+needs `TMDB_API_KEY`), and draws it in one colour on the pack's plate; a company without a logo gets
+its name. **Edit** can give a logo its
 own colours back (Picture tab, tint off).
 
 **Colours** sets the batch's plate, text (and one-colour logo) and border colours in place of the

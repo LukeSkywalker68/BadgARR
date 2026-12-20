@@ -607,8 +607,11 @@ and does not re-host them.
 - Icons: [Phosphor](https://phosphoricons.com/) (MIT). Flags:
   [flag-icons](https://github.com/lipis/flag-icons) (MIT). Rating logos:
   [Silo Rating Icons](https://github.com/jonatronnn/silo-rating-icons) and
-  [Kometa](https://github.com/Kometa-Team/Kometa), downloaded when a profile uses them. The logos
-  are trademarks of their owners. The Silo icon on Connections is Silo's official project icon
+  [Kometa](https://github.com/Kometa-Team/Kometa), downloaded when a profile uses them. Streaming,
+  network and studio logos: FR Badges' "Logo Only" set and Kometa's
+  [Default-Images](https://github.com/Kometa-Team/Default-Images) (which states no licence: BadgARR
+  keeps only their names, in `web/src/site/maker/kometaNames.ts`, and loads each logo from GitHub
+  when it is used). The logos are trademarks of their owners. The Silo icon on Connections is Silo's official project icon
   (© 2026 Silo Media L.L.C., a trademark of Silo Media L.L.C.), included unmodified as
   [Silo's brand guidelines](https://siloserver.org/brand#usage) allow for projects that work with
   Silo; it is not under BadgARR's MIT licence.

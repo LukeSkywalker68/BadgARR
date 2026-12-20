@@ -15,6 +15,7 @@ import { artSrc, fallback, isMade, plateOf, useArtRedraw } from "../art";
 import type { Made } from "../maker/MakeBadge";
 import type { ManyItem } from "../maker/MakeMany";
 import type { Design } from "../maker/draw";
+import { kometaFind, kometaURL } from "../maker/kometa";
 import type { Part } from "../maker/PackStyle";
 
 // The badge maker loads only when it is opened (with its fonts).
@@ -245,15 +246,33 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
     }
     if (badge === "studio" || badge === "network") {
       toast("Finding the logos…");
-      const found: (string | null)[] = [];
-      for (let n = 0; n < ts.length; n += 6) {
-        found.push(...(await Promise.all(ts.slice(n, n + 6).map((t) => logoFor(badge, t.key, counts[badge + "|" + t.key]?.tmdb)))));
+      // Kometa's logo first (no key needed), then TMDB's for the rest.
+      const kometa = ts.map((t) => kometaFind(badge, t.key));
+      const found: (string | null)[] = kometa.map((l) => (l ? kometaURL(l, "logo") : null));
+      const rest = ts.map((_, n) => n).filter((n) => !found[n]);
+      for (let i = 0; i < rest.length; i += 6) {
+        const batch = rest.slice(i, i + 6);
+        const got = await Promise.all(batch.map((n) => logoFor(badge, ts[n].key, counts[badge + "|" + ts[n].key]?.tmdb)));
+        batch.forEach((n, j) => (found[n] = got[j]));
       }
-      items = items.map((it, n) => (found[n] ? { ...it, text: "", pic: found[n]!, picName: ts[n].key + " logo", mono: true } : it));
+      items = items.map((it, n) => (found[n] ? { ...it, text: "", pic: found[n]!, picName: (kometa[n] ? kometa[n]!.name : ts[n].key) + " logo" + (kometa[n] ? " (Kometa)" : ""), mono: true } : it));
       const got = found.filter(Boolean).length;
-      if (got < ts.length) toast(got ? `Found ${got} of ${ts.length} logos; the others get their name.` : "No logos found (BadgARR needs TMDB_API_KEY): the badges get their names.");
+      if (got < ts.length) toast(got ? `Found ${got} of ${ts.length} logos (Kometa's, then TMDB's); the others get their name.` : "No logos found in Kometa's set, nor on TMDB (that needs TMDB_API_KEY): the badges get their names.");
     }
     setMany({ title: kit.badges[badge] || badge, items });
+  };
+  /** useKometa gives values Kometa's logo badge (Kometa-Team/Default-Images) as their image. */
+  const useKometa = (ids: string[]) => {
+    setAssigned((cur) => {
+      const next = { ...cur };
+      for (const id of ids) {
+        const [badge, key] = [id.slice(0, id.indexOf("|")), id.slice(id.indexOf("|") + 1)];
+        const l = kometaFind(badge, key);
+        if (l && !cur[id]) next[id] = { target: id, name: l.name + " (Kometa)", imageURL: kometaURL(l, "badge") };
+      }
+      return next;
+    });
+    touched();
   };
   /** recolourMade opens the batch maker on a badge's made badges, to draw them again in new colours. */
   const recolourMade = (badge: string) => {
@@ -428,6 +447,7 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
             onMake={(id, t) => setMaking({ id, label: t.label || t.key, text: textOf(t), parts: partsOf(t.badge, t) })}
             onMakeMany={makeMany} onRecolour={recolourMade} counts={counts}
             onUsePack={(ids) => ids.forEach((id) => setValue(id, suggested[id][0]))}
+            onUseKometa={useKometa}
             badgeOn={badgeOn} onBadgeOn={onBadgeOn} enableBadges={opts.enableBadges}
             imageOnly={imageOnly} onImageOnly={(badge, on) => (setImageOnly((cur) => (on ? [...cur.filter((b) => b !== badge), badge] : cur.filter((b) => b !== badge))), touched())}
             placeOf={placeOf} onPlace={(badge, pos) => (setPositions((p) => ({ ...p, [badge]: pos })), touched())} />
@@ -470,11 +490,12 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
   );
 }
 
-function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look, onMake, onMakeMany, onRecolour, counts, imageOnly, onImageOnly, onUsePack, badgeOn, onBadgeOn, enableBadges }: {
+function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look, onMake, onMakeMany, onRecolour, counts, imageOnly, onImageOnly, onUsePack, onUseKometa, badgeOn, onBadgeOn, enableBadges }: {
   kit: Kit; assigned: Record<string, Assignment>; suggested: Record<string, string[]>; look: Look | null;
   counts: Record<string, LibraryValue>;
   imageOnly: string[]; onImageOnly: (badge: string, on: boolean) => void;
   onUsePack: (targets: string[]) => void;
+  onUseKometa: (targets: string[]) => void;
   badgeOn: Record<string, boolean>; onBadgeOn: (badge: string, on: boolean | undefined) => void; enableBadges: boolean;
   onMake: (target: string, t: Kit["targets"][number]) => void;
   onMakeMany: (badge: string, ts: Kit["targets"]) => void;
@@ -511,6 +532,15 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
               return ids.length > 0 && (
                 <button className="btn sm" onClick={() => onUsePack(ids)} title="Give these values the pack's own matching badges">
                   Use the pack's {ids.length}
+                </button>
+              );
+            })()}
+            {(badge === "studio" || badge === "network") && (() => {
+              // Values without an image that Kometa has a logo badge for.
+              const ids = missing(list).filter((t) => kometaFind(badge, t.key)).map((t) => badge + "|" + t.key);
+              return ids.length > 0 && (
+                <button className="btn sm" onClick={() => onUseKometa(ids)} title="Give these values Kometa's logo badges (Kometa-Team/Default-Images, loaded from GitHub)">
+                  Use Kometa's {ids.length}
                 </button>
               );
             })()}

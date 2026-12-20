@@ -474,6 +474,8 @@ button.url:hover svg { opacity: 1; }
 .mk-pick { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .mk-pick .field { width: auto; flex: 1 1 180px; height: 34px; font-size: 13px; }
 .mk-pick select.field { flex: 0 1 260px; }
+.mk-logobar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.mk-logobar .field { width: auto; flex: 1 1 180px; }
 .mk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; max-height: 300px; overflow: auto; padding: 2px; }
 .mk-grid.wide { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
 .mk-grid.icons { grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); }

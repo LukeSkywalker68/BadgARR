@@ -5,6 +5,8 @@ import type { Catalog, CatalogPack, Pack } from "../types";
 import { ICONS, builtInIcon, type Design } from "./draw";
 import { EDITORS, LOGOS, flags, loadIcons, type IconRow, type Weight } from "./library";
 import type { Flag } from "./flags";
+import { KOMETA_SOURCE, kometaURL, type KometaSet } from "./kometa";
+import { KOMETA_NAMES } from "./kometaNames";
 
 /** How a picked picture goes on the badge: as the whole badge (a pack's
  * badge) or beside the text (a logo or a flag). */
@@ -24,6 +26,46 @@ function loadPack(url: string) {
     p.catch(() => packCache.delete(url));
   }
   return p;
+}
+
+type LogoSet = "fr" | KometaSet;
+const LOGO_SETS: [LogoSet, string][] = [["fr", "FR streaming"], ["streaming", "Kometa streaming"], ["network", "Kometa networks"], ["studio", "Kometa studios"]];
+
+/** Logos are streaming, network and studio logos without a plate: FR
+ * Badges' "Logo Only" set and Kometa's sets, loaded from GitHub. */
+function Logos({ d, pick }: { d: Design; pick: Pick }) {
+  const [from, setFrom] = useState<LogoSet>("fr");
+  const [q, setQ] = useState("");
+  const list = from === "fr"
+    ? LOGOS.map((l) => ({ name: l.name, thumb: l.url, url: l.url }))
+    : KOMETA_NAMES[from].map((name) => ({ name, thumb: kometaURL({ set: from, name }, "thumb"), url: kometaURL({ set: from, name }, "logo") }));
+  const shown = list.filter((l) => has(q.trim().toLowerCase(), l.name));
+  return (
+    <>
+      <div className="mk-logobar">
+        <select className="field" value={from} onChange={(e) => setFrom(e.target.value as LogoSet)} aria-label="Logo set">
+          {LOGO_SETS.map(([k, l]) => <option key={k} value={k}>{l} ({k === "fr" ? LOGOS.length : KOMETA_NAMES[k].length})</option>)}
+        </select>
+        <input className="field" type="search" placeholder="Search logos" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search logos" />
+      </div>
+      <div className="mk-grid">
+        {shown.slice(0, SHOW).map((l) => (
+          <button key={l.url} className={"mk-tile" + (d.pic === l.url ? " on" : "")} title={l.name} onClick={() => pick({ pic: l.url, pnm: l.name + " logo" }, "beside")}>
+            <img src={l.thumb} alt={l.name} loading="lazy" />
+          </button>
+        ))}
+        {!shown.length && <span className="muted small">No logo by that name.</span>}
+      </div>
+      <p className="muted small">
+        {from === "fr" ? (
+          <>Streaming logos from the "Logo Only" set of <a href="https://github.com/farizmohd70/FR-Badges" target="_blank" rel="noopener">FR Badges</a>, downloaded from there when you pick one.</>
+        ) : (
+          <>Logos from Kometa's <a href={KOMETA_SOURCE} target="_blank" rel="noopener">Default-Images</a>, downloaded from GitHub when you pick one.</>
+        )}{" "}
+        Each logo belongs to its company.
+      </p>
+    </>
+  );
 }
 
 const has = (q: string, ...s: string[]) => !q || s.some((x) => x.toLowerCase().includes(q));
@@ -48,18 +90,7 @@ export function Pictures({ d, set, pick, onUpload, current, packUrl, packName }:
         ))}
       </div>
       {sec === "packs" && <PackBadges d={d} pick={pick} current={current} packUrl={packUrl} packName={packName} />}
-      {sec === "logos" && (
-        <>
-          <div className="mk-grid">
-            {LOGOS.map((l) => (
-              <button key={l.url} className={"mk-tile" + (d.pic === l.url ? " on" : "")} title={l.name} onClick={() => pick({ pic: l.url, pnm: l.name + " logo" }, "beside")}>
-                <img src={l.url} alt={l.name} loading="lazy" />
-              </button>
-            ))}
-          </div>
-          <p className="muted small">Streaming logos from the "Logo Only" set of <a href="https://github.com/farizmohd70/FR-Badges" target="_blank" rel="noopener">FR Badges</a>, downloaded from there when you pick one. Each logo belongs to its company.</p>
-        </>
-      )}
+      {sec === "logos" && <Logos d={d} pick={pick} />}
       {sec === "icons" && <Icons d={d} set={set} />}
       {sec === "flags" && <Flags d={d} pick={pick} />}
       {sec === "upload" && (
