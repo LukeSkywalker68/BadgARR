@@ -31,7 +31,7 @@
   --onSoft: #4b0f75; --hoverLine: rgba(45,20,80,.3);
   --okInk: #146c43; --badInk: #b02525; --badText: #c42b2b; --warnInk: #7d5500;
   --glassTop: rgba(247,245,250,.86); --glassBar: rgba(250,248,252,.94); --glassPop: rgba(255,255,255,.97); --glassChip: rgba(255,255,255,.78);
-  --gridLine: rgba(70,30,120,.07); --faint: rgba(70,30,120,.16); --shadow: rgba(40,15,70,.2);
+  --gridLine: rgba(70,30,120,.07); --faint: rgba(70,30,120,.16); --shadow: rgba(40,15,70,.2); --siloArt: .1;
   color-scheme: light;
 }
 @media (prefers-color-scheme: light) {
@@ -44,7 +44,7 @@
     --onSoft: #4b0f75; --hoverLine: rgba(45,20,80,.3);
     --okInk: #146c43; --badInk: #b02525; --badText: #c42b2b; --warnInk: #7d5500;
     --glassTop: rgba(247,245,250,.86); --glassBar: rgba(250,248,252,.94); --glassPop: rgba(255,255,255,.97); --glassChip: rgba(255,255,255,.78);
-    --gridLine: rgba(70,30,120,.07); --faint: rgba(70,30,120,.16); --shadow: rgba(40,15,70,.2);
+    --gridLine: rgba(70,30,120,.07); --faint: rgba(70,30,120,.16); --shadow: rgba(40,15,70,.2); --siloArt: .1;
     color-scheme: light;
   }
 }
@@ -866,7 +866,19 @@ button.url:hover svg { opacity: 1; }
 .ms-st.bad { color: var(--badText); }
 .ms-chev { margin-left: auto; color: var(--muted); font-size: 22px; }
 .cfg { width: min(980px, 100%); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line2); border-radius: 18px; box-shadow: 0 24px 60px rgba(0,0,0,.6); overflow: hidden; }
-.cfg-head { display: flex; align-items: center; gap: 16px; padding: 18px 22px; border-bottom: 1px solid var(--line); }
+.cfg-head { position: relative; display: flex; align-items: center; gap: 16px; padding: 18px 22px; border-bottom: 1px solid var(--line); }
+/* Silo's colors, as on siloserver.org's header line. */
+.cfg-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: linear-gradient(90deg, transparent, #0034FB 25%, #F50B4F 55%, #FA7604 80%, transparent); opacity: .85; }
+/* The section behind the content: a deep blue glow and Silo's three-bar
+   motif (bars slanted at 30 degrees, in Silo blue, red and orange). */
+.cfg-stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.cfg-stage > .cfg-main { position: relative; z-index: 1; flex: 1; min-height: 0; }
+.cfg-art { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(90% 70% at 100% 0%, rgba(7,11,130,.38), transparent 62%), radial-gradient(70% 60% at 95% 100%, rgba(245,11,79,.10), transparent 65%); }
+.cfg-art i { position: absolute; right: -70px; bottom: -40px; display: flex; flex-direction: column; gap: 34px; opacity: var(--siloArt, .17); }
+.cfg-art b { display: block; width: 330px; height: 82px; border-radius: 16px; transform: skewY(-30deg); }
+.cfg-art b:nth-child(1) { background: #0034FB; }
+.cfg-art b:nth-child(2) { background: #F50B4F; }
+.cfg-art b:nth-child(3) { background: #FA7604; }
 .cfg .grow { flex: 1; min-width: 0; }
 .cfg-head .grow { display: flex; flex-direction: column; gap: 2px; }
 .cfg-head h2 { font-size: 21px; font-weight: 750; letter-spacing: -.01em; }

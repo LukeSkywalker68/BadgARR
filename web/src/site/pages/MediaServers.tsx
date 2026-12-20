@@ -289,7 +289,10 @@ function AddWindow({ profiles, reload, onClose }: { profiles: ProfileSummary[]; 
 
 type NavItem = { id: string; title: string; sub: string; icon: IconName; on: boolean; onClick: () => void };
 
-/** ConfigWindow: a configuration window with its sections on the left. */
+/** ConfigWindow: a configuration window with its sections on the left.
+ * Behind the section shown: Silo's three-bar motif in its colors, which
+ * Silo's brand page offers for plug-in interfaces (siloserver.org/brand,
+ * "Logo palette"); the logo itself is only ever shown as supplied. */
 function ConfigWindow({ icon, title, sub, nav, footer, onClose, children }: {
   icon: React.ReactNode; title: string; sub: string; nav: NavItem[]; footer: React.ReactNode; onClose: () => void; children: React.ReactNode;
 }) {
@@ -316,7 +319,10 @@ function ConfigWindow({ icon, title, sub, nav, footer, onClose, children }: {
               </button>
             ))}
           </nav>
-          <div className="cfg-main">{children}</div>
+          <div className="cfg-stage">
+            <div className="cfg-art" aria-hidden="true"><i><b /><b /><b /></i></div>
+            <div className="cfg-main">{children}</div>
+          </div>
         </div>
         <div className="cfg-foot">{footer}</div>
       </div>
