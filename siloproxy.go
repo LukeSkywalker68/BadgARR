@@ -383,7 +383,7 @@ func (a *App) proxyUserscript(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "/* "+strings.ReplaceAll(err.Error(), "*/", "")+" */", http.StatusBadGateway)
 		return
 	}
-	js, _ := a.scripts.get("userscript|"+userscriptURL, func() (string, error) { return string(body), nil })
+	js, _ := a.scripts.get("userscript|"+userscriptURL, func() (string, error) { return userscriptNotice() + string(body), nil })
 	keep := "public, max-age=3600"
 	if r.URL.Query().Get("v") == userscriptVersion() {
 		keep = "public, max-age=31536000, immutable"
@@ -391,10 +391,23 @@ func (a *App) proxyUserscript(w http.ResponseWriter, r *http.Request) {
 	serveScript(w, r, js, keep)
 }
 
-// userscriptVersion names the userscript's commit (userscriptURL).
+// userscriptVersion names the userscript as the proxy serves it: its commit
+// (userscriptURL) and the licence put before it.
 func userscriptVersion() string {
-	sum := sha256.Sum256([]byte(userscriptURL))
+	sum := sha256.Sum256([]byte(userscriptURL + "\n" + userscriptNotice()))
 	return hex.EncodeToString(sum[:6])
+}
+
+// userscriptNotice is the userscript's copyright and MIT licence, which the
+// file itself names only as "@license MIT": the proxy hands it on with it.
+func userscriptNotice() string {
+	var b strings.Builder
+	b.WriteString("/*!\n * Silo Rating Icons (https://github.com/jonatronnn/silo-rating-icons), served by\n * BadgARR's Silo proxy as published, under its licence:\n *\n")
+	for _, line := range strings.Split(strings.ReplaceAll(badgekit.SiloRatingIconsLicense(), "*/", "* /"), "\n") {
+		b.WriteString(strings.TrimRight(" * "+line, " ") + "\n")
+	}
+	b.WriteString(" */\n")
+	return b.String()
 }
 
 // proxyAddress is the proxy's address for the Rating Icons page: the one

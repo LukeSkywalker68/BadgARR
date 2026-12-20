@@ -20,6 +20,8 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags 
 # distroless: no shell, no package manager, runs as a non-root user.
 FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=build /out/badgarr /badgarr
+# BadgARR's licence and the licences of the software built into it.
+COPY --from=build /src/LICENSE /src/internal/badgekit/THIRD_PARTY_NOTICES.txt /licenses/
 # An empty /data owned by the non-root user, so a new Docker volume is writable.
 COPY --from=build --chown=65532:65532 /out/data /data
 ENV BADGARR_DATA=/data BADGARR_LISTEN=:7979

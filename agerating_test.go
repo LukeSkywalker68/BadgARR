@@ -263,3 +263,18 @@ func TestServeScript(t *testing.T) {
 		t.Error("a failed build was kept")
 	}
 }
+
+// The website shows the licences of what it and the plug-in include.
+func TestServeNotices(t *testing.T) {
+	h := newHarness(t)
+	resp, err := http.Get(h.srv.URL + "/third-party-notices.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "text/plain; charset=utf-8" || !strings.HasPrefix(string(body), "BadgARR third-party notices") ||
+		!strings.Contains(string(body), "modernc.org/sqlite") {
+		t.Errorf("notices: %d %v", resp.StatusCode, resp.Header)
+	}
+}

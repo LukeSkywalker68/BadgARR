@@ -327,6 +327,8 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("GET /rating-icons/{file}", a.ratingIconsAddon)
 	// The age rating marks for the add-on, which loads them on Silo's page.
 	mux.HandleFunc("GET /age-marks/{system}/{file}", serveAgeMark)
+	// The licences of the software in BadgARR (the footer links them).
+	mux.HandleFunc("GET /third-party-notices.txt", serveNotices)
 	mux.HandleFunc("POST /pair/start", a.pairStart)
 	mux.HandleFunc("POST /pair/poll", a.pairPoll)
 	return securityHeaders(csrf(a.withUser(mux)))

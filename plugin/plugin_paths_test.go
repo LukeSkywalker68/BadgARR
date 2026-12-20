@@ -1403,6 +1403,11 @@ func TestRoutesForAdminsOnly(t *testing.T) {
 			t.Errorf("page %q: %d %v", path, resp.GetStatusCode(), resp.GetHeaders())
 		}
 	}
+	// The licences of what the plug-in includes, Silo's SDK among them.
+	if resp, _ := call(t, rt, http.MethodGet, "/licenses", nil); resp.GetStatusCode() != http.StatusOK || resp.GetHeaders()["Content-Type"] != "text/plain; charset=utf-8" ||
+		!strings.Contains(string(resp.GetBody()), "github.com/Silo-Server/silo-plugin-sdk") {
+		t.Errorf("licences: %d %v", resp.GetStatusCode(), resp.GetHeaders())
+	}
 	entries, err := fs.ReadDir(uiFS, "ui/assets")
 	if err != nil || len(entries) == 0 {
 		t.Fatalf("assets: %v", err)

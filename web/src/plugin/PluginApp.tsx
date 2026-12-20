@@ -150,6 +150,7 @@ export function PluginApp() {
         <span className="pfor">for Silo</span>
         {status && <span className="pver">v{status.version}</span>}
         <a className="btn ghost sm" href="https://github.com/LukeSkywalker68/BadgARR#readme" target="_blank" rel="noopener"><Icon name="ext" />Help</a>
+        <a className="btn ghost sm" href="licenses" target="_blank" rel="noopener">Licences</a>
       </header>
       <p className="pintro muted">
         Packs, profiles, badge size and rating badges are chosen on your BadgARR website. This page connects Silo to it and shows what Silo's posters show now.

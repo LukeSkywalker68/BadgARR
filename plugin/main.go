@@ -461,6 +461,8 @@ func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPReque
 		return pageResponse(), nil
 	case get && strings.HasPrefix(path, "/assets/"):
 		return assetResponse(strings.TrimPrefix(path, "/assets/")), nil
+	case get && path == "/licenses":
+		return noticesResponse(), nil
 	case get && path == "/api/status":
 		b := r.sync.Status(ctx)
 		b.Pair = r.pair.State()
@@ -645,6 +647,11 @@ func main() {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "load manifest: %v\n", err)
 		os.Exit(1)
+	}
+	// "licenses" prints the licences of the software built into the plug-in.
+	if len(os.Args) > 1 && os.Args[1] == "licenses" {
+		_, _ = os.Stdout.WriteString(badgekit.ThirdPartyNotices)
+		return
 	}
 	// "catalog-manifest" prints the manifest the way a Silo plugin repository
 	// index carries it. Silo decodes indexes with encoding/json, so enums

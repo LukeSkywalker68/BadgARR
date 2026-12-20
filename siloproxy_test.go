@@ -235,6 +235,11 @@ func TestSiloProxy(t *testing.T) {
 	if resp.StatusCode != 200 || !strings.Contains(js, "console.log('rating icons')") || resp.Header.Get("Cache-Control") != "public, max-age=3600" {
 		t.Errorf("userscript: %d %s %v", resp.StatusCode, js, resp.Header)
 	}
+	// It comes with its copyright and licence, which the file names only.
+	if !strings.HasPrefix(js, "/*!\n * Silo Rating Icons (https://github.com/jonatronnn/silo-rating-icons)") || !strings.Contains(js, " * Copyright (c) 2026 jonatronnn\n") ||
+		!strings.Contains(js, " * Permission is hereby granted") || strings.Index(js, " */\n") > strings.Index(js, "// ==UserScript==") {
+		t.Errorf("userscript notice: %.400s", js)
+	}
 	if resp, _ = getPage(t, proxy.URL+proxyUserscriptPath+"?v="+userscriptVersion(), false); resp.Header.Get("Cache-Control") != "public, max-age=31536000, immutable" {
 		t.Errorf("versioned userscript: %v", resp.Header)
 	}

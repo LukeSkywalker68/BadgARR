@@ -70,7 +70,10 @@ jobs:
           go test ./...
 
       - name: Build
-        run: make -C plugin dist VERSION="${GITHUB_REF_NAME#v}"
+        run: |
+          make -C plugin dist VERSION="${GITHUB_REF_NAME#v}"
+          # The release carries the licences of what the binaries include.
+          cp LICENSE internal/badgekit/THIRD_PARTY_NOTICES.txt plugin/dist/
 
       - name: Attest build provenance
         id: attest

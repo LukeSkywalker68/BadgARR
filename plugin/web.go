@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+
+	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 )
 
 // The page is built by Vite from web/ into plugin/ui: plugin.html and
@@ -53,6 +55,19 @@ func pageResponse() *pluginv1.HandleHTTPResponse {
 			"X-Content-Type-Options": "nosniff",
 		},
 		Body: body,
+	}
+}
+
+// noticesResponse is the licences of the software built into the plug-in.
+func noticesResponse() *pluginv1.HandleHTTPResponse {
+	return &pluginv1.HandleHTTPResponse{
+		StatusCode: http.StatusOK,
+		Headers: map[string]string{
+			"Content-Type":           "text/plain; charset=utf-8",
+			"Cache-Control":          "no-cache",
+			"X-Content-Type-Options": "nosniff",
+		},
+		Body: []byte(badgekit.ThirdPartyNotices),
 	}
 }
 

@@ -430,6 +430,7 @@ make -C plugin dist VERSION=0.0.0-dev       # the plug-in for every platform Sil
 | `web/` | The React + TypeScript web UI (Vite): `src/site` the website, `src/plugin` the plug-in page, `src/shared` both. |
 | `plugin/` | The Silo plug-in (Go, [Silo plugin SDK](https://github.com/Silo-Server/silo-plugin-sdk)). |
 | `internal/badgekit` | What both share: Silo's badge values, rating badges, sizes, image rendering and the sync formats. |
+| `internal/notices` | Writes `internal/badgekit/THIRD_PARTY_NOTICES.txt`, the licences of everything the binaries and pages include. |
 | `docs/` | The guide, and [how the plug-in, Silo and the website talk](docs/connect.md). |
 
 A tag `vX.Y.Z` publishes the Docker image and a GitHub release with the plug-in and its Silo
@@ -454,6 +455,13 @@ gofmt -l .
 go vet ./...
 go test -race ./...
 cd web && npx tsc -b && npm run build
+```
+
+After adding, removing or upgrading a Go module or an npm package, write the licence notices
+again (with `web/node_modules` installed); a test fails until they match:
+
+```bash
+go run ./internal/notices -w
 ```
 
 ## Bug Reports & Features
@@ -633,4 +641,10 @@ BadgARR is developed and maintained with the help of AI tools.
 - Copyright © 2026 LukeSkywalker68
 
 Ported and bundled parts keep their own licences, listed under
-[Acknowledgments](#acknowledgments).
+[Acknowledgments](#acknowledgments). The licences of the software built into BadgARR (Go and
+its modules, among them Silo's plug-in SDK under Apache-2.0, and the web pages' packages and
+fonts), and of the Silo Rating Icons userscript the Silo proxy serves, are in full in
+[THIRD_PARTY_NOTICES.txt](internal/badgekit/THIRD_PARTY_NOTICES.txt). Each release attaches it,
+the Docker image has it in `/licenses/`, the website shows it at `/third-party-notices.txt` (the
+**Licences** link at the foot of every page), and the plug-in on its page and with
+`plugin-linux-amd64 licenses`.

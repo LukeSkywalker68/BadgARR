@@ -172,7 +172,10 @@ function Shell() {
           <a href="https://nuviobadges.com/" target="_blank" rel="noopener">
             nuviobadges.com
           </a>
-          . Badges belong to their creators and load from their own hosts.
+          . Badges belong to their creators and load from their own hosts.{" "}
+          <a href="/third-party-notices.txt" target="_blank" rel="noopener">
+            Licences
+          </a>
         </footer>
       </main>
       <nav className="tabbar" aria-label="Main">
