@@ -24,8 +24,10 @@
 //   Only badges turned on with an image for the value show; a combined
 //   badge (Resolution + HDR...) stands for its parts, as on posters. On
 //   Silo's chip line, the year and runtime become badges with a calendar
-//   and a clock, the age rating the profile's image for it (or a drawn
-//   badge), and Silo's resolution, HDR and audio chips step aside for the
+//   and a clock, the age rating the rating board's official mark (from
+//   age-rating-kit, for the country chosen on BadgARR), else the profile's
+//   image for it, else a drawn badge, and Silo's resolution, HDR and audio
+//   chips step aside for the
 //   badges that show them (while the version picked is the badges' file).
 //   All are as tall as Silo's chips, times the size chosen for the row or
 //   for the year, rating and runtime.
@@ -36,8 +38,9 @@
 // Silo, else it starts only once the page shows itself to be Silo; OPTS holds
 // the look ("row" or "reception"), titleBadges (false turns the badges off),
 // badgeSize and chipSize (the badge row's and the year, rating and runtime
-// badges' heights in Silo's chip heights) and BadgARR's own icons as data:
-// URIs.
+// badges' heights in Silo's chip heights), BadgARR's own icons as data: URIs
+// and ageMarks (the age rating board's marks, as agerating.go writes them;
+// none for the profile's images).
 function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   "use strict";
   var KEY = "silo-rating-icons:settings";
@@ -52,6 +55,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   var SIZE = OPTS && OPTS.badgeSize >= 0.5 && OPTS.badgeSize <= 3 ? OPTS.badgeSize : 1;
   var CHIP_SIZE = OPTS && OPTS.chipSize >= 0.5 && OPTS.chipSize <= 3 ? OPTS.chipSize : SIZE;
   var LOCAL = (OPTS && OPTS.icons) || {};
+  var AGE = ageIndex(OPTS && OPTS.ageMarks);
   var EBERT = "Roger Ebert";
   var NAMES = {
     imdb: "IMDb", tmdb: "TMDB", rt_critic: "RT", rt_audience: "RT Audience", metacritic: "Metacritic",
@@ -526,6 +530,53 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   var chipH = 0;
   var failedRefs = {};
 
+  // Age rating marks: Silo's chip text ("PG-13", "FSK 16", "Livre") the way
+  // age-rating-kit matches it: no accents, no case, spaces for _ and /.
+  function ageKey(t) {
+    var s = String(t == null ? "" : t);
+    if (s.normalize) s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return s.trim().toLowerCase().replace(/[_/]+/g, " ").replace(/\s+/g, " ");
+  }
+
+  function ageIndex(a) {
+    if (!a || !Array.isArray(a.marks)) return null;
+    var byKey = {};
+    a.marks.forEach(function (m) {
+      if (!m || typeof m.src !== "string" || m.src.indexOf("data:image/svg+xml;base64,") !== 0) return;
+      [m.label].concat(Array.isArray(m.aliases) ? m.aliases : []).forEach(function (al) {
+        var k = ageKey(al);
+        if (k && !Object.prototype.hasOwnProperty.call(byKey, k)) byKey[k] = m;
+      });
+    });
+    var prefixes = (Array.isArray(a.prefixes) ? a.prefixes : []).map(ageKey).filter(Boolean);
+    // The longest first, so "us tv" goes before "us".
+    prefixes.sort(function (x, y) {
+      return y.length - x.length;
+    });
+    return { byKey: byKey, prefixes: prefixes, credit: typeof a.credit === "string" ? a.credit : "" };
+  }
+
+  // ageMark is the mark for a rating's text, also after the board's or the
+  // country's name before it ("FSK 16", "BR-14", "Rated R"); null if none.
+  function ageMark(text) {
+    if (!AGE) return null;
+    var k = ageKey(text);
+    var has = function (key) {
+      return Object.prototype.hasOwnProperty.call(AGE.byKey, key) ? AGE.byKey[key] : null;
+    };
+    if (has(k)) return has(k);
+    for (var i = 0; i < AGE.prefixes.length; i++) {
+      var p = AGE.prefixes[i];
+      if (k.length <= p.length || k.indexOf(p) !== 0) continue;
+      var rest = k.slice(p.length);
+      // A separator after the name, or a number right after it ("FSK16").
+      if (!/^[\s:-]/.test(rest) && !(/^\d/.test(rest) && /[a-z]$/.test(p))) continue;
+      var m = has(rest.replace(/^[\s:-]+/, ""));
+      if (m) return m;
+    }
+    return null;
+  }
+
   function chipIcon(kind) {
     var NS = "http://www.w3.org/2000/svg";
     var svg = document.createElementNS(NS, "svg");
@@ -541,9 +592,25 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     return svg;
   }
 
-  function chipBadge(kind, text, ref) {
+  function chipBadge(kind, text, ref, mark) {
     var n;
-    if (ref) {
+    if (mark) {
+      n = el("img");
+      n.alt = text;
+      n.decoding = "async";
+      n.setAttribute("data-badgarr-mark", "");
+      // Only the mark itself (the MPA's box, without the ® beside it).
+      if (mark.ratio >= 0.3 && mark.ratio <= 6) {
+        n.style.width = "calc(var(--bgr-ch,26px) * " + mark.ratio + ")";
+        n.style.objectFit = "cover";
+        n.style.objectPosition = "left center";
+      }
+      n.addEventListener("error", function () {
+        mark.failed = true;
+        schedule();
+      }, { once: true });
+      n.src = mark.src;
+    } else if (ref) {
       n = el("img");
       n.alt = text;
       n.decoding = "async";
@@ -560,7 +627,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       if (kind === "rating") n.appendChild(el("i", null, "Rated"));
     }
     n.setAttribute("data-badgarr-chip", kind);
-    n.title = CHIP_NAMES[kind] + ": " + text;
+    n.title = CHIP_NAMES[kind] + ": " + (mark ? mark.title + (AGE.credit ? " (" + AGE.credit + ")" : "") : text);
     return n;
   }
 
@@ -594,13 +661,16 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         var text = chip.textContent.trim();
         var kind = YEAR_CHIP.test(text) ? "year" : rating && text === rating ? "rating" : RUNTIME_CHIP.test(text) ? "runtime" : "";
         if (!kind) return;
-        // The profile's age rating image, whether or not posters show it.
-        var ref = kind === "rating" && ratings ? imageFor(ratings, text) : "";
+        // The board's official mark, else the profile's age rating image,
+        // whether or not posters show it.
+        var mark = kind === "rating" ? ageMark(text) : null;
+        if (mark && mark.failed) mark = null;
+        var ref = kind === "rating" && !mark && ratings ? imageFor(ratings, text) : "";
         if (failedRefs[ref]) ref = "";
-        var sig = kind + "|" + text + "|" + ref;
+        var sig = kind + "|" + text + "|" + (mark ? "mark:" + mark.title : ref);
         var ours = chip.previousElementSibling;
         if (!ours || ours.getAttribute("data-badgarr-chip") !== kind || ours.getAttribute("data-sig") !== sig) {
-          ours = chipBadge(kind, text, ref);
+          ours = chipBadge(kind, text, ref, mark);
           ours.setAttribute("data-sig", sig);
           chip.parentNode.insertBefore(ours, chip);
         }

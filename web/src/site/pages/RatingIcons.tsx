@@ -8,6 +8,7 @@ import { NeedUser } from "../App";
 import { svgToPng } from "../svg";
 import { artSrc, fallback, useArtRedraw } from "../art";
 import type { Assignment, Kit, Look, Profile, ProfileSummary, RatingIcons, RatingIconsState, Server } from "../types";
+import { AGE_BOARDS, AGE_KIT_URL, ageBoard, ageBoardMarks, ageMarkStyle, ageSampleMark, type AgeMarkPic } from "../ageRatings";
 import ebertUp from "../../assets/ratings/rogerebert-up.svg";
 import ebertDown from "../../assets/ratings/rogerebert-down.svg";
 import ebertAltUp from "../../assets/ratings/rogerebert-mdblist-up.png";
@@ -177,6 +178,8 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
   const titleBadges = ri.titleBadges !== "off";
   const badgeSize = ri.badgeSize && ri.badgeSize >= 0.8 && ri.badgeSize <= 2 ? ri.badgeSize : 1;
   const chipSize = ri.chipSize && ri.chipSize >= 0.8 && ri.chipSize <= 2 ? ri.chipSize : badgeSize;
+  const ageOfficial = ri.ageRatings !== "profile";
+  const board = ageBoard(ri.ageBoard);
   const posterBadges = iconPosterBadges(ri, dir, kit, (badge) => {
     const s = SOURCES.find((x) => x.badge === badge);
     return s ? scoreText(s.id, SAMPLES[0].scores[s.id]) : undefined;
@@ -226,6 +229,34 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
             </div>
             {titleBadges && (
               <>
+                <div className="ri-look">
+                  <span title="The age rating badge on Silo's chip line: the rating board's own mark, or the image your profile gives Silo's age rating poster badge. A rating with no official mark (NR...) uses your profile's image.">
+                    Age rating
+                  </span>
+                  <div className="seg" role="group" aria-label="Age rating badge">
+                    <button className={ageOfficial ? "on" : ""} aria-pressed={ageOfficial} onClick={() => change({ ageRatings: "official" })}>Official mark</button>
+                    <button className={!ageOfficial ? "on" : ""} aria-pressed={!ageOfficial} onClick={() => change({ ageRatings: "profile" })}>Profile's image</button>
+                  </div>
+                </div>
+                {ageOfficial && (
+                  <div className="ri-age">
+                    <label className="ri-look" style={{ marginBottom: 8 }}>
+                      <span title="Silo shows a title's age rating as text, like PG-13 or 16. Pick the country whose ratings your Silo shows, so 16 gets the right board's mark.">Ratings from</span>
+                      <select className="field" style={{ width: "auto" }} value={board.id} onChange={(e) => change({ ageBoard: e.target.value })} aria-label="Age ratings from">
+                        {AGE_BOARDS.map((b) => (
+                          <option key={b.id} value={b.id}>{b.country}: {b.systems.map((s) => s.name).join(", ")}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className="ri-marks">
+                      {ageBoardMarks(board).map((m) => <img key={m.key} src={m.src} alt={m.label} title={m.title} style={ageMarkStyle(m, "22px")} />)}
+                    </div>
+                    <p className="muted small" style={{ margin: "6px 0 0" }}>
+                      Marks from <a href={AGE_KIT_URL} target="_blank" rel="noopener">age-rating-kit</a>; they are trademarks of the rating bodies.
+                      {board.credit && " Brazilian ratings: " + board.credit + "."}
+                    </p>
+                  </div>
+                )}
                 <div className="ri-size" style={{ marginBottom: 10 }}>
                   <span style={{ minWidth: 124 }} title="The year, age rating and runtime badges on Silo's chip line. 1.00x is as tall as Silo's own chips.">Year, rating, time</span>
                   <input type="range" min={0.8} max={2} step={0.05} value={chipSize} onChange={(e) => change({ chipSize: +e.target.value })} aria-label="Year, rating and runtime badge size" />
@@ -242,7 +273,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
               <div className="ri-rows">
                 {SAMPLES.map((t, i) => {
                   // The title page badges, on the first title, at the size chosen.
-                  const top = i === 0 && titleBadges ? <TitleBadgesPreview size={badgeSize} chipSize={chipSize} imgs={titleImgs} /> : null;
+                  const top = i === 0 && titleBadges ? <TitleBadgesPreview size={badgeSize} chipSize={chipSize} imgs={titleImgs} mark={ageOfficial ? ageSampleMark(board) : undefined} /> : null;
                   return look === "reception" ? <ReceptionPreview key={t.title} ri={ri} dir={dir} sample={t} top={top} /> : <PreviewRow key={t.title} ri={ri} dir={dir} sample={t} top={top} />;
                 })}
                 <p className="muted small" style={{ margin: 0 }}>
@@ -250,7 +281,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
                     ? "Like MDBList's Reception: each score with its scale and the votes behind it, in place of Silo's row. Overall icon size sets its size; the icons need Silo Rating Icons."
                     : "The web player's title pages, with Silo Rating Icons and this add-on."}
                   {titleBadges &&
-                    " Title page badges: the year and runtime with a calendar and a clock, your age rating image, and above the ratings your profile's badge images for the title (4K, DV, Atmos, its studio...), the ones your posters use. Silo's 2160P-style chips step aside for them. 1.00x is as tall as Silo's chips."}
+                    " Title page badges: the year and runtime with a calendar and a clock, the age rating's " + (ageOfficial ? "official mark" : "image") + ", and above the ratings your profile's badge images for the title (4K, DV, Atmos, its studio...), the ones your posters use. Silo's 2160P-style chips step aside for them. 1.00x is as tall as Silo's chips."}
                 </p>
               </div>
               <div className="ri-poster">
@@ -643,14 +674,14 @@ const ClockIcon = () => (
 
 /** TitleBadgesPreview is the title page badges as the web player draws
  * them (webplayer.js): Silo's chips are about 26px tall at 1x. */
-function TitleBadgesPreview({ size, chipSize, imgs }: { size: number; chipSize: number; imgs: TitleImages | null }) {
+function TitleBadgesPreview({ size, chipSize, imgs, mark }: { size: number; chipSize: number; imgs: TitleImages | null; mark?: AgeMarkPic }) {
   useArtRedraw();
   const img = (a: Assignment) => <img key={a.target} src={artSrc(a, imgs?.look)} onError={fallback(a.imageData || a.imageURL)} alt={a.name} title={a.name} />;
   return (
     <div className="tb" style={{ "--bgr-h": Math.round(26 * size) + "px", "--bgr-ch": Math.round(26 * chipSize) + "px" } as React.CSSProperties}>
       <div className="tb-line tb-chips">
         <span className="tb-chip"><CalIcon />2025</span>
-        {imgs?.rating ? img(imgs.rating) : <span className="tb-chip">PG-13<i>Rated</i></span>}
+        {mark ? <img src={mark.src} alt={mark.label} title={mark.title} style={ageMarkStyle(mark, "var(--bgr-h)")} /> : imgs?.rating ? img(imgs.rating) : <span className="tb-chip">PG-13<i>Rated</i></span>}
         <span className="tb-chip"><ClockIcon />2H 4M</span>
       </div>
       <div className="tb-line">

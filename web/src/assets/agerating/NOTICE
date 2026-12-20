@@ -1,0 +1,38 @@
+The age rating marks in this folder (<system>/<code>.svg) come unmodified from
+age-rating-kit (https://github.com/mrcanelas/age-rating-kit, commit 67ad021),
+which takes each one from Wikimedia Commons. Only the film and TV boards are
+included.
+
+The marks are trademarks of their rating bodies (MPA, TV Parental Guidelines,
+ClassInd, BBFC, FSK, ACB, Kijkwijzer, Eirin, OFLC, RTC, GSRR, KRRiT, CNMC) and
+keep the licence of their Wikimedia Commons files. They are not covered by
+BadgARR's MIT licence. BadgARR is not affiliated with the rating bodies or with
+age-rating-kit, and shows a mark only to identify a title's age rating.
+Brazilian ratings: credit ClassInd / SNJ–DJCTQ. On Silo's dark page the MPA
+marks are shown cropped to their white box (the "ratio" in boards.json), as
+the dark ® beside it does not show there; the files are not changed.
+
+boards.json is made from age-rating-kit's rating tables (src/ratings: the
+codes, labels, descriptions and aliases), under its MIT licence:
+
+MIT License
+
+Copyright (c) 2026 age-rating-kit contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

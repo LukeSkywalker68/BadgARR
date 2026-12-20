@@ -1,0 +1,976 @@
+{
+ "source": "age-rating-kit 67ad021",
+ "boards": [
+  {
+   "id": "us",
+   "country": "United States",
+   "sample": "pg-13",
+   "systems": [
+    {
+     "id": "mpa",
+     "name": "MPA",
+     "aliases": [
+      "mpa",
+      "mpaa",
+      "motion picture association",
+      "us-movie",
+      "us movie"
+     ],
+     "codes": [
+      {
+       "code": "g",
+       "label": "G",
+       "description": "General Audiences",
+       "aliases": [
+        "g"
+       ],
+       "ratio": 1.2575
+      },
+      {
+       "code": "pg",
+       "label": "PG",
+       "description": "Parental Guidance Suggested",
+       "aliases": [
+        "pg"
+       ],
+       "ratio": 1.3
+      },
+      {
+       "code": "pg-13",
+       "label": "PG-13",
+       "description": "Parents Strongly Cautioned",
+       "aliases": [
+        "pg-13",
+        "pg13",
+        "pg 13"
+       ],
+       "ratio": 1.6106
+      },
+      {
+       "code": "r",
+       "label": "R",
+       "description": "Restricted",
+       "aliases": [
+        "r"
+       ],
+       "ratio": 0.9437
+      },
+      {
+       "code": "nc-17",
+       "label": "NC-17",
+       "description": "Adults Only",
+       "aliases": [
+        "nc-17",
+        "nc17",
+        "nc 17"
+       ],
+       "ratio": 1.8056
+      }
+     ]
+    },
+    {
+     "id": "tv-pg",
+     "name": "TV Parental Guidelines",
+     "aliases": [
+      "tv-pg",
+      "tvpg",
+      "tv parental guidelines",
+      "us-tv",
+      "us tv",
+      "fcc"
+     ],
+     "codes": [
+      {
+       "code": "tv-y",
+       "label": "TV-Y",
+       "description": "Designed for all children",
+       "aliases": [
+        "tv-y",
+        "tvy",
+        "y"
+       ]
+      },
+      {
+       "code": "tv-y7",
+       "label": "TV-Y7",
+       "description": "Directed to older children",
+       "aliases": [
+        "tv-y7",
+        "tvy7",
+        "y7"
+       ]
+      },
+      {
+       "code": "tv-g",
+       "label": "TV-G",
+       "description": "General audience",
+       "aliases": [
+        "tv-g",
+        "tvg"
+       ]
+      },
+      {
+       "code": "tv-pg",
+       "label": "TV-PG",
+       "description": "Parental guidance suggested",
+       "aliases": [
+        "tv-pg",
+        "tvpg"
+       ]
+      },
+      {
+       "code": "tv-14",
+       "label": "TV-14",
+       "description": "Parents strongly cautioned",
+       "aliases": [
+        "tv-14",
+        "tv14"
+       ]
+      },
+      {
+       "code": "tv-ma",
+       "label": "TV-MA",
+       "description": "Mature audience only",
+       "aliases": [
+        "tv-ma",
+        "tvma"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "br",
+   "country": "Brazil",
+   "sample": "14",
+   "systems": [
+    {
+     "id": "classind",
+     "name": "ClassInd",
+     "aliases": [
+      "classind",
+      "class-ind",
+      "djctq",
+      "br",
+      "brazil",
+      "classificação indicativa",
+      "classificacao indicativa"
+     ],
+     "codes": [
+      {
+       "code": "l",
+       "label": "Livre",
+       "description": "Livre para todos os públicos",
+       "aliases": [
+        "l",
+        "livre",
+        "al",
+        "g",
+        "all"
+       ]
+      },
+      {
+       "code": "6",
+       "label": "6",
+       "description": "Não recomendado para menores de 6 anos",
+       "aliases": [
+        "6",
+        "6 anos",
+        "a6"
+       ]
+      },
+      {
+       "code": "10",
+       "label": "10",
+       "description": "Não recomendado para menores de 10 anos",
+       "aliases": [
+        "10",
+        "10 anos",
+        "a10"
+       ]
+      },
+      {
+       "code": "12",
+       "label": "12",
+       "description": "Não recomendado para menores de 12 anos",
+       "aliases": [
+        "12",
+        "12 anos",
+        "a12"
+       ]
+      },
+      {
+       "code": "14",
+       "label": "14",
+       "description": "Não recomendado para menores de 14 anos",
+       "aliases": [
+        "14",
+        "14 anos",
+        "a14"
+       ]
+      },
+      {
+       "code": "16",
+       "label": "16",
+       "description": "Não recomendado para menores de 16 anos",
+       "aliases": [
+        "16",
+        "16 anos",
+        "a16"
+       ]
+      },
+      {
+       "code": "18",
+       "label": "18",
+       "description": "Não recomendado para menores de 18 anos",
+       "aliases": [
+        "18",
+        "18 anos",
+        "a18"
+       ]
+      }
+     ]
+    }
+   ],
+   "credit": "ClassInd / SNJ–DJCTQ"
+  },
+  {
+   "id": "gb",
+   "country": "United Kingdom",
+   "sample": "15",
+   "systems": [
+    {
+     "id": "bbfc",
+     "name": "BBFC",
+     "aliases": [
+      "bbfc",
+      "british board of film classification"
+     ],
+     "codes": [
+      {
+       "code": "u",
+       "label": "U",
+       "description": "Universal, suitable for all",
+       "aliases": [
+        "u",
+        "universal"
+       ]
+      },
+      {
+       "code": "pg",
+       "label": "PG",
+       "description": "Parental Guidance",
+       "aliases": [
+        "pg",
+        "parental guidance"
+       ]
+      },
+      {
+       "code": "12a",
+       "label": "12A",
+       "description": "Suitable for 12 years and over, under 12s with an adult",
+       "aliases": [
+        "12a",
+        "12-a"
+       ]
+      },
+      {
+       "code": "12",
+       "label": "12",
+       "description": "Suitable only for 12 years and over",
+       "aliases": [
+        "12"
+       ]
+      },
+      {
+       "code": "15",
+       "label": "15",
+       "description": "Suitable only for 15 years and over",
+       "aliases": [
+        "15"
+       ]
+      },
+      {
+       "code": "18",
+       "label": "18",
+       "description": "Suitable only for adults",
+       "aliases": [
+        "18"
+       ]
+      },
+      {
+       "code": "r18",
+       "label": "R18",
+       "description": "Adults only, licensed cinemas and sex shops",
+       "aliases": [
+        "r18",
+        "r-18"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "de",
+   "country": "Germany",
+   "sample": "12",
+   "systems": [
+    {
+     "id": "fsk",
+     "name": "FSK",
+     "aliases": [
+      "fsk",
+      "freiwillige selbstkontrolle der filmwirtschaft"
+     ],
+     "codes": [
+      {
+       "code": "0",
+       "label": "0",
+       "description": "Freigegeben ohne Altersbeschränkung",
+       "aliases": [
+        "0",
+        "fsk 0",
+        "ohne altersbeschränkung",
+        "ohne altersbeschrankung"
+       ]
+      },
+      {
+       "code": "6",
+       "label": "6",
+       "description": "Freigegeben ab 6 Jahren",
+       "aliases": [
+        "6",
+        "fsk 6",
+        "ab 6"
+       ]
+      },
+      {
+       "code": "12",
+       "label": "12",
+       "description": "Freigegeben ab 12 Jahren",
+       "aliases": [
+        "12",
+        "fsk 12",
+        "ab 12"
+       ]
+      },
+      {
+       "code": "16",
+       "label": "16",
+       "description": "Freigegeben ab 16 Jahren",
+       "aliases": [
+        "16",
+        "fsk 16",
+        "ab 16"
+       ]
+      },
+      {
+       "code": "18",
+       "label": "18",
+       "description": "Keine Jugendfreigabe",
+       "aliases": [
+        "18",
+        "fsk 18",
+        "keine jugendfreigabe"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "au",
+   "country": "Australia",
+   "sample": "m",
+   "systems": [
+    {
+     "id": "acb",
+     "name": "ACB",
+     "aliases": [
+      "acb",
+      "australian classification board",
+      "australia"
+     ],
+     "codes": [
+      {
+       "code": "g",
+       "label": "G",
+       "description": "General",
+       "aliases": [
+        "g",
+        "general"
+       ]
+      },
+      {
+       "code": "pg",
+       "label": "PG",
+       "description": "Parental guidance recommended",
+       "aliases": [
+        "pg",
+        "parental guidance"
+       ]
+      },
+      {
+       "code": "m",
+       "label": "M",
+       "description": "Recommended for mature audiences",
+       "aliases": [
+        "m",
+        "mature"
+       ]
+      },
+      {
+       "code": "ma15-plus",
+       "label": "MA 15+",
+       "description": "Not suitable for people under 15",
+       "aliases": [
+        "ma15-plus",
+        "ma15+",
+        "ma 15+",
+        "ma15"
+       ]
+      },
+      {
+       "code": "r18-plus",
+       "label": "R 18+",
+       "description": "Restricted to adults 18 and over",
+       "aliases": [
+        "r18-plus",
+        "r18+",
+        "r 18+",
+        "r18"
+       ]
+      },
+      {
+       "code": "x18-plus",
+       "label": "X 18+",
+       "description": "Restricted to adults 18 and over, sexually explicit",
+       "aliases": [
+        "x18-plus",
+        "x18+",
+        "x 18+",
+        "x18"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "nl",
+   "country": "Netherlands",
+   "sample": "12",
+   "systems": [
+    {
+     "id": "kijkwijzer",
+     "name": "Kijkwijzer",
+     "aliases": [
+      "kijkwijzer",
+      "netherlands",
+      "nederland"
+     ],
+     "codes": [
+      {
+       "code": "al",
+       "label": "AL",
+       "description": "Alle leeftijden",
+       "aliases": [
+        "al",
+        "alle leeftijden",
+        "all ages"
+       ]
+      },
+      {
+       "code": "6",
+       "label": "6",
+       "description": "Niet geschikt voor kinderen jonger dan 6 jaar",
+       "aliases": [
+        "6"
+       ]
+      },
+      {
+       "code": "9",
+       "label": "9",
+       "description": "Niet geschikt voor kinderen jonger dan 9 jaar",
+       "aliases": [
+        "9"
+       ]
+      },
+      {
+       "code": "12",
+       "label": "12",
+       "description": "Niet geschikt voor kinderen jonger dan 12 jaar",
+       "aliases": [
+        "12"
+       ]
+      },
+      {
+       "code": "14",
+       "label": "14",
+       "description": "Niet geschikt voor kinderen jonger dan 14 jaar",
+       "aliases": [
+        "14"
+       ]
+      },
+      {
+       "code": "16",
+       "label": "16",
+       "description": "Niet geschikt voor kinderen jonger dan 16 jaar",
+       "aliases": [
+        "16"
+       ]
+      },
+      {
+       "code": "18",
+       "label": "18",
+       "description": "Niet geschikt voor personen jonger dan 18 jaar",
+       "aliases": [
+        "18"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "jp",
+   "country": "Japan",
+   "sample": "pg12",
+   "systems": [
+    {
+     "id": "eirin",
+     "name": "Eirin",
+     "aliases": [
+      "eirin",
+      "film classification and rating organization"
+     ],
+     "codes": [
+      {
+       "code": "g",
+       "label": "G",
+       "description": "General, suitable for all ages",
+       "aliases": [
+        "g",
+        "general"
+       ]
+      },
+      {
+       "code": "pg12",
+       "label": "PG12",
+       "description": "Parental guidance for under 12s",
+       "aliases": [
+        "pg12",
+        "pg-12",
+        "pg 12"
+       ]
+      },
+      {
+       "code": "r15-plus",
+       "label": "R15+",
+       "description": "Restricted to ages 15 and over",
+       "aliases": [
+        "r15-plus",
+        "r15+",
+        "r15"
+       ]
+      },
+      {
+       "code": "r18-plus",
+       "label": "R18+",
+       "description": "Restricted to ages 18 and over",
+       "aliases": [
+        "r18-plus",
+        "r18+",
+        "r18"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "nz",
+   "country": "New Zealand",
+   "sample": "m",
+   "systems": [
+    {
+     "id": "oflc",
+     "name": "OFLC",
+     "aliases": [
+      "oflc",
+      "new zealand",
+      "new-zealand"
+     ],
+     "codes": [
+      {
+       "code": "g",
+       "label": "G",
+       "description": "Suitable for general audiences",
+       "aliases": [
+        "g",
+        "general"
+       ]
+      },
+      {
+       "code": "pg",
+       "label": "PG",
+       "description": "Parental guidance recommended",
+       "aliases": [
+        "pg",
+        "parental guidance"
+       ]
+      },
+      {
+       "code": "m",
+       "label": "M",
+       "description": "Suitable for mature audiences 16 and over",
+       "aliases": [
+        "m",
+        "mature"
+       ]
+      },
+      {
+       "code": "r13",
+       "label": "R13",
+       "description": "Restricted to persons 13 and over",
+       "aliases": [
+        "r13",
+        "r 13"
+       ]
+      },
+      {
+       "code": "r15",
+       "label": "R15",
+       "description": "Restricted to persons 15 and over",
+       "aliases": [
+        "r15",
+        "r 15"
+       ]
+      },
+      {
+       "code": "r16",
+       "label": "R16",
+       "description": "Restricted to persons 16 and over",
+       "aliases": [
+        "r16",
+        "r 16"
+       ]
+      },
+      {
+       "code": "r18",
+       "label": "R18",
+       "description": "Restricted to persons 18 and over",
+       "aliases": [
+        "r18",
+        "r 18"
+       ]
+      },
+      {
+       "code": "rp13",
+       "label": "RP13",
+       "description": "Restricted under 13 unless with a parent or guardian",
+       "aliases": [
+        "rp13",
+        "rp 13"
+       ]
+      },
+      {
+       "code": "rp16",
+       "label": "RP16",
+       "description": "Restricted under 16 unless with a parent or guardian",
+       "aliases": [
+        "rp16",
+        "rp 16"
+       ]
+      },
+      {
+       "code": "rp18",
+       "label": "RP18",
+       "description": "Restricted under 18 unless with a parent or guardian",
+       "aliases": [
+        "rp18",
+        "rp 18"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "mx",
+   "country": "Mexico",
+   "sample": "b",
+   "systems": [
+    {
+     "id": "rtc",
+     "name": "RTC",
+     "aliases": [
+      "rtc",
+      "mexico",
+      "méxico"
+     ],
+     "codes": [
+      {
+       "code": "aa",
+       "label": "AA",
+       "description": "Infantil",
+       "aliases": [
+        "aa"
+       ]
+      },
+      {
+       "code": "a",
+       "label": "A",
+       "description": "Todo público",
+       "aliases": [
+        "a"
+       ]
+      },
+      {
+       "code": "b",
+       "label": "B",
+       "description": "Adolescentes de 12 años en adelante",
+       "aliases": [
+        "b"
+       ]
+      },
+      {
+       "code": "c",
+       "label": "C",
+       "description": "Adultos de 18 años en adelante",
+       "aliases": [
+        "c"
+       ]
+      },
+      {
+       "code": "d",
+       "label": "D",
+       "description": "Adultos, contenido explícito",
+       "aliases": [
+        "d"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tw",
+   "country": "Taiwan",
+   "sample": "pg12",
+   "systems": [
+    {
+     "id": "gsrr",
+     "name": "GSRR",
+     "aliases": [
+      "gsrr",
+      "taiwan"
+     ],
+     "codes": [
+      {
+       "code": "g",
+       "label": "G",
+       "description": "General audiences",
+       "aliases": [
+        "g",
+        "general"
+       ]
+      },
+      {
+       "code": "p",
+       "label": "P",
+       "description": "Protected, not suitable for children under 6",
+       "aliases": [
+        "p",
+        "protected"
+       ]
+      },
+      {
+       "code": "pg12",
+       "label": "PG 12",
+       "description": "Parental guidance for under 12s",
+       "aliases": [
+        "pg12",
+        "pg-12",
+        "pg 12"
+       ]
+      },
+      {
+       "code": "pg15",
+       "label": "PG 15",
+       "description": "Parental guidance for under 15s",
+       "aliases": [
+        "pg15",
+        "pg-15",
+        "pg 15"
+       ]
+      },
+      {
+       "code": "r",
+       "label": "R",
+       "description": "Restricted to ages 18 and over",
+       "aliases": [
+        "r",
+        "restricted"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "pl",
+   "country": "Poland",
+   "sample": "12",
+   "systems": [
+    {
+     "id": "krrit",
+     "name": "KRRiT",
+     "aliases": [
+      "krrit",
+      "polish tv",
+      "poland",
+      "krajowa rada radiofonii i telewizji"
+     ],
+     "codes": [
+      {
+       "code": "bo",
+       "label": "BO",
+       "description": "Bez ograniczeń wiekowych",
+       "aliases": [
+        "bo",
+        "bez ograniczen",
+        "bez ograniczeń",
+        "0",
+        "all"
+       ]
+      },
+      {
+       "code": "7",
+       "label": "7",
+       "description": "Od lat 7",
+       "aliases": [
+        "7",
+        "od 7",
+        "od lat 7"
+       ]
+      },
+      {
+       "code": "12",
+       "label": "12",
+       "description": "Od lat 12",
+       "aliases": [
+        "12",
+        "od 12",
+        "od lat 12"
+       ]
+      },
+      {
+       "code": "16",
+       "label": "16",
+       "description": "Od lat 16, tylko 20:00–6:00",
+       "aliases": [
+        "16",
+        "od 16",
+        "od lat 16"
+       ]
+      },
+      {
+       "code": "18",
+       "label": "18",
+       "description": "Od lat 18, tylko 23:00–6:00",
+       "aliases": [
+        "18",
+        "od 18",
+        "od lat 18"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "es",
+   "country": "Spain",
+   "sample": "12",
+   "systems": [
+    {
+     "id": "cnmc",
+     "name": "CNMC",
+     "aliases": [
+      "cnmc",
+      "spanish tv",
+      "spain",
+      "spain tv",
+      "comision nacional de los mercados y la competencia",
+      "comisión nacional de los mercados y la competencia"
+     ],
+     "codes": [
+      {
+       "code": "eri",
+       "label": "ERI",
+       "description": "Especialmente recomendada para la infancia",
+       "aliases": [
+        "eri",
+        "especialmente recomendada para la infancia"
+       ]
+      },
+      {
+       "code": "tp",
+       "label": "TP",
+       "description": "Todos los públicos",
+       "aliases": [
+        "tp",
+        "todos los publicos",
+        "todos los públicos",
+        "all"
+       ]
+      },
+      {
+       "code": "7",
+       "label": "7",
+       "description": "No recomendado para menores de 7 años",
+       "aliases": [
+        "7"
+       ]
+      },
+      {
+       "code": "12",
+       "label": "12",
+       "description": "No recomendado para menores de 12 años",
+       "aliases": [
+        "12"
+       ]
+      },
+      {
+       "code": "16",
+       "label": "16",
+       "description": "No recomendado para menores de 16 años",
+       "aliases": [
+        "16"
+       ]
+      },
+      {
+       "code": "18",
+       "label": "18",
+       "description": "No recomendado para menores de 18 años, solo 21:00–6:00",
+       "aliases": [
+        "18"
+       ]
+      },
+      {
+       "code": "x",
+       "label": "X",
+       "description": "Pornografía o violencia explícita",
+       "aliases": [
+        "x"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

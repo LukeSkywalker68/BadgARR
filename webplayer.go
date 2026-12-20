@@ -60,7 +60,7 @@ func webPlayerCall(ri RatingIcons, settings, onSilo string) string {
 	if ri.Look == "reception" {
 		look = "reception"
 	}
-	opts, _ := json.Marshal(map[string]any{
+	opts := map[string]any{
 		"look":        look,
 		"titleBadges": ri.TitleBadges != "off",
 		"badgeSize":   badgeSize(ri.BadgeSize),
@@ -69,6 +69,17 @@ func webPlayerCall(ri RatingIcons, settings, onSilo string) string {
 			"rogerebert_up": dataURI("image/svg+xml", ebertUp), "rogerebert_down": dataURI("image/svg+xml", ebertDown),
 			"rogerebert_mdblist_up": dataURI("image/png", ebertAltUp), "rogerebert_mdblist_down": dataURI("image/png", ebertAltDown),
 		},
-	})
-	return "(" + strings.TrimSpace(webPlayerJS) + ")(" + settings + ", " + onSilo + ", " + string(opts) + ");\n"
+	}
+	// The age rating board's official marks, only where the badge shows.
+	if ri.TitleBadges != "off" && ri.AgeRatings != "profile" {
+		board := ri.AgeBoard
+		if board == "" {
+			board = defaultAgeBoard
+		}
+		if marks := ageMarks(board); marks != nil {
+			opts["ageMarks"] = marks
+		}
+	}
+	b, _ := json.Marshal(opts)
+	return "(" + strings.TrimSpace(webPlayerJS) + ")(" + settings + ", " + onSilo + ", " + string(b) + ");\n"
 }

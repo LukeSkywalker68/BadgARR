@@ -79,7 +79,9 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
   from the [Extra Ratings](https://github.com/jonatronnn/silo-extra-ratings) plug-in.
 - **Placement**: put each group of badges in a corner or on an edge of the poster.
 - **Badges on title pages**: in Silo's web player, the year and runtime become badges with a
-  calendar and a clock, the age rating your profile's image for it, and right above the ratings
+  calendar and a clock, the age rating its official mark (MPA, TV Parental Guidelines, ClassInd,
+  BBFC, FSK and more, for the country your Silo's ratings come from) or your profile's image for
+  it, and right above the ratings
   sit the badge images your profile gives the title's values (4K DV, Atmos, its studio or
   network), the same ones your posters use; Silo's 2160P and DD+ ATMOS chips step aside for
   them. Show or hide them, and size the year, rating and runtime and the badge row each on its own
@@ -589,6 +591,11 @@ and does not re-host them.
   (© 2026 Silo Media L.L.C., a trademark of Silo Media L.L.C.), included unmodified as
   [Silo's brand guidelines](https://siloserver.org/brand#usage) allow for projects that work with
   Silo; it is not under BadgARR's MIT licence.
+- Age rating marks: from [age-rating-kit](https://mrcanelas.github.io/age-rating-kit) by
+  mrcanelas (MIT for its rating tables), which takes them from Wikimedia Commons. The marks are
+  trademarks of their rating bodies, keep the licence of their Commons files and are not under
+  BadgARR's MIT licence; Brazilian ratings: ClassInd / SNJ–DJCTQ. See
+  `web/src/assets/agerating/NOTICE`.
 - Pack badges and FR's streaming logos are not bundled: the one you pick is downloaded from its
   creator's site into your badge.
 
