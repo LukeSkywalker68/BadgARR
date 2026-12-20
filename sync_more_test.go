@@ -30,7 +30,7 @@ func TestProfileLimits(t *testing.T) {
 		order[i] = `"studio"`
 	}
 	for body, want := range map[string]string{
-		`{"name":"P","data":{"assignments":[` + assign(badgekit.MaxValueImages+1, studio) + `]}}`: "images per badge",
+		`{"name":"P","data":{"assignments":[` + assign(badgekit.MaxValueImages+1, studio) + `]}}`: "Studio has 33 images and Silo keeps 32 a badge: set 1 of them back",
 		`{"name":"P","data":{"assignments":[` + assign(most+1, studio) + `]}}`:                    fmt.Sprintf("at most %d badge values", most),
 		`{"name":"P","data":{"assignments":[],"order":[` + strings.Join(order, ",") + `]}}`:       "the badge order names",
 	} {

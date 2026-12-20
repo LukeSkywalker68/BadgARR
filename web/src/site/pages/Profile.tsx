@@ -40,17 +40,20 @@ function languageName(code: string) {
 
 /** withLibrary adds the values the user's Silo libraries have for the open
  * badges (their studios and networks, and languages and age ratings beyond
- * the listed ones) to the kit's values. */
-function withLibrary(kit: Kit, lib: Record<string, LibraryValue[]>): Kit {
+ * the listed ones) to the kit's values, and the values the profile has an
+ * image for that the library no longer lists: Silo counts those too. */
+function withLibrary(kit: Kit, lib: Record<string, LibraryValue[]>, saved: Assignment[] = []): Kit {
   const have = new Set(kit.targets.map((t) => t.badge + "|" + t.key));
   const extra: Kit["targets"] = [];
-  for (const [badge, vals] of Object.entries(lib)) {
-    if (!kit.open?.[badge]) continue;
-    for (const v of vals) {
-      if (have.has(badge + "|" + v.key)) continue;
-      have.add(badge + "|" + v.key);
-      extra.push({ badge, key: v.key, label: badge === "original_language" ? languageName(v.key) || v.key : v.key });
-    }
+  const add = (badge: string, key: string) => {
+    if (!kit.open?.[badge] || have.has(badge + "|" + key)) return;
+    have.add(badge + "|" + key);
+    extra.push({ badge, key, label: badge === "original_language" ? languageName(key) || key : key });
+  };
+  for (const [badge, vals] of Object.entries(lib)) for (const v of vals) add(badge, v.key);
+  for (const a of saved) {
+    const i = a.target.indexOf("|");
+    if (i > 0) add(a.target.slice(0, i), a.target.slice(i + 1));
   }
   return extra.length ? { ...kit, targets: [...kit.targets, ...extra] } : kit;
 }
@@ -72,7 +75,7 @@ export function ProfileEditor({ id }: { id: number }) {
     }
     // The values of the user's Silo libraries (plug-in 0.9.15 and later).
     const lib = await api.get<{ values: Record<string, LibraryValue[]> }>("/api/library").then((r) => r.values || {}, () => ({}));
-    return { prof, kit: withLibrary(k, lib), pack, rows, lib };
+    return { prof, kit: withLibrary(k, lib, prof.data?.assignments), pack, rows, lib };
   }, [id, me.user]);
   if (!me.user) return <NeedUser what="edit profiles" />;
   if (error)
@@ -526,9 +529,12 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
   // Badges made in this profile, offered on every value.
   const made = [...new Map(Object.values(assigned).filter((a) => isMade(a.imageURL)).map((a) => [a.imageURL, a])).values()];
   const most = kit.maxValueImages || 32;
-  // Silo keeps at most 32 images a badge: "Make the missing" makes up to that.
+  // Silo keeps at most 32 images a badge, counting every image the profile
+  // has for it: "Make the missing" (and Use the pack's, Use Kometa's) makes up to that.
+  const imagesOf = (badge: string) => Object.keys(assigned).filter((id) => id.startsWith(badge + "|")).length;
   const missing = (ts: Kit["targets"]) => {
-    const room = Math.max(0, most - ts.filter((t) => assigned[t.badge + "|" + t.key]).length);
+    if (!ts.length) return ts;
+    const room = Math.max(0, most - imagesOf(ts[0].badge));
     return ts.filter((t) => !assigned[t.badge + "|" + t.key]).slice(0, room);
   };
   const panels = kit.order
@@ -541,11 +547,19 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
         list = [...list].sort((a, b) => n(b) - n(a));
       }
       if (!list.length) return null;
+      // Values with an image that the library no longer lists (its most common
+      // values change as it grows): still sent to Silo, so shown and counted.
+      const reported = Object.keys(counts).some((k) => k.startsWith(badge + "|"));
+      const gone = (key: string) => !!(kit.open?.[badge] && reported && assigned[badge + "|" + key] && !counts[badge + "|" + key]);
+      const goneN = list.filter((t) => gone(t.key)).length;
       return (
         <section className="panel" key={badge} id={"badge-" + badge}>
           <div className="phd">
             <h2>{kit.badges[badge] || badge}</h2>
-            <span className="sub">{list.filter((t) => assigned[badge + "|" + t.key]).length} of {list.length} with an image</span>
+            <span className="sub">
+              {list.filter((t) => assigned[badge + "|" + t.key]).length} of {list.length} with an image
+              {goneN > 0 && ` · ${goneN} no longer listed by your library`}
+            </span>
             {(() => {
               // Values the pack has a badge for (a streaming service's logo for a network) that have none yet.
               const ids = missing(list).map((t) => badge + "|" + t.key).filter((id) => (suggested[id] || []).length);
@@ -616,9 +630,9 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
                 <div className="vrow" key={id}>
                   <span className="vkey" title={t.label || t.key}>
                     <span className="vname">{t.label || t.key}</span>
-                    {(counts[id] || (badge === "original_language" && t.label && t.label !== t.key)) && (
+                    {(counts[id] || gone(t.key) || (badge === "original_language" && t.label && t.label !== t.key)) && (
                       <span className="vsub">
-                        {[badge === "original_language" && t.label !== t.key ? t.key : "", counts[id] ? `${counts[id].count} title${counts[id].count === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")}
+                        {[badge === "original_language" && t.label !== t.key ? t.key : "", counts[id] ? `${counts[id].count} title${counts[id].count === 1 ? "" : "s"}` : "", gone(t.key) ? "no longer listed" : ""].filter(Boolean).join(" · ")}
                       </span>
                     )}
                   </span>

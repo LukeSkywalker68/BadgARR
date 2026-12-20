@@ -10,8 +10,10 @@ import (
 	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 	"io"
 	"log/slog"
+	"maps"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -197,9 +199,14 @@ func validateProfile(p *Profile) error {
 			return fmt.Errorf("badge %q: unreadable badge design", as.Name)
 		}
 	}
-	for badge, n := range perBadge {
-		if n > badgekit.MaxValueImages {
-			return fmt.Errorf("Silo allows at most %d images per badge; %s has %d", badgekit.MaxValueImages, badge, n)
+	for _, badge := range slices.Sorted(maps.Keys(perBadge)) {
+		if n := perBadge[badge]; n > badgekit.MaxValueImages {
+			name := BadgeLabels[badge]
+			if name == "" {
+				name = badge
+			}
+			extra := n - badgekit.MaxValueImages
+			return fmt.Errorf("%s has %d images and Silo keeps %d a badge: set %d of them back to Silo's own text badge", name, n, badgekit.MaxValueImages, extra)
 		}
 	}
 	if d := &p.Data; d.BadgeSize != 0 {
