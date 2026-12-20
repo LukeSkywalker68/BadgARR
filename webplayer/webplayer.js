@@ -24,11 +24,12 @@
 //   Only badges turned on with an image for the value show; a combined
 //   badge (Resolution + HDR...) stands for its parts, as on posters. On
 //   Silo's chip line, the year and runtime become badges with a calendar
-//   and a clock, the age rating the rating board's official mark (from
-//   age-rating-kit, for the country chosen on BadgARR), else the profile's
-//   image for it, else a drawn badge, and Silo's resolution, HDR and audio
-//   chips step aside for the
-//   badges that show them (while the version picked is the badges' file).
+//   and a clock, the age rating its rating board's official mark (from
+//   age-rating-kit, for the country chosen on BadgARR's Rating Icons page),
+//   else the image of the profile's Age rating badge when that badge is on,
+//   else Silo's own chip stays, and Silo's
+//   resolution, HDR and audio chips step aside for the badges that show
+//   them (while the version picked is the badges' file).
 //   All are as tall as Silo's chips, times the size chosen for the row or
 //   for the year, rating and runtime.
 //
@@ -39,8 +40,7 @@
 // the look ("row" or "reception"), titleBadges (false turns the badges off),
 // badgeSize and chipSize (the badge row's and the year, rating and runtime
 // badges' heights in Silo's chip heights), BadgARR's own icons as data: URIs
-// and ageMarks (the age rating board's marks, as agerating.go writes them;
-// none for the profile's images).
+// and ageMarks (the age rating board's marks, as agerating.go writes them).
 function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   "use strict";
   var KEY = "silo-rating-icons:settings";
@@ -213,9 +213,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
           "border:1.5px solid rgba(220,230,226,.42);color:#fff;font-size:calc(" + H + " * .54);font-weight:800;line-height:1;" +
           "letter-spacing:.01em;text-transform:uppercase;white-space:nowrap;}",
         "span[data-badgarr-chip] svg{flex:none;width:calc(" + H + " * .56);height:calc(" + H + " * .56);fill:none;stroke:#8fd3b5;" +
-          "stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;}",
-        "span[data-badgarr-chip] i{font-style:normal;font-size:calc(" + H + " * .3);font-weight:800;letter-spacing:.12em;" +
-          "color:#8fd3b5;padding-left:calc(" + H + " * .24);border-left:1.5px solid rgba(220,230,226,.42);line-height:1.4;}"
+          "stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;}"
       );
     }
     if (RECEPTION) {
@@ -319,8 +317,8 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   // parts, as it does on posters.
   var BADGE_ORDER = ["resolution_hdr_audio", "resolution_hdr", "resolution", "hdr", "audio", "audio_channels", "video_codec",
     "container", "aspect_ratio", "release_type", "edition", "content_rating", "original_language", "studio", "network", "show_status"];
-  // The age rating takes Silo's own chip's place (renderChips), so the row
-  // leaves it out.
+  // The age rating is on Silo's chip line (renderChips), so the row leaves
+  // it out.
   var ROW_SKIP = { content_rating: true };
   var PARTS = { resolution_hdr_audio: ["resolution_hdr", "resolution", "hdr", "audio"], resolution_hdr: ["resolution", "hdr"] };
   var BADGE_NAMES = {
@@ -592,6 +590,8 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     return svg;
   }
 
+  // chipBadge is the badge put before Silo's chip: the age rating's mark or
+  // the profile's image for it, or the year or runtime with its icon.
   function chipBadge(kind, text, ref, mark) {
     var n;
     if (mark) {
@@ -614,7 +614,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       n = el("img");
       n.alt = text;
       n.decoding = "async";
-      // An image gone from Silo's library: drawn instead.
+      // An image gone from Silo's library: Silo's chip instead.
       n.addEventListener("error", function () {
         failedRefs[ref] = true;
         schedule();
@@ -624,7 +624,6 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       n = el("span");
       if (CHIP_ICONS[kind]) n.appendChild(chipIcon(kind));
       n.appendChild(document.createTextNode(text));
-      if (kind === "rating") n.appendChild(el("i", null, "Rated"));
     }
     n.setAttribute("data-badgarr-chip", kind);
     n.title = CHIP_NAMES[kind] + ": " + (mark ? mark.title + (AGE.credit ? " (" + AGE.credit + ")" : "") : text);
@@ -659,14 +658,18 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       var ratings = doc && doc.items.content_rating;
       Array.prototype.forEach.call(metas, function (chip) {
         var text = chip.textContent.trim();
-        var kind = YEAR_CHIP.test(text) ? "year" : rating && text === rating ? "rating" : RUNTIME_CHIP.test(text) ? "runtime" : "";
+        // The age rating: its board's official mark (Rating Icons), else the
+        // image of the profile's Age rating badge when that badge is on;
+        // with neither (NR, another country...), Silo's chip stays.
+        var mark = null, ref = "";
+        if (rating && text === rating) {
+          mark = ageMark(text);
+          if (mark && mark.failed) mark = null;
+          if (!mark && ratings && ratings.enabled) ref = imageFor(ratings, text);
+          if (failedRefs[ref]) ref = "";
+        }
+        var kind = YEAR_CHIP.test(text) ? "year" : mark || ref ? "rating" : RUNTIME_CHIP.test(text) ? "runtime" : "";
         if (!kind) return;
-        // The board's official mark, else the profile's age rating image,
-        // whether or not posters show it.
-        var mark = kind === "rating" ? ageMark(text) : null;
-        if (mark && mark.failed) mark = null;
-        var ref = kind === "rating" && !mark && ratings ? imageFor(ratings, text) : "";
-        if (failedRefs[ref]) ref = "";
         var sig = kind + "|" + text + "|" + (mark ? "mark:" + mark.title : ref);
         var ours = chip.previousElementSibling;
         if (!ours || ours.getAttribute("data-badgarr-chip") !== kind || ours.getAttribute("data-sig") !== sig) {

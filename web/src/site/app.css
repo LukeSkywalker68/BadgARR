@@ -782,7 +782,6 @@ button.url:hover svg { opacity: 1; }
 .tb-chips { --bgr-h: var(--bgr-ch); }
 .tb-chip { display: inline-flex; align-items: center; box-sizing: border-box; flex: none; height: var(--bgr-h); gap: calc(var(--bgr-h) * .24); padding: 0 calc(var(--bgr-h) * .34); border-radius: calc(var(--bgr-h) * .2); background: #161b1a; border: 1.5px solid rgba(220,230,226,.42); color: #fff; font-size: calc(var(--bgr-h) * .54); font-weight: 800; line-height: 1; letter-spacing: .01em; text-transform: uppercase; white-space: nowrap; }
 .tb-chip svg { flex: none; width: calc(var(--bgr-h) * .56); height: calc(var(--bgr-h) * .56); fill: none; stroke: #8fd3b5; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.tb-chip i { font-style: normal; font-size: calc(var(--bgr-h) * .3); font-weight: 800; letter-spacing: .12em; color: #8fd3b5; padding-left: calc(var(--bgr-h) * .24); border-left: 1.5px solid rgba(220,230,226,.42); line-height: 1.4; }
 
 /* Profile: badge order */
 .order-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "tl tr" "le re" "bl br"; gap: 14px; }

@@ -331,17 +331,16 @@ top shows your choices on two made-up titles, in the web player and on a poster.
     same ones its poster uses. Only badges turned on with an image for the value show, and a
     combined badge (Resolution + HDR) stands for its parts, as on posters.
   - On Silo's chip line, the year and runtime become badges with a calendar and a clock, and the
-    age rating becomes a badge too. **Age rating** picks how it looks:
-    - **Official mark** (the default): the rating board's own mark, from
-      [age-rating-kit](https://mrcanelas.github.io/age-rating-kit). Silo shows the rating as text
-      (PG-13, 16, L), so pick under **Ratings from** the country your Silo's ratings come from:
-      United States (MPA for films, TV Parental Guidelines for shows), Brazil (ClassInd), United
-      Kingdom (BBFC), Germany (FSK), Australia, the Netherlands, Japan, New Zealand, Mexico,
-      Taiwan, Poland or Spain. Its marks show below the list. "FSK 16", "BR-14" or "Rated R" find
-      their mark too. A rating with no mark (NR, Not Rated) falls back to your profile's image.
-    - **Profile's image**: the image your profile gives Silo's age rating badge for it (whether
-      or not posters show that badge).
-    - With neither, a drawn badge.
+    age rating becomes its rating board's official mark, from
+    [age-rating-kit](https://mrcanelas.github.io/age-rating-kit). Silo shows the rating as text
+    (PG-13, 16, L), so pick under **Age ratings from** the country your Silo's ratings come from:
+    United States (MPA for films, TV Parental Guidelines for shows), Brazil (ClassInd), United
+    Kingdom (BBFC), Germany (FSK), Australia, the Netherlands, Japan, New Zealand, Mexico, Taiwan,
+    Poland or Spain. Its marks show below the list. "FSK 16", "BR-14" or "Rated R" find their mark
+    too. A rating with no mark (NR, Not Rated, another country's) uses the image your profile gives
+    Silo's **Age rating** poster badge for it when that badge is on; otherwise Silo's own chip
+    stays. Rating Icons is the one place that sets the title page's age rating; the profile's Age
+    rating badge is for posters.
   - Silo's resolution, HDR and audio chips (2160P, DD+ ATMOS) step aside while the row above the
     ratings shows them. They come back when you pick another version of the title, as the row
     describes the title's main file.

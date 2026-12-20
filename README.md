@@ -80,8 +80,8 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
 - **Placement**: put each group of badges in a corner or on an edge of the poster.
 - **Badges on title pages**: in Silo's web player, the year and runtime become badges with a
   calendar and a clock, the age rating its official mark (MPA, TV Parental Guidelines, ClassInd,
-  BBFC, FSK and more, for the country your Silo's ratings come from) or your profile's image for
-  it, and right above the ratings
+  BBFC, FSK and more, for the country your Silo's ratings come from; a rating with no mark uses
+  your profile's Age rating badge image when that badge is on), and right above the ratings
   sit the badge images your profile gives the title's values (4K DV, Atmos, its studio or
   network), the same ones your posters use; Silo's 2160P and DD+ ATMOS chips step aside for
   them. Show or hide them, and size the year, rating and runtime and the badge row each on its own

@@ -52,11 +52,8 @@ func TestAgeBoards(t *testing.T) {
 
 func TestAgeRatingSettings(t *testing.T) {
 	ri := RatingIcons{}
-	if err := ri.check(); err != nil || ri.AgeRatings != "official" || ri.AgeBoard != "us" {
-		t.Fatalf("defaults: %v %q %q", err, ri.AgeRatings, ri.AgeBoard)
-	}
-	if err := (&RatingIcons{AgeRatings: "drawn"}).check(); err == nil {
-		t.Error("an unknown age rating look was accepted")
+	if err := ri.check(); err != nil || ri.AgeBoard != "us" {
+		t.Fatalf("defaults: %v %q", err, ri.AgeBoard)
 	}
 	if err := (&RatingIcons{AgeBoard: "zz"}).check(); err == nil {
 		t.Error("an unknown board was accepted")
@@ -89,9 +86,6 @@ func TestAgeRatingSettings(t *testing.T) {
 	br := opts(RatingIcons{AgeBoard: "br"})["ageMarks"].(map[string]any)
 	if br["board"] != "br" || !strings.Contains(br["credit"].(string), "ClassInd") {
 		t.Errorf("Brazil: %v %v", br["board"], br["credit"])
-	}
-	if _, ok := opts(RatingIcons{AgeRatings: "profile"})["ageMarks"]; ok {
-		t.Error("marks sent for the profile's images")
 	}
 	if _, ok := opts(RatingIcons{TitleBadges: "off"})["ageMarks"]; ok {
 		t.Error("marks sent with the title page badges off")

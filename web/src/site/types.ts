@@ -98,9 +98,7 @@ export type RatingIcons = {
   badgeSize?: number;
   /** chipSize: the year, age rating and runtime badges' height, the same way (badgeSize when unset). */
   chipSize?: number;
-  /** ageRatings: the age rating badge there: the rating board's official mark (from age-rating-kit, else the profile's image) or the profile's image. */
-  ageRatings?: "official" | "profile";
-  /** ageBoard: the country whose age ratings Silo shows, which picks the marks ("us" when unset). */
+  /** ageBoard: the country whose age ratings Silo shows, which picks the age rating's official mark there ("us" when unset); a rating with none uses the profile's Age rating badge image when that badge is on, else Silo's chip. */
   ageBoard?: string;
   posters: boolean; positions: Record<string, string>; drawn: Record<string, string>;
 };

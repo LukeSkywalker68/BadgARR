@@ -83,12 +83,11 @@ type RatingIcons struct {
 	// chip line, the same way (the badge row's size when unset, as they
 	// shared it before).
 	ChipSize float64 `json:"chipSize"`
-	// AgeRatings is how the age rating badge looks there: "official" (the
-	// default: the rating board's own mark, from age-rating-kit, else the
-	// profile's image for it) or "profile" (the profile's image).
-	AgeRatings string `json:"ageRatings"`
 	// AgeBoard is the country whose age ratings Silo shows, which picks the
-	// marks (agerating.go): "us" (the default), "br", "gb", "de"...
+	// official marks the age rating badge shows there (agerating.go): "us"
+	// (the default), "br", "gb", "de"... A rating with no mark shows the
+	// image of the profile's Age rating badge when that badge is on, else
+	// Silo's own chip.
 	AgeBoard string `json:"ageBoard"`
 
 	// Posters sets Silo's poster rating badges; off leaves them as they are.
@@ -120,7 +119,7 @@ func defaultRatingIcons() RatingIcons {
 	return RatingIcons{
 		Scale: 1.5, Modes: modes, Scales: map[string]float64{},
 		CertifiedFreshAt: 75, VerifiedHotAt: 90, MustSeeAt: 81, Top250Style: "icon", Look: "row", TitleBadges: "on", BadgeSize: 1, ChipSize: 1,
-		AgeRatings: "official", AgeBoard: defaultAgeBoard,
+		AgeBoard:  defaultAgeBoard,
 		Positions: map[string]string{}, Drawn: map[string]string{},
 	}
 }
@@ -221,12 +220,6 @@ func (ri *RatingIcons) check() error {
 		return errors.New("the year, rating and runtime size must be between 0.8x and 2x")
 	}
 	ri.ChipSize = roundTo(ri.ChipSize, 0.05)
-	if ri.AgeRatings == "" {
-		ri.AgeRatings = "official"
-	}
-	if ri.AgeRatings != "official" && ri.AgeRatings != "profile" {
-		return errors.New("the age rating look must be official or profile")
-	}
 	if ri.AgeBoard == "" {
 		ri.AgeBoard = defaultAgeBoard
 	}

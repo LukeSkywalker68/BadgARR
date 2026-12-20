@@ -70,8 +70,8 @@ func webPlayerCall(ri RatingIcons, settings, onSilo string) string {
 			"rogerebert_mdblist_up": dataURI("image/png", ebertAltUp), "rogerebert_mdblist_down": dataURI("image/png", ebertAltDown),
 		},
 	}
-	// The age rating board's official marks, only where the badge shows.
-	if ri.TitleBadges != "off" && ri.AgeRatings != "profile" {
+	// The age rating board's official marks, only where the badges show.
+	if ri.TitleBadges != "off" {
 		board := ri.AgeBoard
 		if board == "" {
 			board = defaultAgeBoard
