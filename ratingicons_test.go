@@ -91,7 +91,7 @@ func TestWebPlayerScripts(t *testing.T) {
 			t.Errorf("Roger Ebert's default: %q", ri.Modes["rogerebert"])
 		}
 		saved := &savedIcons{Icons: ri}
-		addon, err := ratingIconsScript(saved, "https://badgarr.example/rating-icons/bri_x.user.js")
+		addon, err := ratingIconsScript(saved, "https://badgarr.example/rating-icons/bri_x.user.js", "https://badgarr.example/age-marks/")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -118,20 +118,20 @@ func TestWebPlayerScripts(t *testing.T) {
 	if err := off.check(); err != nil {
 		t.Fatal(err)
 	}
-	if js := webPlayerCall(off, "SETTINGS", "true"); !strings.Contains(js, `"titleBadges":false`) || !strings.Contains(js, "/api/v2/settings/overlay-config") {
+	if js := webPlayerCall(off, "SETTINGS", "true", proxyMarksPath); !strings.Contains(js, `"titleBadges":false`) || !strings.Contains(js, "/api/v2/settings/overlay-config") {
 		t.Errorf("title page badges turned off: %s", js[len(js)-300:])
 	}
 	if err := (&RatingIcons{TitleBadges: "maybe"}).check(); err == nil {
 		t.Error("an unknown title badges value was accepted")
 	}
 	big := RatingIcons{BadgeSize: 1.42}
-	if err := big.check(); err != nil || big.BadgeSize != 1.4 || !strings.Contains(webPlayerCall(big, "S", "true"), `"badgeSize":1.4`) {
+	if err := big.check(); err != nil || big.BadgeSize != 1.4 || !strings.Contains(webPlayerCall(big, "S", "true", proxyMarksPath), `"badgeSize":1.4`) {
 		t.Errorf("badge size 1.42: %v %v", err, big.BadgeSize)
 	}
 	if err := (&RatingIcons{BadgeSize: 2.5}).check(); err == nil {
 		t.Error("a badge size of 2.5x was accepted")
 	}
-	if js := webPlayerCall(RatingIcons{}, "S", "true"); !strings.Contains(js, `"badgeSize":1`) || !strings.Contains(js, `"chipSize":1`) {
+	if js := webPlayerCall(RatingIcons{}, "S", "true", proxyMarksPath); !strings.Contains(js, `"badgeSize":1`) || !strings.Contains(js, `"chipSize":1`) {
 		t.Error("settings saved before the badge sizes do not get 1x")
 	}
 	// The year, rating and runtime size: the row's when never set apart.
@@ -140,10 +140,10 @@ func TestWebPlayerScripts(t *testing.T) {
 		t.Errorf("chip size from the row's: %v %v", err, shared.ChipSize)
 	}
 	apart := RatingIcons{BadgeSize: 1.3, ChipSize: 0.9}
-	if err := apart.check(); err != nil || !strings.Contains(webPlayerCall(apart, "S", "true"), `"chipSize":0.9`) {
+	if err := apart.check(); err != nil || !strings.Contains(webPlayerCall(apart, "S", "true", proxyMarksPath), `"chipSize":0.9`) {
 		t.Errorf("chip size apart: %v", err)
 	}
-	if js := webPlayerCall(RatingIcons{BadgeSize: 1.2}, "S", "true"); !strings.Contains(js, `"chipSize":1.2`) {
+	if js := webPlayerCall(RatingIcons{BadgeSize: 1.2}, "S", "true", proxyMarksPath); !strings.Contains(js, `"chipSize":1.2`) {
 		t.Error("an unset chip size does not follow the row's")
 	}
 	if err := (&RatingIcons{ChipSize: 2.5}).check(); err == nil {
@@ -290,4 +290,38 @@ func fetchText(t *testing.T, url string, want int) string {
 		t.Errorf("content type %q", resp.Header.Get("Content-Type"))
 	}
 	return string(body)
+}
+
+// The add-on runs only on the Silo addresses saved for it, else on every
+// site, and loads the age rating marks from BadgARR's address.
+func TestAddonSites(t *testing.T) {
+	ri := RatingIcons{AddonSites: []string{" https://Silo.Example.com/ ", "http://192.168.1.5:8090", "https://silo.example.com", ""}}
+	if err := ri.check(); err != nil || strings.Join(ri.AddonSites, " ") != "https://silo.example.com http://192.168.1.5:8090" {
+		t.Fatalf("sites: %v %q", err, ri.AddonSites)
+	}
+	for _, bad := range []string{"silo.example.com", "ftp://silo.example.com", "https://silo.example.com/web", "https://user@silo.example.com", "https://silo.example.com/?a=1", "https://*.example.com", "javascript:alert(1)"} {
+		if err := (&RatingIcons{AddonSites: []string{bad}}).check(); err == nil {
+			t.Errorf("%q was accepted", bad)
+		}
+	}
+	if err := (&RatingIcons{AddonSites: []string{"https://a.x", "https://b.x", "https://c.x", "https://d.x", "https://e.x", "https://f.x"}}).check(); err == nil {
+		t.Error("six addresses were accepted")
+	}
+	addon, err := ratingIconsScript(&savedIcons{Icons: ri}, "https://badgarr.example/rating-icons/bri_x.user.js", "https://badgarr.example/age-marks/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := addon[:strings.Index(addon, "// ==/UserScript==")]
+	for _, want := range []string{"// @match        https://silo.example.com/*\n", "// @match        http://192.168.1.5/*\n", "// @match        http://192.168.1.5:8090/*\n"} {
+		if !strings.Contains(head, want) {
+			t.Errorf("the add-on lacks %q:\n%s", want, head)
+		}
+	}
+	if strings.Contains(head, "http://*/*") || !strings.Contains(addon, `"src":"https://badgarr.example/age-marks/mpa/pg-13.svg?v=`) || len(addon) > 300<<10 {
+		t.Errorf("the add-on runs everywhere or carries the marks (%d KB)", len(addon)>>10)
+	}
+	everywhere, _ := ratingIconsScript(&savedIcons{Icons: RatingIcons{}}, "https://badgarr.example/rating-icons/bri_x.user.js", "https://badgarr.example/age-marks/")
+	if !strings.Contains(everywhere, "// @match        http://*/*\n// @match        https://*/*\n") {
+		t.Error("with no address the add-on does not run on every site")
+	}
 }

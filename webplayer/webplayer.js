@@ -579,8 +579,11 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         if (!list.some(function (x) { return x.board === m.board; })) list.push(m);
       });
     }
+    // A mark is a file BadgARR serves (on the Silo proxy, or BadgARR's own
+    // address for the add-on), loaded only when a title shows it.
+    var MARK_SRC = /^(https?:\/\/[^\s"'<>?#]+)?\/(__badgarr\/)?age-marks\/[a-z0-9-]+\/[a-z0-9.+-]+\.(svg|png)\?v=[0-9a-f]+$/;
     a.marks.forEach(function (m) {
-      if (!m || !has.call(boards, m.board) || typeof m.src !== "string" || !/^data:image\/(svg\+xml(;base64)?|png;base64),/.test(m.src)) return;
+      if (!m || !has.call(boards, m.board) || typeof m.src !== "string" || !MARK_SRC.test(m.src)) return;
       add(byKey, m, [m.label].concat(Array.isArray(m.aliases) ? m.aliases : []));
       add(homeByKey, m, m.home);
     });

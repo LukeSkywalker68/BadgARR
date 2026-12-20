@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -86,7 +87,7 @@ func TestWithScripts(t *testing.T) {
 		`<html><body>no head</body></html>`:                    `<html><body>no head</body></html>`,
 		`<head`:                                                `<head`,
 	} {
-		if got := string(withScripts([]byte(in))); got != want {
+		if got := string(withScripts([]byte(in), []byte(tags))); got != want {
 			t.Errorf("withScripts(%q)\n got %q\nwant %q", in, got, want)
 		}
 	}
@@ -116,11 +117,14 @@ func TestSiloProxy(t *testing.T) {
 
 	// Silo's page gets the two scripts first in <head>, with Silo's own
 	// security headers kept.
+	// The userscript's address names its commit; the settings' has no
+	// version until an admin saves some.
 	resp, body := getPage(t, proxy.URL+"/movies/42", true)
-	if resp.StatusCode != 200 || !strings.Contains(body, `<head><script src="/__badgarr/rating-icons-settings.js"></script><script src="/__badgarr/silo-rating-icons.js"></script><meta charset`) {
+	if resp.StatusCode != 200 || !strings.Contains(body, `<head><script src="/__badgarr/rating-icons-settings.js"></script><script src="/__badgarr/silo-rating-icons.js?v=`+userscriptVersion()+`"></script><meta charset`) {
 		t.Fatalf("page: %d %s", resp.StatusCode, body)
 	}
-	if resp.Header.Get("Content-Security-Policy") != siloCSP || resp.Header.Get("ETag") != "" || resp.ContentLength != int64(len(body)) {
+	if resp.Header.Get("Content-Security-Policy") != siloCSP || resp.Header.Get("ETag") != "" || resp.ContentLength != int64(len(body)) ||
+		resp.Header.Get("Cache-Control") != "no-cache" {
 		t.Errorf("headers: %v (length %d of %d)", resp.Header, resp.ContentLength, len(body))
 	}
 	silo.mu.Lock()
@@ -180,9 +184,37 @@ func TestSiloProxy(t *testing.T) {
 			t.Errorf("settings script lacks %s: %s", want, js)
 		}
 	}
-	// Kept by the browser but checked on every page: a save shows at once.
+	// At its plain address it is checked on every use...
 	if resp.Header.Get("Cache-Control") != "private, no-cache" || resp.Header.Get("ETag") == "" || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/javascript") {
 		t.Errorf("settings headers: %v", resp.Header)
+	}
+	// ...while Silo's page names its version, which the browser keeps for
+	// good: a page load asks nothing more, and a save changes the address.
+	versioned := regexp.MustCompile(`<script src="(/__badgarr/rating-icons-settings\.js\?v=[0-9a-f]{24})">`)
+	_, body = getPage(t, proxy.URL+"/movies/42", true)
+	m := versioned.FindStringSubmatch(body)
+	if m == nil {
+		t.Fatalf("no versioned settings script: %s", body)
+	}
+	resp, js2 := getPage(t, proxy.URL+m[1], false)
+	if js2 != js || resp.Header.Get("Cache-Control") != "private, max-age=31536000, immutable" || resp.Header.Get("Content-Encoding") != "gzip" {
+		t.Errorf("versioned settings: %v", resp.Header)
+	}
+	// It names the age rating marks' files, which the proxy serves, and
+	// carries none of them.
+	if !strings.Contains(js, `"src":"/__badgarr/age-marks/mpa/pg-13.svg?v=`) || len(js) > 300<<10 {
+		t.Errorf("settings script: %d KB", len(js)>>10)
+	}
+	name, f, _ := ageMarkFile("mpa", "pg-13")
+	if resp, body := getPage(t, proxy.URL+proxyMarksPath+name+"?v="+f.version, false); resp.StatusCode != 200 || body != string(f.body) ||
+		resp.Header.Get("Cache-Control") != "public, max-age=31536000, immutable" {
+		t.Errorf("a mark through the proxy: %d %v", resp.StatusCode, resp.Header)
+	}
+	if st, _ := h.do(owner, "PUT", "/api/rating-icons", `{"icons":{"scale":2.5,"posters":false}}`, true); st != 200 {
+		t.Fatalf("owner save: %d", st)
+	}
+	if _, body = getPage(t, proxy.URL+"/movies/42", true); versioned.FindStringSubmatch(body) == nil || versioned.FindStringSubmatch(body)[1] == m[1] {
+		t.Errorf("a save kept the settings' address: %s", body)
 	}
 
 	// The Rating Icons page tells each user the proxy's address and whose icons it shows.
@@ -200,8 +232,11 @@ func TestSiloProxy(t *testing.T) {
 
 	// The userscript, downloaded once; a failed download is not retried at once.
 	resp, js = getPage(t, proxy.URL+proxyUserscriptPath, false)
-	if resp.StatusCode != 200 || !strings.Contains(js, "console.log('rating icons')") {
-		t.Errorf("userscript: %d %s", resp.StatusCode, js)
+	if resp.StatusCode != 200 || !strings.Contains(js, "console.log('rating icons')") || resp.Header.Get("Cache-Control") != "public, max-age=3600" {
+		t.Errorf("userscript: %d %s %v", resp.StatusCode, js, resp.Header)
+	}
+	if resp, _ = getPage(t, proxy.URL+proxyUserscriptPath+"?v="+userscriptVersion(), false); resp.Header.Get("Cache-Control") != "public, max-age=31536000, immutable" {
+		t.Errorf("versioned userscript: %v", resp.Header)
 	}
 	fresh := &userscriptCache{http: http.DefaultClient}
 	userscriptURL = scripts.URL + "/missing.user.js"

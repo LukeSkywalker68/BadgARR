@@ -1,11 +1,14 @@
 package main
 
 import (
-	"bytes"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"path"
+	"io/fs"
+	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -93,9 +96,9 @@ func mustAgeBoards() (map[string]ageBoard, []string) {
 	return out, order
 }
 
-// ageMark is one rating's mark as the web player script takes it: the SVG
-// as a data: URI and the names Silo may show for it, everywhere (Aliases)
-// or only on the board's own titles (Home).
+// ageMark is one rating's mark as the web player script takes it: the
+// address of its file (ageFiles) and the names Silo may show for it,
+// everywhere (Aliases) or only on the board's own titles (Home).
 type ageMark struct {
 	Board   string   `json:"board"`
 	Src     string   `json:"src"`
@@ -107,45 +110,78 @@ type ageMark struct {
 	Plate   bool     `json:"plate,omitempty"`
 }
 
-// ageMarkFile is a rating's mark as a data: URI: its SVG, else its PNG.
-func ageMarkFile(system, code string) (string, error) {
-	base := path.Join(ageRatingDir, system, code)
-	if svg, err := ageRatingFS.ReadFile(base + ".svg"); err == nil {
-		return svgDataURI(svg), nil
-	}
-	png, err := ageRatingFS.ReadFile(base + ".png")
-	if err != nil {
-		return "", err
-	}
-	return dataURI("image/png", png), nil
+// ageFile is a mark's file as served (serveAgeMark): the browser keeps it
+// for a year under an address that carries its version.
+type ageFile struct {
+	body    []byte
+	typ     string
+	version string // a short hash of the file
 }
 
-// svgDataURI is an SVG as a data: URI of its text, percent-encoding only
-// what a URI cannot hold: unlike base64, the text still gzips well, and the
-// web player's script carries every country's marks. An SVG in an <img>
-// runs nothing.
-func svgDataURI(svg []byte) string {
-	const prefix = "data:image/svg+xml,"
-	var b strings.Builder
-	b.WriteString(prefix)
-	space := false
-	for _, c := range bytes.TrimSpace(svg) {
-		// Runs of white space are one space to SVG.
-		if c == ' ' || c == '\n' || c == '\r' || c == '\t' {
-			space = true
-			continue
+// ageFiles are the marks' files by name ("mpa/pg-13.svg"): each rating's
+// SVG, else its PNG.
+var ageFiles = mustAgeFiles()
+
+func mustAgeFiles() map[string]ageFile {
+	out := map[string]ageFile{}
+	for ext, typ := range map[string]string{"svg": "image/svg+xml", "png": "image/png"} {
+		names, err := fs.Glob(ageRatingFS, ageRatingDir+"/*/*."+ext)
+		if err != nil {
+			panic(err)
 		}
-		if space {
-			b.WriteByte(' ')
-			space = false
-		}
-		if c < 0x20 || c >= 0x7f || strings.IndexByte("%#<>\"'`{}|\\^[]", c) >= 0 {
-			fmt.Fprintf(&b, "%%%02X", c)
-		} else {
-			b.WriteByte(c)
+		for _, name := range names {
+			b, err := ageRatingFS.ReadFile(name)
+			if err != nil {
+				panic(err)
+			}
+			sum := sha256.Sum256(b)
+			out[strings.TrimPrefix(name, ageRatingDir+"/")] = ageFile{body: b, typ: typ, version: hex.EncodeToString(sum[:6])}
 		}
 	}
-	return b.String()
+	return out
+}
+
+// ageMarkFile is a rating's mark: its file's name and version.
+func ageMarkFile(system, code string) (string, ageFile, bool) {
+	for _, ext := range []string{".svg", ".png"} {
+		name := system + "/" + code + ext
+		if f, ok := ageFiles[name]; ok {
+			return name, f, true
+		}
+	}
+	return "", ageFile{}, false
+}
+
+// serveAgeMark answers GET .../age-marks/{system}/{file}: a mark's file,
+// kept for a year when its address names the current version (?v=, as
+// ageMarks writes it). Only the files ageFiles lists are served.
+func serveAgeMark(w http.ResponseWriter, r *http.Request) {
+	f, ok := ageFiles[r.PathValue("system")+"/"+r.PathValue("file")]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", f.typ)
+	h.Set("X-Content-Type-Options", "nosniff")
+	// An SVG opened on its own runs nothing and loads nothing.
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+	h.Set("Cross-Origin-Resource-Policy", "cross-origin")
+	tag := `"` + f.version + `"`
+	h.Set("ETag", tag)
+	if r.URL.Query().Get("v") == f.version {
+		h.Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else {
+		h.Set("Cache-Control", "public, no-cache")
+	}
+	if inm := r.Header.Get("If-None-Match"); inm != "" && strings.Contains(inm, tag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	h.Set("Content-Length", strconv.Itoa(len(f.body)))
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(f.body)
+	}
 }
 
 // ageBoardInfo is a board as the web player script takes it: the prefixes
@@ -160,8 +196,11 @@ type ageBoardInfo struct {
 
 // ageMarks are every board's marks for the web player script, the board
 // first that settles a rating shared by boards when the title does not;
-// an unknown or empty one is the US.
-func ageMarks(first string) map[string]any {
+// an unknown or empty one is the US. base is where the browser gets the
+// files (serveAgeMark): the Silo proxy's own address, or BadgARR's for the
+// add-on. The script carries only their addresses, so a title page loads
+// just the mark it shows, once.
+func ageMarks(first, base string) map[string]any {
 	if _, ok := ageBoards[first]; !ok {
 		first = defaultAgeBoard
 	}
@@ -183,10 +222,11 @@ func ageMarks(first string) map[string]any {
 			info.Prefixes = append(info.Prefixes, s.ID, s.Name)
 			info.Prefixes = append(info.Prefixes, s.Aliases...)
 			for _, c := range s.Codes {
-				src, err := ageMarkFile(s.ID, c.Code)
-				if err != nil {
+				name, f, ok := ageMarkFile(s.ID, c.Code)
+				if !ok {
 					continue
 				}
+				src := base + name + "?v=" + f.version
 				title := s.Name + " " + c.Label
 				if c.Description != "" {
 					title += ": " + c.Description

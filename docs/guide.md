@@ -390,6 +390,10 @@ top shows your choices on two made-up titles, in the web player and on a poster.
   Silo at the address the page shows: BadgARR passes everything to Silo and adds the icons, with
   nothing to install. Otherwise install the Silo Rating Icons userscript, then **Install BadgARR's
   add-on**, which loads these settings into the userscript and picks up each change you save.
+  Enter **Silo's address for the add-on** (such as `https://silo.example.com`) and save: the
+  add-on then runs only there. Without it, it runs on every website and starts only where a page
+  turns out to be Silo. The add-on loads the age rating marks from BadgARR's own address, so
+  BadgARR must be reachable from that browser.
 - **Extra ratings**: Metacritic, Letterboxd, Trakt and Roger Ebert scores. When BadgARR's owner
   sets `MDBLIST_API_KEY` (a free key from [MDBList](https://mdblist.com/preferences/)), the
   BadgARR plug-in gives them to the admins' Silo servers: tick them in Silo under **Settings ›

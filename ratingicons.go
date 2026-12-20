@@ -9,6 +9,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -90,6 +91,10 @@ type RatingIcons struct {
 	// then this one. A rating with no mark shows the image of the profile's
 	// Age rating badge when that badge is on, else Silo's own chip.
 	AgeBoard string `json:"ageBoard"`
+	// AddonSites are the Silo addresses the add-on runs on ("https://silo.
+	// example.com"). With none it runs on every site and starts only where
+	// a page shows itself to be Silo.
+	AddonSites []string `json:"addonSites,omitempty"`
 
 	// Posters sets Silo's poster rating badges; off leaves them as they are.
 	Posters   bool              `json:"posters"`
@@ -227,6 +232,11 @@ func (ri *RatingIcons) check() error {
 	if _, ok := ageBoards[ri.AgeBoard]; !ok {
 		return fmt.Errorf("unknown age rating country %q", ri.AgeBoard)
 	}
+	sites, err := addonSites(ri.AddonSites)
+	if err != nil {
+		return err
+	}
+	ri.AddonSites = sites
 	if ri.Positions == nil {
 		ri.Positions = map[string]string{}
 	}
@@ -486,12 +496,14 @@ func (a *App) ratingIconsAddon(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, errors.New("no such add-on: install it again from BadgARR's Rating Icons page"))
 		return
 	}
-	script, err := ratingIconsScript(saved, a.link(r, "/rating-icons/"+token+".user.js"))
+	self, marks := a.link(r, "/rating-icons/"+token+".user.js"), a.link(r, "/age-marks/")
+	key := "addon|" + token + "|" + strconv.FormatInt(saved.Updated.UnixNano(), 10) + "|" + self
+	script, err := a.scripts.get(key, func() (string, error) { return ratingIconsScript(saved, self, marks) })
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	serveScript(w, r, script)
+	serveScript(w, r, script, "private, no-cache")
 }
 
 // ratingIconsScript writes the add-on. Its version changes with every save,
@@ -500,7 +512,7 @@ func (a *App) ratingIconsAddon(w http.ResponseWriter, r *http.Request) {
 // changes made in that script's own panel stay until the next save here.
 // It also runs BadgARR's web player script (Roger Ebert's icon, and the
 // Reception look when it is chosen).
-func ratingIconsScript(saved *savedIcons, self string) (string, error) {
+func ratingIconsScript(saved *savedIcons, self, marksBase string) (string, error) {
 	settings, err := json.Marshal(saved.Icons.userscriptSettings()) // HTML-safe escaping, and only checked values
 	if err != nil {
 		return "", err
@@ -511,9 +523,7 @@ func ratingIconsScript(saved *savedIcons, self string) (string, error) {
 // @namespace    badgarr-rating-icons
 // @version      1.0.` + rev + `
 // @description  Loads the rating icons you chose on BadgARR into Silo Rating Icons, in Silo's web player.
-// @match        http://*/*
-// @match        https://*/*
-// @run-at       document-start
+` + addonMatches(saved.Icons.AddonSites) + `// @run-at       document-start
 // @grant        none
 // @updateURL    ` + self + `
 // @downloadURL  ` + self + `
@@ -557,14 +567,14 @@ func ratingIconsScript(saved *savedIcons, self string) (string, error) {
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", check, { once: true });
   else check();
-` + addonWebPlayer(saved.Icons) + `})();
+` + addonWebPlayer(saved.Icons, marksBase) + `})();
 `, nil
 }
 
 // addonWebPlayer starts BadgARR's web player script in the add-on: at once on
 // a page known to be Silo, else once the page shows itself to be Silo.
-func addonWebPlayer(ri RatingIcons) string {
-	call := webPlayerCall(ri, "SETTINGS", "seen")
+func addonWebPlayer(ri RatingIcons, marksBase string) string {
+	call := webPlayerCall(ri, "SETTINGS", "seen", marksBase)
 	return `  var seen = false;
   try {
     seen = localStorage.getItem(SEEN) === "1";
@@ -572,4 +582,59 @@ func addonWebPlayer(ri RatingIcons) string {
     /* storage blocked */
   }
   ` + call
+}
+
+// maxAddonSites bounds the Silo addresses the add-on runs on.
+const maxAddonSites = 5
+
+// addonSites checks the Silo addresses for the add-on and keeps each as
+// scheme://host[:port], once.
+func addonSites(in []string) ([]string, error) {
+	var out []string
+	seen := map[string]bool{}
+	for _, raw := range in {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			continue
+		}
+		u, err := url.Parse(raw)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil ||
+			u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || strings.ContainsAny(u.Host, "*/ ") {
+			return nil, fmt.Errorf("%q is not a Silo address: use one like https://silo.example.com", raw)
+		}
+		site := u.Scheme + "://" + strings.ToLower(u.Host)
+		if !seen[site] {
+			seen[site] = true
+			out = append(out, site)
+		}
+	}
+	if len(out) > maxAddonSites {
+		return nil, fmt.Errorf("the add-on takes up to %d Silo addresses", maxAddonSites)
+	}
+	return out, nil
+}
+
+// addonMatches are the add-on's @match lines: its Silo addresses, else
+// every site. A pattern's host matches any port; one with the port is
+// added for browsers that ask for it.
+func addonMatches(sites []string) string {
+	if len(sites) == 0 {
+		return "// @match        http://*/*\n// @match        https://*/*\n"
+	}
+	var b strings.Builder
+	for _, site := range sites {
+		u, err := url.Parse(site)
+		if err != nil {
+			continue
+		}
+		host := u.Hostname()
+		if strings.Contains(host, ":") {
+			host = "[" + host + "]"
+		}
+		b.WriteString("// @match        " + u.Scheme + "://" + host + "/*\n")
+		if u.Port() != "" {
+			b.WriteString("// @match        " + u.Scheme + "://" + host + ":" + u.Port() + "/*\n")
+		}
+	}
+	return b.String()
 }

@@ -113,6 +113,8 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
   const [dirty, setDirty] = useState(!initial.saved);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
+  // The add-on's Silo addresses as typed: saved as a list.
+  const [sites, setSites] = useState(() => (initial.icons.addonSites || []).join(", "));
   const dir = state.dir;
   const change = (patch: Partial<RatingIcons>) => {
     setRi((cur) => ({ ...cur, ...patch }));
@@ -427,6 +429,18 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
               </li>
               <li>Reload Silo.</li>
             </ol>
+            <label className="ri-sites">
+              <span className="small">Silo's address for the add-on (optional)</span>
+              <input className="field" type="text" inputMode="url" autoCapitalize="none" spellCheck={false} placeholder="https://silo.example.com"
+                value={sites} aria-label="Silo's address for the add-on"
+                onChange={(e) => {
+                  setSites(e.target.value);
+                  change({ addonSites: e.target.value.split(/[\s,]+/).filter(Boolean) });
+                }} />
+              <span className="muted small">
+                The add-on then runs only there, not on every website you open. Several addresses: separate them with commas. Save, and Tampermonkey picks it up with its next update check.
+              </span>
+            </label>
             {state.addon && (
               <div className="pbtns">
                 <button className="btn sm" onClick={() => void copyText(state.addon!, toast, "Add-on address copied.")}><Icon name="copy" />Copy address</button>

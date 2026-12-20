@@ -100,6 +100,8 @@ export type RatingIcons = {
   chipSize?: number;
   /** ageBoard: the country put first for age ratings ("us" when unset). Every country's official marks are used; a rating several share (16, PG) goes to the title's production country, then its original language, then this one. A rating with no mark uses the profile's Age rating badge image when that badge is on, else Silo's chip. */
   ageBoard?: string;
+  /** addonSites: the Silo addresses BadgARR's add-on runs on; every site when empty. */
+  addonSites?: string[];
   posters: boolean; positions: Record<string, string>; drawn: Record<string, string>;
 };
 /** GET /api/rating-icons: dir is where the icons are; addon is the add-on's address once saved. */

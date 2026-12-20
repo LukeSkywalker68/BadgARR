@@ -37,8 +37,10 @@ const (
 	proxyPrefix         = "/__badgarr/"
 	proxySettingsPath   = proxyPrefix + "rating-icons-settings.js"
 	proxyUserscriptPath = proxyPrefix + "silo-rating-icons.js"
-	maxProxyPage        = 4 << 20 // a page larger than this passes through without the scripts
-	maxUserscript       = 2 << 20
+	// proxyMarksPath is where the age rating marks' files are (serveAgeMark).
+	proxyMarksPath = proxyPrefix + "age-marks/"
+	maxProxyPage   = 4 << 20 // a page larger than this passes through without the scripts
+	maxUserscript  = 2 << 20
 	// proxyLoopHeader marks requests the proxy sends on. One that comes back
 	// to the proxy means BADGARR_SILO_URL points at the proxy itself.
 	proxyLoopHeader = "X-Badgarr-Silo-Proxy"
@@ -127,7 +129,7 @@ func (a *App) SiloProxy() http.Handler {
 				pr.Out.Header.Del("Accept-Encoding")
 			}
 		},
-		ModifyResponse: addScripts,
+		ModifyResponse: a.addScripts,
 		FlushInterval:  -1, // live updates and video go out as they arrive
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			if !errors.Is(err, context.Canceled) {
@@ -139,6 +141,7 @@ func (a *App) SiloProxy() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+proxySettingsPath, a.proxySettings)
 	mux.HandleFunc("GET "+proxyUserscriptPath, a.proxyUserscript)
+	mux.HandleFunc("GET "+proxyMarksPath+"{system}/{file}", serveAgeMark)
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get(proxyLoopHeader) != "" {
 			http.Error(w, "BADGARR_SILO_URL points at BadgARR's own Silo proxy. Set it to Silo's own address, such as http://host.docker.internal:8090 (Silo's port, not 7980).", http.StatusLoopDetected)
@@ -159,7 +162,7 @@ func isPageRequest(r *http.Request) bool {
 
 // addScripts puts the two scripts at the top of Silo's page. Anything else
 // passes through untouched.
-func addScripts(resp *http.Response) error {
+func (a *App) addScripts(resp *http.Response) error {
 	if resp.Request == nil || !isPageRequest(resp.Request) || resp.StatusCode != http.StatusOK ||
 		!strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") || resp.Header.Get("Content-Encoding") != "" {
 		return nil
@@ -176,21 +179,34 @@ func addScripts(resp *http.Response) error {
 		return nil
 	}
 	_ = resp.Body.Close()
-	page := withScripts(body)
+	page := withScripts(body, a.proxyTags(resp.Request.Context()))
 	resp.Body = io.NopCloser(bytes.NewReader(page))
 	resp.ContentLength = int64(len(page))
 	resp.Header.Set("Content-Length", strconv.Itoa(len(page)))
 	// The page differs from Silo's, so Silo's validators no longer name it.
 	resp.Header.Del("ETag")
 	resp.Header.Del("Last-Modified")
+	// It names the scripts' versions, which the browser keeps for good: it
+	// checks the page each time, so a save shows on the next page load.
+	resp.Header.Set("Cache-Control", "no-cache")
 	return nil
+}
+
+// proxyTags are the two scripts for Silo's page. Each address names its
+// version, so the browser keeps the scripts without asking again on every
+// page (a round trip each) until a save or a new BadgARR changes them.
+func (a *App) proxyTags(ctx context.Context) []byte {
+	settings := proxySettingsPath
+	if js, err := a.proxySettingsScript(ctx); err == nil && js != nil {
+		settings += "?v=" + js.version
+	}
+	return []byte(`<script src="` + settings + `"></script><script src="` + proxyUserscriptPath + "?v=" + userscriptVersion() + `"></script>`)
 }
 
 // withScripts adds the scripts right after <head>, before Silo's own, so the
 // userscript watches Silo's requests from the start, as its document-start
 // setting asks. A page with no <head> is left as it is.
-func withScripts(page []byte) []byte {
-	tags := []byte(`<script src="` + proxySettingsPath + `"></script><script src="` + proxyUserscriptPath + `"></script>`)
+func withScripts(page, tags []byte) []byte {
 	lower := bytes.ToLower(page)
 	for i := 0; ; {
 		j := bytes.Index(lower[i:], []byte("<head"))
@@ -223,50 +239,111 @@ func (s *Store) OwnerRatingIcons(ctx context.Context) (*savedIcons, error) {
 // settings into Silo Rating Icons' storage before it reads them, once per
 // save, so changes made in its own panel stay until the next save.
 func (a *App) proxySettings(w http.ResponseWriter, r *http.Request) {
-	h := w.Header()
-	h.Set("Content-Type", "text/javascript; charset=utf-8")
-	h.Set("Cache-Control", "no-store")
-	saved, err := a.store.OwnerRatingIcons(r.Context())
-	if errors.Is(err, ErrNotFound) {
-		_, _ = io.WriteString(w, "/* BadgARR: no rating icons saved yet; Silo Rating Icons uses its own settings. */\n")
-		return
-	}
+	js, err := a.proxySettingsScript(r.Context())
 	if err != nil {
 		slog.Warn("silo proxy: rating icons", "err", err)
+		w.Header().Set("Cache-Control", "no-store")
 		http.Error(w, "/* BadgARR could not read the rating icons. */", http.StatusInternalServerError)
 		return
 	}
-	js, err := settingsScript(saved)
-	if err != nil {
-		http.Error(w, "/* BadgARR could not write the rating icons. */", http.StatusInternalServerError)
+	if js == nil {
+		h := w.Header()
+		h.Set("Content-Type", "text/javascript; charset=utf-8")
+		h.Set("Cache-Control", "no-store")
+		_, _ = io.WriteString(w, "/* BadgARR: no rating icons saved yet; Silo Rating Icons uses its own settings. */\n")
 		return
 	}
-	serveScript(w, r, js)
+	keep := "private, no-cache"
+	if r.URL.Query().Get("v") == js.version {
+		keep = "private, max-age=31536000, immutable"
+	}
+	serveScript(w, r, js, keep)
 }
 
-// serveScript answers a script the browser keeps and checks again on every
-// page (it carries every age rating mark, some 650 KB): 304 while it is
-// unchanged, and gzip when the browser takes it.
-func serveScript(w http.ResponseWriter, r *http.Request, js string) {
-	h := w.Header()
+// proxySettingsScript is the settings script for the rating icons an admin
+// saved last, built once per save; nil when none are saved.
+func (a *App) proxySettingsScript(ctx context.Context) (*builtScript, error) {
+	saved, err := a.store.OwnerRatingIcons(ctx)
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	key := "proxy|" + saved.Token + "|" + strconv.FormatInt(saved.Updated.UnixNano(), 10)
+	return a.scripts.get(key, func() (string, error) { return settingsScript(saved) })
+}
+
+// builtScript is a script as served: its text, gzipped once, and its
+// version (the ETag, and the ?v= of a versioned address).
+type builtScript struct {
+	js, gz  []byte
+	version string
+}
+
+func newBuiltScript(js string) *builtScript {
 	sum := sha256.Sum256([]byte(js))
-	tag := `"` + hex.EncodeToString(sum[:12]) + `"`
+	var buf bytes.Buffer
+	zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	_, _ = io.WriteString(zw, js)
+	_ = zw.Close()
+	return &builtScript{js: []byte(js), gz: buf.Bytes(), version: hex.EncodeToString(sum[:12])}
+}
+
+// scriptCache keeps the scripts built last, by what they are built from
+// (whose settings, saved when, for which address), so a page load builds
+// nothing: the settings script carries every age rating's index and is
+// rebuilt only after a save.
+type scriptCache struct {
+	mu    sync.Mutex
+	byKey map[string]*builtScript
+}
+
+// maxCachedScripts bounds the cache: add-ons of many users, each saved many
+// times, start it afresh.
+const maxCachedScripts = 64
+
+func (c *scriptCache) get(key string, build func() (string, error)) (*builtScript, error) {
+	c.mu.Lock()
+	js, ok := c.byKey[key]
+	c.mu.Unlock()
+	if ok {
+		return js, nil
+	}
+	text, err := build()
+	if err != nil {
+		return nil, err
+	}
+	js = newBuiltScript(text)
+	c.mu.Lock()
+	if c.byKey == nil || len(c.byKey) >= maxCachedScripts {
+		c.byKey = map[string]*builtScript{}
+	}
+	c.byKey[key] = js
+	c.mu.Unlock()
+	return js, nil
+}
+
+// serveScript answers a built script: 304 while the browser's copy is
+// current, and gzip when the browser takes it. keep is its Cache-Control.
+func serveScript(w http.ResponseWriter, r *http.Request, js *builtScript, keep string) {
+	h := w.Header()
+	tag := `"` + js.version + `"`
 	h.Set("Content-Type", "text/javascript; charset=utf-8")
-	h.Set("Cache-Control", "private, no-cache")
+	h.Set("Cache-Control", keep)
 	h.Set("ETag", tag)
 	h.Add("Vary", "Accept-Encoding")
 	if inm := r.Header.Get("If-None-Match"); inm != "" && strings.Contains(inm, tag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
-		_, _ = io.WriteString(w, js)
-		return
+	body := js.js
+	if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		h.Set("Content-Encoding", "gzip")
+		body = js.gz
 	}
-	h.Set("Content-Encoding", "gzip")
-	gz, _ := gzip.NewWriterLevel(w, gzip.BestSpeed)
-	_, _ = io.WriteString(gz, js)
-	_ = gz.Close()
+	h.Set("Content-Length", strconv.Itoa(len(body)))
+	_, _ = w.Write(body)
 }
 
 // settingsScript stores the settings the way BadgARR's add-on does.
@@ -291,23 +368,33 @@ func settingsScript(saved *savedIcons) (string, error) {
   } catch (e) {
     /* storage blocked */
   }
-` + webPlayerCall(saved.Icons, "SETTINGS", "true") + `})();
+` + webPlayerCall(saved.Icons, "SETTINGS", "true", proxyMarksPath) + `})();
 `, nil
 }
 
 // GET /__badgarr/silo-rating-icons.js (proxy): the Silo Rating Icons
 // userscript (MIT, github.com/jonatronnn/silo-rating-icons), as published.
+// Its commit is fixed, so under its version (?v=) the browser keeps it.
 func (a *App) proxyUserscript(w http.ResponseWriter, r *http.Request) {
 	body, err := a.userscript.get(r.Context())
 	if err != nil {
 		slog.Warn("silo proxy: userscript", "err", err)
+		w.Header().Set("Cache-Control", "no-store")
 		http.Error(w, "/* "+strings.ReplaceAll(err.Error(), "*/", "")+" */", http.StatusBadGateway)
 		return
 	}
-	h := w.Header()
-	h.Set("Content-Type", "text/javascript; charset=utf-8")
-	h.Set("Cache-Control", "public, max-age=3600")
-	_, _ = w.Write(body)
+	js, _ := a.scripts.get("userscript|"+userscriptURL, func() (string, error) { return string(body), nil })
+	keep := "public, max-age=3600"
+	if r.URL.Query().Get("v") == userscriptVersion() {
+		keep = "public, max-age=31536000, immutable"
+	}
+	serveScript(w, r, js, keep)
+}
+
+// userscriptVersion names the userscript's commit (userscriptURL).
+func userscriptVersion() string {
+	sum := sha256.Sum256([]byte(userscriptURL))
+	return hex.EncodeToString(sum[:6])
 }
 
 // proxyAddress is the proxy's address for the Rating Icons page: the one

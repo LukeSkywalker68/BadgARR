@@ -54,8 +54,9 @@ func chipSize(ri RatingIcons) float64 {
 }
 
 // webPlayerCall runs the web player script with the saved settings. settings
-// and onSilo are JavaScript expressions.
-func webPlayerCall(ri RatingIcons, settings, onSilo string) string {
+// and onSilo are JavaScript expressions; marksBase is where the age rating
+// marks' files are (ageMarks).
+func webPlayerCall(ri RatingIcons, settings, onSilo, marksBase string) string {
 	look := "row"
 	if ri.Look == "reception" {
 		look = "reception"
@@ -72,7 +73,7 @@ func webPlayerCall(ri RatingIcons, settings, onSilo string) string {
 	}
 	// Every board's official marks, only where the badges show.
 	if ri.TitleBadges != "off" {
-		if marks := ageMarks(ri.AgeBoard); marks != nil {
+		if marks := ageMarks(ri.AgeBoard, marksBase); marks != nil {
 			opts["ageMarks"] = marks
 		}
 	}

@@ -753,6 +753,7 @@ button.url:hover svg { opacity: 1; }
 .ri-proxy { display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px solid var(--accentLine); border-radius: var(--rs); background: var(--accentSoft); }
 .ri-proxy b { font-size: 13.5px; }
 .ri-proxy a { overflow: hidden; text-overflow: ellipsis; color: var(--accentInk); font: 600 13px var(--mono); }
+.ri-sites { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 12px; }
 
 /* ---------- Settings page ---------- */
 .acct { margin-bottom: 28px; }

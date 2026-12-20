@@ -5,8 +5,10 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -52,7 +54,7 @@ func TestAgeBoards(t *testing.T) {
 			t.Errorf("%s: the sample %q is not one of its ratings", id, b.Sample)
 		}
 	}
-	if b := ageMarks("xx")["boards"].([]ageBoardInfo); len(b) != len(ageBoards) || b[0].ID != "us" {
+	if b := ageMarks("xx", proxyMarksPath)["boards"].([]ageBoardInfo); len(b) != len(ageBoards) || b[0].ID != "us" {
 		t.Errorf("an unknown first country: %v", b)
 	}
 }
@@ -66,7 +68,7 @@ func TestAgeRatingSettings(t *testing.T) {
 		t.Error("an unknown board was accepted")
 	}
 	opts := func(ri RatingIcons) map[string]any {
-		js := webPlayerCall(ri, "S", "true")
+		js := webPlayerCall(ri, "S", "true", proxyMarksPath)
 		i := strings.LastIndex(js, ", {")
 		var o map[string]any
 		if err := json.Unmarshal([]byte(strings.TrimSuffix(js[i+2:], ");\n")), &o); err != nil {
@@ -119,7 +121,9 @@ func TestAgeRatingSettings(t *testing.T) {
 	if r18 != nil && slices.Contains(r18["aliases"].([]any), any("19")) {
 		t.Errorf("19 is a name for R-18 everywhere: %v", r18["aliases"])
 	}
-	if pg13 == nil || !strings.HasPrefix(pg13["src"].(string), "data:image/svg+xml,") || !strings.Contains(pg13["title"].(string), "MPA") {
+	// The script names the marks' files, which the browser loads when a
+	// title shows them; it carries none of them.
+	if pg13 == nil || !regexp.MustCompile(`^/__badgarr/age-marks/mpa/pg-13\.svg\?v=[0-9a-f]{12}$`).MatchString(pg13["src"].(string)) || !strings.Contains(pg13["title"].(string), "MPA") {
 		t.Errorf("PG-13: %v", pg13)
 	}
 	if r13 == nil || !strings.Contains(r13["title"].(string), "MTRCB") {
@@ -136,7 +140,7 @@ func TestAgeRatingSettings(t *testing.T) {
 	if len(ageBoards) < 40 {
 		t.Errorf("%d boards", len(ageBoards))
 	}
-	for key, want := range map[string]string{"in UA": "data:image/svg+xml,", "dk 11": "data:image/png;base64,", "tr 13+": "", "th 18+": "", "hk IIB": ""} {
+	for key, want := range map[string]string{"in UA": "/__badgarr/age-marks/cbfc/ua.svg?v=", "dk 11": "/__badgarr/age-marks/medieradet/11.png?v=", "tr 13+": "", "th 18+": "", "hk IIB": ""} {
 		m := byKey[key]
 		if m == nil || !strings.HasPrefix(m["src"].(string), want) {
 			t.Errorf("%s: %v", key, m)
@@ -163,24 +167,68 @@ func TestAgeRatingSettings(t *testing.T) {
 	if _, ok := opts(RatingIcons{TitleBadges: "off"})["ageMarks"]; ok {
 		t.Error("marks sent with the title page badges off")
 	}
+	// The script holds the marks' index only, not their files.
+	if js := webPlayerCall(RatingIcons{TitleBadges: "on"}, "S", "true", proxyMarksPath); len(js) > 300<<10 || strings.Contains(js, "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAH") {
+		t.Errorf("the web player script is %d KB", len(js)>>10)
+	}
 }
 
-// The script with every mark is kept by the browser: checked again, 304
-// while unchanged, and gzipped.
+// A mark's file: kept for a year under its current version, checked again
+// otherwise, and nothing but the marks.
+func TestServeAgeMark(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET "+proxyMarksPath+"{system}/{file}", serveAgeMark)
+	name, f, ok := ageMarkFile("mpa", "pg-13")
+	if !ok || name != "mpa/pg-13.svg" {
+		t.Fatalf("PG-13: %q %v", name, ok)
+	}
+	get := func(target string, h map[string]string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", target, nil)
+		for k, v := range h {
+			r.Header.Set(k, v)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+	w := get(proxyMarksPath+name+"?v="+f.version, nil)
+	if w.Code != 200 || w.Header().Get("Content-Type") != "image/svg+xml" || !bytes.Equal(w.Body.Bytes(), f.body) ||
+		w.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" || !strings.Contains(w.Header().Get("Content-Security-Policy"), "default-src 'none'") ||
+		w.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("PG-13: %d %v", w.Code, w.Header())
+	}
+	if old := get(proxyMarksPath+name+"?v=0123456789ab", nil); old.Code != 200 || old.Header().Get("Cache-Control") != "public, no-cache" {
+		t.Errorf("another version: %d %v", old.Code, old.Header())
+	}
+	if again := get(proxyMarksPath+name, map[string]string{"If-None-Match": w.Header().Get("ETag")}); again.Code != 304 || again.Body.Len() != 0 {
+		t.Errorf("unchanged: %d", again.Code)
+	}
+	if png := get(proxyMarksPath+"medieradet/11.png", nil); png.Code != 200 || png.Header().Get("Content-Type") != "image/png" {
+		t.Errorf("a PNG mark: %d %v", png.Code, png.Header())
+	}
+	for _, bad := range []string{"mpa/x.svg", "mpa/pg-13.png", "..%2fboards.json/x", "mpa/..%2f..%2fagerating.go", "boards.json/x"} {
+		if w := get(proxyMarksPath+bad, nil); w.Code != 404 {
+			t.Errorf("%s: %d", bad, w.Code)
+		}
+	}
+}
+
+// A built script is checked again or kept as asked, 304 while unchanged,
+// and gzipped once.
 func TestServeScript(t *testing.T) {
-	js := strings.Repeat("var a = 1;\n", 2000)
+	js := newBuiltScript(strings.Repeat("var a = 1;\n", 2000))
 	get := func(h map[string]string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("GET", "/x.js", nil)
 		for k, v := range h {
 			r.Header.Set(k, v)
 		}
 		w := httptest.NewRecorder()
-		serveScript(w, r, js)
+		serveScript(w, r, js, "private, no-cache")
 		return w
 	}
 	plain := get(nil)
 	tag := plain.Header().Get("ETag")
-	if plain.Code != 200 || plain.Body.String() != js || tag == "" || plain.Header().Get("Cache-Control") != "private, no-cache" {
+	if plain.Code != 200 || plain.Body.String() != string(js.js) || tag != `"`+js.version+`"` || plain.Header().Get("Cache-Control") != "private, no-cache" {
 		t.Fatalf("plain: %d %q %v", plain.Code, tag, plain.Header())
 	}
 	zipped := get(map[string]string{"Accept-Encoding": "gzip, br"})
@@ -188,13 +236,22 @@ func TestServeScript(t *testing.T) {
 	if err != nil || zipped.Header().Get("Content-Encoding") != "gzip" {
 		t.Fatalf("gzip: %v %v", err, zipped.Header())
 	}
-	if b, _ := io.ReadAll(zr); string(b) != js || zipped.Body.Len() > len(js)/5 {
-		t.Fatalf("gzip body: %d bytes", zipped.Body.Len())
+	if b, _ := io.ReadAll(zr); string(b) != string(js.js) || len(js.gz) > len(js.js)/5 {
+		t.Fatalf("gzip body: %d bytes", len(js.gz))
 	}
 	if again := get(map[string]string{"If-None-Match": tag}); again.Code != 304 || again.Body.Len() != 0 {
 		t.Fatalf("unchanged: %d", again.Code)
 	}
 	if other := get(map[string]string{"If-None-Match": `"old"`}); other.Code != 200 {
 		t.Fatalf("changed: %d", other.Code)
+	}
+	// Built once per key.
+	var c scriptCache
+	builds := 0
+	build := func() (string, error) { builds++; return "x", nil }
+	a, _ := c.get("k", build)
+	b, _ := c.get("k", build)
+	if builds != 1 || a != b {
+		t.Errorf("%d builds", builds)
 	}
 }

@@ -509,9 +509,12 @@ player. Two ways to get them:
   serves Silo's web player on port 7980: every request goes to Silo as it is (sign-in, live
   updates, video), and BadgARR adds two scripts to Silo's page, the admin's saved rating icons and
   the userscript, so anyone who opens Silo at that address sees the icons in any browser. Silo's
-  own address keeps working as before.
+  own address keeps working as before. The browser keeps both scripts until a save or a new
+  BadgARR changes them, and loads an age rating mark only when a title shows it, so a page load
+  adds no wait.
 - **In each browser:** install Tampermonkey, Silo Rating Icons and BadgARR's add-on from the
-  Rating Icons page.
+  Rating Icons page. Enter your Silo's address there too, so the add-on runs only on Silo and not
+  on every website you open.
 
 Silo's Android, Apple and Roku apps show the poster rating badges either way.
 

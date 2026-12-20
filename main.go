@@ -52,6 +52,8 @@ type App struct {
 	logos     logoCache // studio and network logos (logos.go)
 	// userscript is Silo Rating Icons for the Silo proxy (siloproxy.go).
 	userscript *userscriptCache
+	// scripts are the web player scripts as built last (siloproxy.go).
+	scripts scriptCache
 	// ratings looks up extra ratings (extraratings.go); nil without an
 	// MDBList key.
 	ratings      *extraRatings
@@ -323,6 +325,8 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST /sync/{token}/logs", a.syncLogs)
 	mux.HandleFunc("POST /sync/{token}/ratings", a.syncRatings)
 	mux.HandleFunc("GET /rating-icons/{file}", a.ratingIconsAddon)
+	// The age rating marks for the add-on, which loads them on Silo's page.
+	mux.HandleFunc("GET /age-marks/{system}/{file}", serveAgeMark)
 	mux.HandleFunc("POST /pair/start", a.pairStart)
 	mux.HandleFunc("POST /pair/poll", a.pairPoll)
 	return securityHeaders(csrf(a.withUser(mux)))
