@@ -149,3 +149,34 @@ func TestEmailCodeFailures(t *testing.T) {
 		}
 	}
 }
+
+// Removing a server or making its new link: a database failure answers 500
+// in plain words, never "no such server"; an unknown server still is one.
+func TestServerChangeFailures(t *testing.T) {
+	for _, tc := range []struct {
+		drop, method, path, want string
+	}{
+		{"servers", "DELETE", "/api/servers/1", "could not remove the server"},
+		{"servers", "POST", "/api/servers/1/link", "could not make a new link for the server"},
+		{"pairings", "POST", "/api/servers/1/link", "could not make a new link for the server"},
+	} {
+		h := newHarness(t)
+		c := newClient()
+		h.signIn(c, "owner@x.test")
+		h.do(c, "POST", "/api/servers", `{"name":"Den"}`, true)
+		for _, missing := range []string{"/api/servers/99", "/api/servers/99/link"} {
+			method := "DELETE"
+			if strings.HasSuffix(missing, "/link") {
+				method = "POST"
+			}
+			if st, out := h.do(c, method, missing, "", true); st != 404 || out["error"] != "no such server" {
+				t.Errorf("%s %s: %d %v", method, missing, st, out)
+			}
+		}
+		h.app.store.db.Exec(`DROP TABLE ` + tc.drop)
+		st, out := h.do(c, tc.method, tc.path, "", true)
+		if msg, _ := out["error"].(string); st != 500 || strings.Contains(msg, "SQL") || strings.Contains(msg, "no such server") || !strings.Contains(msg, tc.want) {
+			t.Errorf("%s %s without %s: %d %v", tc.method, tc.path, tc.drop, st, out)
+		}
+	}
+}

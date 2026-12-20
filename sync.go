@@ -612,8 +612,11 @@ func (a *App) newServerLink(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	token := badgekit.SyncTokenPrefix + randomToken()
-	if err := a.store.SetServerToken(r.Context(), u.ID, id, hashToken(token)); err != nil {
+	if err := a.store.SetServerToken(r.Context(), u.ID, id, hashToken(token)); errors.Is(err, ErrNotFound) {
 		writeError(w, http.StatusNotFound, errors.New("no such server"))
+		return
+	} else if err != nil {
+		serverNotChanged(w, u, "make a new link for the server", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"link": a.syncLink(r, token)})
@@ -625,11 +628,21 @@ func (a *App) deleteServer(w http.ResponseWriter, r *http.Request, u *User) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if err := a.store.DeleteServer(r.Context(), u.ID, id); err != nil {
+	if err := a.store.DeleteServer(r.Context(), u.ID, id); errors.Is(err, ErrNotFound) {
 		writeError(w, http.StatusNotFound, errors.New("no such server"))
+		return
+	} else if err != nil {
+		serverNotChanged(w, u, "remove the server", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"message": "Removed. Its sync link no longer works."})
+}
+
+// serverNotChanged answers a change to a server the database failed: 500
+// in plain words ("BadgARR could not <what>"), the database's own in the log.
+func serverNotChanged(w http.ResponseWriter, u *User, what string, err error) {
+	slog.Error("servers: not changed", "user", u.ID, "what", what, "err", err)
+	writeError(w, http.StatusInternalServerError, errors.New("BadgARR could not "+what+"; try again in a moment"))
 }
 
 // ---------- the sync link (used by the plug-in, not by browsers)
