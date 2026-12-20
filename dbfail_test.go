@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // When the database cannot be read or written, each request answers with
@@ -123,6 +124,28 @@ func TestProfileSaveFailures(t *testing.T) {
 		st, out := h.do(c, method, path, body, true)
 		if msg, _ := out["error"].(string); st != 500 || strings.Contains(msg, "SQL") || strings.Contains(msg, "50 profiles") || !strings.Contains(msg, "could not save the profile") {
 			t.Errorf("%s %s with the database failing: %d %v", method, path, st, out)
+		}
+	}
+}
+
+// Sending a sign-in code: a database failure answers 500 in plain words,
+// never "sent several times"; too many codes still says so.
+func TestEmailCodeFailures(t *testing.T) {
+	h := newHarness(t)
+	h.app.ipLimit = newRateLimiter(1000, time.Minute)
+	for i := 0; i < codesPerWindow; i++ {
+		if st, _ := h.do(newClient(), "POST", "/auth/email/start", `{"email":"owner@x.test"}`, true); st != 200 {
+			t.Fatalf("code %d: %d", i+1, st)
+		}
+	}
+	if st, out := h.do(newClient(), "POST", "/auth/email/start", `{"email":"owner@x.test"}`, true); st != 429 || !strings.Contains(out["error"].(string), "sent several times") {
+		t.Errorf("one code too many: %d %v", st, out)
+	}
+	h.app.store.db.Exec(`DROP TABLE email_codes`)
+	for _, email := range []string{"friend@x.test", "nobody@x.test"} {
+		st, out := h.do(newClient(), "POST", "/auth/email/start", `{"email":"`+email+`"}`, true)
+		if msg, _ := out["error"].(string); st != 500 || strings.Contains(msg, "SQL") || strings.Contains(msg, "several times") || !strings.Contains(msg, "could not send a sign-in code") {
+			t.Errorf("%s with the database failing: %d %v", email, st, out)
 		}
 	}
 }

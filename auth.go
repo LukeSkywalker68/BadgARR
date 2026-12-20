@@ -175,6 +175,13 @@ func (a *App) signIn(ctx context.Context, provider, subject, email, name, avatar
 }
 
 // POST /auth/email/start {email}
+// codeNotSent answers a sign-in code the database could not keep: 500 in
+// plain words, the same for every address, the database's own in the log.
+func codeNotSent(w http.ResponseWriter, err error) {
+	slog.Error("sign-in code: not kept", "err", err)
+	writeError(w, http.StatusInternalServerError, errors.New("BadgARR could not send a sign-in code; try again in a moment"))
+}
+
 func (a *App) emailStart(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Email string `json:"email"`
@@ -201,7 +208,10 @@ func (a *App) emailStart(w http.ResponseWriter, r *http.Request) {
 	if byName {
 		ok["message"] = "If this username can sign in, a 6-digit code is on its way to its account's email. It works for 10 minutes."
 	}
-	if n, err := a.store.RecentCodes(ctx, email, time.Now().Add(-codeWindow)); err != nil || n >= codesPerWindow {
+	if n, err := a.store.RecentCodes(ctx, email, time.Now().Add(-codeWindow)); err != nil {
+		codeNotSent(w, err)
+		return
+	} else if n >= codesPerWindow {
 		writeError(w, http.StatusTooManyRequests, errors.New("a code was sent several times already; wait 15 minutes or use the last code"))
 		return
 	}
@@ -210,7 +220,7 @@ func (a *App) emailStart(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, ErrNotFound) && (byName || !a.mayCreate(ctx, email)) {
 		// A real code hash is 64 hex digits; this one matches no code.
 		if err := a.store.AddCode(ctx, email, "none:"+randomToken(), codeTTL); err != nil {
-			writeError(w, http.StatusInternalServerError, err)
+			codeNotSent(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, ok)
@@ -218,7 +228,7 @@ func (a *App) emailStart(w http.ResponseWriter, r *http.Request) {
 	}
 	code := sixDigits()
 	if err := a.store.AddCode(ctx, email, codeHash(email, code), codeTTL); err != nil {
-		writeError(w, http.StatusInternalServerError, err)
+		codeNotSent(w, err)
 		return
 	}
 	if err := a.mailer.SendCode(ctx, email, code); err != nil {
