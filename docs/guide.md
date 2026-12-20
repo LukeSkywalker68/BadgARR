@@ -373,12 +373,17 @@ top shows your choices on two made-up titles, in the web player and on a poster.
     Greece (TV), Vietnam (the 2017 film ratings), Kenya, France (TV) and Portugal (TV). Where the
     Commons drawing is too heavy to carry, the mark is a small picture of it instead. PG-13,
     TV-MA, R-13, NC16 or Livre each find their own mark, and "FSK 16", "BR-14" or "Rated R" too.
-    "19" (or "19+") on a Filipino or Tagalog title is MTRCB's R-18, since the MTRCB has no 19. India's
+    "19" (or "19+") uses a country's own 19 where it has one (South Korea's, on a Korean title) and
+    MTRCB's R-18 on a Filipino or Tagalog title (the MTRCB has no 19). On any other title it shows
+    as the adult rating of the title's own country: NC-17 in the US, R18+ in Japan, R 18+ in
+    Australia, 18 in the UK or Germany, A in India, III in Hong Kong (each board's is marked
+    `"adult": true` in boards.json); a country without one, such as Denmark, gets the first
+    country's. NR (Not Rated, Unrated) shows BadgARR's own NOT RATED mark. India's
     UA 7+, UA 13+ and UA 16+ (from November 2024) have no mark yet, so Silo's chip stays for them.
     A rating several countries share (16, PG) goes to the title's production country, then its
     original language, then the country picked under **Age ratings: first** (the United States
     unless you change it). **All marks** opens the list of every country's marks, with the
-    credits the licences ask for. A rating with no mark (NR, Not Rated) uses the image your profile gives
+    credits the licences ask for. A rating with no mark uses the image your profile gives
     Silo's **Age rating** poster badge for it when that badge is on; otherwise Silo's own chip
     stays. Rating Icons is the one place that sets the title page's age rating; the profile's Age
     rating badge is for posters.

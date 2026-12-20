@@ -62,6 +62,9 @@ type ageCode struct {
 	// white box, which the web player crops off (object-fit) on Silo's dark
 	// page. The files stay as they are.
 	Ratio float64 `json:"ratio,omitempty"`
+	// Adult marks the board's adult rating (18, R18+, NC-17, or its own 19):
+	// a rating no board has for a title, such as 19, shows as it (nearest).
+	Adult bool `json:"adult,omitempty"`
 	// Plate puts a round white backing behind a mark drawn in black line
 	// art on a clear background (Turkey's), which Silo's dark page would
 	// hide. The mark itself is not changed.
@@ -73,16 +76,19 @@ type ageCode struct {
 const defaultAgeBoard = "us"
 
 // ageBoards are the boards by id; ageBoardOrder lists them as boards.json
-// does.
-var ageBoards, ageBoardOrder = mustAgeBoards()
+// does. ageNearest reads a rating no board has for the title (19, which
+// is South Korea's and, on Filipino titles, R-18) as another: "@adult" is
+// the adult rating of the title's own country (the codes marked adult).
+var ageBoards, ageBoardOrder, ageNearest = mustAgeBoards()
 
-func mustAgeBoards() (map[string]ageBoard, []string) {
+func mustAgeBoards() (map[string]ageBoard, []string, map[string]string) {
 	b, err := ageRatingFS.ReadFile(ageRatingDir + "/boards.json")
 	if err != nil {
 		panic(err)
 	}
 	var doc struct {
-		Boards []ageBoard `json:"boards"`
+		Nearest map[string]string `json:"nearest"`
+		Boards  []ageBoard        `json:"boards"`
 	}
 	if err := json.Unmarshal(b, &doc); err != nil {
 		panic(fmt.Errorf("age rating boards: %w", err))
@@ -93,7 +99,12 @@ func mustAgeBoards() (map[string]ageBoard, []string) {
 		out[bd.ID] = bd
 		order = append(order, bd.ID)
 	}
-	return out, order
+	for from, to := range doc.Nearest {
+		if _, chain := doc.Nearest[to]; chain || from == to {
+			panic(fmt.Errorf("age rating boards: nearest %q to %q leads on", from, to))
+		}
+	}
+	return out, order, doc.Nearest
 }
 
 // ageMark is one rating's mark as the web player script takes it: the
@@ -108,6 +119,7 @@ type ageMark struct {
 	Home    []string `json:"home,omitempty"`
 	Ratio   float64  `json:"ratio,omitempty"`
 	Plate   bool     `json:"plate,omitempty"`
+	Adult   bool     `json:"adult,omitempty"`
 }
 
 // ageFile is a mark's file as served (serveAgeMark): the browser keeps it
@@ -236,7 +248,7 @@ func ageMarks(first, base string) map[string]any {
 				}
 				marks = append(marks, ageMark{
 					Board: bd.ID, Src: src, Label: c.Label, Title: title,
-					Aliases: append([]string{c.Code}, c.Aliases...), Home: c.HomeAliases, Ratio: c.Ratio, Plate: c.Plate,
+					Aliases: append([]string{c.Code}, c.Aliases...), Home: c.HomeAliases, Ratio: c.Ratio, Plate: c.Plate, Adult: c.Adult,
 				})
 			}
 		}
@@ -245,5 +257,5 @@ func ageMarks(first, base string) map[string]any {
 	if len(infos) == 0 {
 		return nil
 	}
-	return map[string]any{"boards": infos, "marks": marks}
+	return map[string]any{"boards": infos, "marks": marks, "nearest": ageNearest}
 }

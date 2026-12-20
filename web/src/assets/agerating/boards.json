@@ -1,5 +1,9 @@
 {
  "source": "age-rating-kit 67ad021; the other boards' marks from Wikimedia Commons (see NOTICE)",
+ "nearest": {
+  "19": "@adult",
+  "19+": "@adult"
+ },
  "boards": [
   {
    "id": "us",
@@ -57,6 +61,7 @@
       },
       {
        "code": "nc-17",
+       "adult": true,
        "label": "NC-17",
        "description": "Adults Only",
        "aliases": [
@@ -134,6 +139,26 @@
        "aliases": [
         "tv-ma",
         "tvma"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "nr",
+     "name": "Not rated",
+     "aliases": [],
+     "codes": [
+      {
+       "code": "nr",
+       "label": "NR",
+       "description": "Not rated (BadgARR's own mark)",
+       "aliases": [
+        "nr",
+        "not rated",
+        "unrated",
+        "ur",
+        "tv-nr",
+        "n/r"
        ]
       }
      ]
@@ -225,6 +250,7 @@
       },
       {
        "code": "18",
+       "adult": true,
        "label": "18",
        "description": "Não recomendado para menores de 18 anos",
        "aliases": [
@@ -299,6 +325,7 @@
       },
       {
        "code": "18",
+       "adult": true,
        "label": "18",
        "description": "Suitable only for adults",
        "aliases": [
@@ -377,6 +404,7 @@
       },
       {
        "code": "18",
+       "adult": true,
        "label": "18",
        "description": "Keine Jugendfreigabe",
        "aliases": [
@@ -446,6 +474,7 @@
       },
       {
        "code": "r18-plus",
+       "adult": true,
        "label": "R 18+",
        "description": "Restricted to adults 18 and over",
        "aliases": [
@@ -539,6 +568,7 @@
       },
       {
        "code": "18",
+       "adult": true,
        "label": "18",
        "description": "Niet geschikt voor personen jonger dan 18 jaar",
        "aliases": [
@@ -596,6 +626,7 @@
       },
       {
        "code": "r18-plus",
+       "adult": true,
        "label": "R18+",
        "description": "Restricted to ages 18 and over",
        "aliases": [
@@ -681,6 +712,7 @@
       },
       {
        "code": "r18",
+       "adult": true,
        "label": "R18",
        "description": "Restricted to persons 18 and over",
        "aliases": [
@@ -763,6 +795,7 @@
       },
       {
        "code": "c",
+       "adult": true,
        "label": "C",
        "description": "Adultos de 18 años en adelante",
        "aliases": [
@@ -837,6 +870,7 @@
       },
       {
        "code": "r",
+       "adult": true,
        "label": "R",
        "description": "Restricted to ages 18 and over",
        "aliases": [
@@ -911,6 +945,7 @@
       },
       {
        "code": "18",
+       "adult": true,
        "label": "18",
        "description": "Od lat 18, tylko 23:00–6:00",
        "aliases": [
@@ -989,6 +1024,7 @@
       },
       {
        "code": "18",
+       "adult": true,
        "label": "18",
        "description": "No recomendado para menores de 18 años, solo 21:00–6:00",
        "aliases": [
@@ -1068,6 +1104,7 @@
       },
       {
        "code": "r-18",
+       "adult": true,
        "label": "R-18",
        "description": "Restricted to viewers 18 and older",
        "aliases": [
@@ -1166,15 +1203,18 @@
       },
       {
        "code": "19",
+       "adult": true,
        "label": "19",
        "description": "No one under 19 (청소년관람불가)",
        "aliases": [
-        "19",
-        "19+",
         "청소년관람불가",
         "청소년 관람불가",
         "19세이상관람가",
         "19세 이상 관람가"
+       ],
+       "homeAliases": [
+        "19",
+        "19+"
        ]
       },
       {
@@ -1241,6 +1281,7 @@
       },
       {
        "code": "18",
+       "adult": true,
        "label": "+18",
        "description": "Apta para mayores de 18 años",
        "aliases": [
@@ -1315,6 +1356,7 @@
       },
       {
        "code": "r",
+       "adult": true,
        "label": "R",
        "description": "Restricted to 18 and over",
        "aliases": [
@@ -1571,6 +1613,7 @@
       },
       {
        "code": "k-18",
+       "adult": true,
        "label": "18",
        "description": "Forbidden under 18",
        "aliases": [
@@ -1641,6 +1684,7 @@
       },
       {
        "code": "18",
+       "adult": true,
        "label": "18",
        "description": "Not recommended under 18",
        "aliases": [
@@ -1722,6 +1766,7 @@
       },
       {
        "code": "18",
+       "adult": true,
        "label": "18",
        "description": "18 and over",
        "aliases": [
@@ -1791,6 +1836,7 @@
       },
       {
        "code": "18",
+       "adult": true,
        "label": "18+",
        "description": "Vietato ai minori di 18 anni",
        "aliases": [
@@ -1863,6 +1909,7 @@
       },
       {
        "code": "18",
+       "adult": true,
        "label": "18",
        "description": "18 and over",
        "aliases": [
@@ -1944,6 +1991,7 @@
       },
       {
        "code": "18",
+       "adult": true,
        "label": "18",
        "description": "18 years",
        "aliases": [
@@ -2008,6 +2056,7 @@
       },
       {
        "code": "18",
+       "adult": true,
        "label": "18+",
        "description": "18 and over",
        "aliases": [
@@ -2091,6 +2140,7 @@
       },
       {
        "code": "r18",
+       "adult": true,
        "label": "R18",
        "description": "18 and over",
        "aliases": [
@@ -2155,6 +2205,7 @@
       },
       {
        "code": "m18",
+       "adult": true,
        "label": "M18",
        "description": "Mature 18",
        "aliases": [
@@ -2227,6 +2278,7 @@
       },
       {
        "code": "18",
+       "adult": true,
        "label": "18",
        "description": "18 and over",
        "aliases": [
@@ -2283,6 +2335,7 @@
       },
       {
        "code": "18",
+       "adult": true,
        "label": "18",
        "description": "Adults",
        "aliases": [
@@ -2364,6 +2417,7 @@
       },
       {
        "code": "18",
+       "adult": true,
        "label": "18",
        "description": "18 and over",
        "aliases": [
@@ -2451,6 +2505,7 @@
       },
       {
        "code": "18",
+       "adult": true,
        "label": "18+",
        "description": "18 and over",
        "aliases": [
@@ -2557,6 +2612,7 @@
       },
       {
        "code": "18",
+       "adult": true,
        "label": "18+",
        "description": "18 and over",
        "aliases": [
@@ -2675,6 +2731,7 @@
       },
       {
        "code": "18",
+       "adult": true,
        "label": "18+",
        "description": "18 and over",
        "aliases": [
@@ -2739,6 +2796,7 @@
       },
       {
        "code": "21",
+       "adult": true,
        "label": "21+",
        "description": "21 and over",
        "aliases": [
@@ -2799,6 +2857,7 @@
       },
       {
        "code": "iii",
+       "adult": true,
        "label": "III",
        "description": "18 and over only",
        "aliases": [
@@ -2869,6 +2928,7 @@
       },
       {
        "code": "k18",
+       "adult": true,
        "label": "K18",
        "description": "18 and over",
        "aliases": [
@@ -2926,6 +2986,7 @@
       },
       {
        "code": "c18",
+       "adult": true,
        "label": "C18",
        "description": "Under 18 not allowed (2017 to 2022)",
        "aliases": [
@@ -2980,6 +3041,7 @@
       },
       {
        "code": "18",
+       "adult": true,
        "label": "18",
        "description": "18 and over",
        "aliases": [
@@ -3037,6 +3099,7 @@
       },
       {
        "code": "18",
+       "adult": true,
        "label": "-18",
        "description": "Interdit aux moins de 18 ans",
        "aliases": [
@@ -3139,6 +3202,7 @@
       },
       {
        "code": "a",
+       "adult": true,
        "label": "A",
        "description": "Restricted to adults",
        "aliases": [

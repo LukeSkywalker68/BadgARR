@@ -21,7 +21,7 @@ func TestAgeBoards(t *testing.T) {
 		t.Fatalf("%d age rating boards", len(ageBoards))
 	}
 	us, ok := ageBoards[defaultAgeBoard]
-	if !ok || len(us.Systems) != 2 || us.Systems[0].ID != "mpa" || us.Systems[1].ID != "tv-pg" {
+	if !ok || len(us.Systems) != 3 || us.Systems[0].ID != "mpa" || us.Systems[1].ID != "tv-pg" || us.Systems[2].ID != "nr" {
 		t.Fatalf("the US board: %+v", us)
 	}
 	for id, b := range ageBoards {
@@ -116,7 +116,10 @@ func TestAgeRatingSettings(t *testing.T) {
 	}
 	// "19" means R-18 on Filipino titles only, so it is no name for it
 	// everywhere, and nothing else has home-only names.
-	if r18 == nil || strings.Join(home, ", ") != "ph R-18 19, ph R-18 19+" {
+	// 19 is a name for KMRB 19 on Korean titles and for R-18 on Filipino
+	// ones; elsewhere it is read as 18 (nearest).
+	slices.Sort(home)
+	if r18 == nil || strings.Join(home, ", ") != "kr 19 19, kr 19 19+, ph R-18 19, ph R-18 19+" {
 		t.Errorf("home-only names: %v", home)
 	}
 	if r18 != nil && slices.Contains(r18["aliases"].([]any), any("19")) {
@@ -157,7 +160,7 @@ func TestAgeRatingSettings(t *testing.T) {
 		t.Errorf("Hong Kong's credit: %v", m["title"])
 	}
 	// South Korea's adult rating, by its number or its Korean name.
-	if kr19 == nil || !strings.Contains(kr19["title"].(string), "KMRB") || !slices.Contains(kr19["aliases"].([]any), any("청소년관람불가")) {
+	if kr19 == nil || !strings.Contains(kr19["title"].(string), "KMRB") || !slices.Contains(kr19["aliases"].([]any), any("청소년관람불가")) || slices.Contains(kr19["aliases"].([]any), any("19+")) {
 		t.Errorf("KMRB 19: %v", kr19)
 	}
 	br := opts(RatingIcons{AgeBoard: "br"})["ageMarks"].(map[string]any)
@@ -167,6 +170,32 @@ func TestAgeRatingSettings(t *testing.T) {
 	}
 	if _, ok := opts(RatingIcons{TitleBadges: "off"})["ageMarks"]; ok {
 		t.Error("marks sent with the title page badges off")
+	}
+	// 19 where no board has it for a title reads as the country's adult
+	// rating: one per board at most, NC-17 for the US, South Korea's own 19.
+	if near, _ := am["nearest"].(map[string]any); near["19"] != "@adult" || near["19+"] != "@adult" {
+		t.Errorf("nearest: %v", am["nearest"])
+	}
+	adult := map[string]string{}
+	for _, m := range marks {
+		mm := m.(map[string]any)
+		if mm["adult"] == true {
+			if prev, ok := adult[mm["board"].(string)]; ok {
+				t.Errorf("%s has two adult ratings: %s and %s", mm["board"], prev, mm["label"])
+			}
+			adult[mm["board"].(string)] = mm["label"].(string)
+		}
+	}
+	for board, want := range map[string]string{"us": "NC-17", "kr": "19", "gb": "18", "jp": "R18+", "ph": "R-18", "ca": "R", "in": "A"} {
+		if adult[board] != want {
+			t.Errorf("%s's adult rating: %q, want %q", board, adult[board], want)
+		}
+	}
+	if len(adult) < 35 {
+		t.Errorf("%d boards with an adult rating", len(adult))
+	}
+	if m := byKey["us NR"]; m == nil || !strings.HasPrefix(m["src"].(string), "/__badgarr/age-marks/nr/nr.svg?v=") || !slices.Contains(m["aliases"].([]any), any("not rated")) {
+		t.Errorf("NR: %v", m)
 	}
 	// The script holds the marks' index only, not their files.
 	if js := webPlayerCall(RatingIcons{TitleBadges: "on"}, "S", "true", proxyMarksPath); len(js) > 300<<10 || strings.Contains(js, "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAH") {

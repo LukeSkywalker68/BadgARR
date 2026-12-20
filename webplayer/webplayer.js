@@ -584,8 +584,16 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     var MARK_SRC = /^(https?:\/\/[^\s"'<>?#]+)?\/(__badgarr\/)?age-marks\/[a-z0-9-]+\/[a-z0-9.+-]+\.(svg|png)\?v=[0-9a-f]+$/;
     a.marks.forEach(function (m) {
       if (!m || !has.call(boards, m.board) || typeof m.src !== "string" || !MARK_SRC.test(m.src)) return;
-      add(byKey, m, [m.label].concat(Array.isArray(m.aliases) ? m.aliases : []));
-      add(homeByKey, m, m.home);
+      var home = Array.isArray(m.home) ? m.home : [];
+      // A name for the mark only on its board's titles ("19") is no name for it elsewhere,
+      // also when it is the mark's label or code.
+      var homeKeys = home.map(ageKey);
+      add(byKey, m, [m.label].concat(Array.isArray(m.aliases) ? m.aliases : []).filter(function (n) {
+        return homeKeys.indexOf(ageKey(n)) < 0;
+      }));
+      add(homeByKey, m, home);
+      // "@adult" names each board's adult rating, for a rating read as it (nearest).
+      if (m.adult === true) add(byKey, m, ["@adult"]);
     });
     [byKey, homeByKey].forEach(function (map) {
       Object.keys(map).forEach(function (k) {
@@ -594,7 +602,15 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         });
       });
     });
-    return { byKey: byKey, homeByKey: homeByKey, prefixes: prefixes, boards: boards };
+    // nearest: a rating no board has for a title (19) is read as another
+    // ("@adult": the adult rating of the title's country, by the usual order).
+    var nearest = {};
+    if (a.nearest && typeof a.nearest === "object") {
+      Object.keys(a.nearest).forEach(function (from) {
+        if (typeof a.nearest[from] === "string") nearest[ageKey(from)] = ageKey(a.nearest[from]);
+      });
+    }
+    return { byKey: byKey, homeByKey: homeByKey, prefixes: prefixes, boards: boards, nearest: nearest };
   }
 
   // ageHome tells if a title is a board's own: made in its country, or in
@@ -639,7 +655,12 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         });
       }
     }
-    if (marks.length < 2) return marks[0] || null;
+    if (!marks.length) {
+      // No board has this rating for the title: its nearest common one, once.
+      var near = has.call(AGE.nearest, k) ? AGE.nearest[k] : "";
+      return near && near !== k && !has.call(AGE.nearest, near) ? ageMark(near, title) : null;
+    }
+    if (marks.length < 2) return marks[0];
     var countries = title && Array.isArray(title.countries) ? title.countries : [];
     for (var c = 0; c < countries.length; c++) {
       var cc = ageKey(countries[c]);
