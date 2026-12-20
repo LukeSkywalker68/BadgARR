@@ -317,6 +317,9 @@ type fakeSite struct {
 	fetches   map[string]int
 	reports   []badgekit.SyncReport
 	samples   []badgekit.Sample
+	logs      []badgekit.LogEntry
+	logsCode  int // the logs endpoint answers this status (0: 200)
+	paused    bool
 }
 
 func newFakeSite(t *testing.T) *fakeSite {
@@ -373,9 +376,18 @@ func (s *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("ETag", `"`+s.revision+`"`)
 		reply(http.StatusOK, map[string]any{
-			"format": 1, "badgarr": "0.2.0", "url": "http://badgarr.test", "server": server, "locked": s.locked, "checkSeconds": 600,
+			"format": 1, "badgarr": "0.2.0", "url": "http://badgarr.test", "server": server, "locked": s.locked, "checkSeconds": 600, "paused": s.paused,
 			"profile": map[string]any{"id": 1, "name": "Prism"}, "revision": s.revision, "apply": s.apply,
 		})
+	case r.Method == http.MethodPost && r.URL.Path == "/sync/bgr_good/logs":
+		if s.logsCode != 0 {
+			w.WriteHeader(s.logsCode)
+			return
+		}
+		var rep badgekit.LogReport
+		_ = json.NewDecoder(r.Body).Decode(&rep)
+		s.logs = append(s.logs, rep.Entries...)
+		reply(http.StatusOK, map[string]string{"message": "Thanks."})
 	case r.Method == http.MethodPost && r.URL.Path == "/sync/bgr_good/samples":
 		var rep badgekit.SamplesReport
 		_ = json.NewDecoder(r.Body).Decode(&rep)

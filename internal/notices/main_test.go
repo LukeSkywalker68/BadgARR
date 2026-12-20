@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"os"
 	"path/filepath"
 	"strings"
@@ -69,5 +70,63 @@ func TestRender(t *testing.T) {
 	})
 	if strings.Count(out, "\nMIT\n") != 1 || !strings.Contains(out, "a v1 (website, Silo plug-in)\nb v2 (Silo plug-in)\n\nMIT\n") || !strings.Contains(out, "c (web pages)\n\nOFL\n") {
 		t.Errorf("render:\n%s", out)
+	}
+}
+
+// The command checks the notices without changing them.
+func TestMainChecks(t *testing.T) {
+	root := filepath.Join("..", "..")
+	if _, err := os.Stat(filepath.Join(root, "web", "node_modules")); err != nil {
+		t.Skip("web/node_modules is not installed (npm ci in web)")
+	}
+	before, _ := os.ReadFile(filepath.Join(root, noticesFile))
+	old, oldFlags := os.Args, flag.CommandLine
+	defer func() { os.Args, flag.CommandLine = old, oldFlags }()
+	// main defines its flags: on a fresh set, so the test can run again.
+	os.Args, flag.CommandLine = []string{"notices", "-root", root}, flag.NewFlagSet("notices", flag.ExitOnError)
+	main() // exits on a difference
+	after, _ := os.ReadFile(filepath.Join(root, noticesFile))
+	if string(before) != string(after) {
+		t.Error("checking changed the file")
+	}
+}
+
+// The generator stops with a reason when a dependency cannot be read.
+func TestGenerateFailures(t *testing.T) {
+	// Not a Go module: go list fails.
+	if _, err := generate(t.TempDir()); err == nil {
+		t.Error("a folder without Go code gave notices")
+	}
+	web := t.TempDir()
+	write := func(name, body string) {
+		t.Helper()
+		p := filepath.Join(web, filepath.FromSlash(name))
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := npmPackages(web); err == nil {
+		t.Error("no package-lock.json was accepted")
+	}
+	write("package-lock.json", "{not json")
+	if _, err := npmPackages(web); err == nil || !strings.Contains(err.Error(), "package-lock.json") {
+		t.Errorf("an unreadable lock: %v", err)
+	}
+	write("package-lock.json", `{"packages":{"":{},"node_modules/lib":{"version":"1.0.0"},"node_modules/tool":{"version":"2.0.0","dev":true}}}`)
+	if _, err := npmPackages(web); err == nil || !strings.Contains(err.Error(), "npm ci") {
+		t.Errorf("no node_modules: %v", err)
+	}
+	write("node_modules/lib/index.js", "")
+	if _, err := npmPackages(web); err == nil || !strings.Contains(err.Error(), "lib: no licence file") {
+		t.Errorf("a package without a licence: %v", err)
+	}
+	write("node_modules/lib/LICENSE", "MIT")
+	got, err := npmPackages(web)
+	if err != nil || len(got) != 1 || got[0].name != "lib" || got[0].licence != "MIT" {
+		t.Errorf("one package (the build tool left out): %v %+v", err, got)
+	}
+	if _, err := licenceText(filepath.Join(web, "missing")); err == nil {
+		t.Error("a missing folder was read")
 	}
 }

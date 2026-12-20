@@ -24,6 +24,22 @@ type fakeSiloAuth struct {
 	profiles  []string // X-Profile-Id on admin calls
 	saved     map[string]any
 	deleted   []string
+	// Failure modes (silosignin_more_test.go).
+	startStatus int    // the code start answers this status
+	badStart    bool   // the code start answers no usable code
+	pollStatus  string // the poll answers this status
+	pollCode    int    // the poll answers this HTTP status
+	noTokens    bool   // an approval comes without a session
+	loginStatus int    // the password sign-in answers this status
+	noToken     bool   // the password sign-in answers no session
+	mustChange  bool   // the account must change its password
+	mainPin     bool   // the main profile has a PIN
+	keyStatus   int    // making an API key answers this status
+	pluginsCode int    // listing plug-ins answers this status
+	pluginOff   bool   // the BadgARR plug-in is turned off
+	paged       bool   // the plug-in list comes in two pages
+	cancels     int
+	notJSON     bool // every answer is a web page
 }
 
 func newFakeSiloAuth(t *testing.T) *fakeSiloAuth {
@@ -52,6 +68,11 @@ func (f *fakeSiloAuth) serve(w http.ResponseWriter, r *http.Request) {
 	if b, _ := io.ReadAll(r.Body); len(b) > 0 {
 		json.Unmarshal(b, &body)
 	}
+	if f.notJSON {
+		w.Header().Set("Content-Type", "text/html")
+		io.WriteString(w, "<html>not Silo</html>")
+		return
+	}
 	auth := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	admin := strings.HasPrefix(r.URL.Path, "/api/v2/admin/") || r.URL.Path == "/api/v2/api-keys"
 	if admin {
@@ -62,6 +83,10 @@ func (f *fakeSiloAuth) serve(w http.ResponseWriter, r *http.Request) {
 		f.profiles = append(f.profiles, r.Header.Get("X-Profile-Id"))
 	}
 	switch {
+	case r.Method == "POST" && r.URL.Path == "/api/v2/auth/device/start" && f.startStatus != 0:
+		answer(f.startStatus, map[string]any{"title": "Not here"})
+	case r.Method == "POST" && r.URL.Path == "/api/v2/auth/device/start" && f.badStart:
+		answer(200, map[string]any{"device_code": "dev-secret", "user_code": "12"})
 	case r.Method == "POST" && r.URL.Path == "/api/v2/auth/device/start":
 		answer(200, map[string]any{"device_code": "dev-secret", "user_code": "4821-7730", "verification_uri": f.srv.URL + "/activate",
 			"verification_uri_complete": f.srv.URL + "/activate?code=48217730", "expires_in": 900, "interval": 5})
@@ -69,6 +94,12 @@ func (f *fakeSiloAuth) serve(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case body["device_code"] != "dev-secret":
 			answer(404, map[string]any{"detail": "No such request."})
+		case f.pollCode != 0:
+			answer(f.pollCode, map[string]any{"detail": strings.Repeat("Silo is restarting. ", 20)})
+		case f.pollStatus != "":
+			answer(200, map[string]any{"status": f.pollStatus})
+		case f.approved && f.noTokens:
+			answer(200, map[string]any{"status": "approved"})
 		case f.consumed:
 			answer(200, map[string]any{"status": "consumed"})
 		case f.approved:
@@ -78,24 +109,45 @@ func (f *fakeSiloAuth) serve(w http.ResponseWriter, r *http.Request) {
 			answer(200, map[string]any{"status": "pending", "poll_after": 5, "opened": true})
 		}
 	case r.Method == "POST" && r.URL.Path == "/api/v2/auth/device/cancel":
+		f.cancels++
 		answer(204, nil)
 	case r.Method == "POST" && r.URL.Path == "/api/v2/auth/login":
+		if f.loginStatus != 0 {
+			answer(f.loginStatus, map[string]any{"detail": "No."})
+			return
+		}
 		if body["username"] != "admin" || body["password"] != "right-pass" {
 			answer(401, map[string]any{"detail": "Invalid credentials."})
 			return
 		}
-		answer(200, f.tokens("access-password"))
+		if f.noToken {
+			answer(200, map[string]any{})
+			return
+		}
+		tok := f.tokens("access-password")
+		tok["user"].(map[string]any)["password_change_required"] = f.mustChange
+		answer(200, tok)
 	case r.Method == "POST" && r.URL.Path == "/api/v2/auth/logout":
 		f.loggedOut = append(f.loggedOut, auth)
 		answer(204, nil)
 	case r.Method == "GET" && r.URL.Path == "/api/v2/profiles":
-		answer(200, map[string]any{"items": []any{map[string]any{"id": "kid", "is_primary": false, "has_pin": true}, map[string]any{"id": "main", "is_primary": true, "has_pin": false}}})
+		answer(200, map[string]any{"items": []any{map[string]any{"id": "kid", "is_primary": false, "has_pin": true}, map[string]any{"id": "main", "is_primary": true, "has_pin": f.mainPin}}})
 	case r.Method == "GET" && r.URL.Path == "/api/v2/admin/plugins/installations":
+		if f.pluginsCode != 0 {
+			answer(f.pluginsCode, map[string]any{"detail": "No."})
+			return
+		}
 		items := []any{map[string]any{"id": "other", "plugin_id": "community.other", "enabled": true}}
+		if f.paged && r.URL.Query().Get("cursor") == "" {
+			answer(200, map[string]any{"items": items, "page": map[string]any{"has_more": true, "next_cursor": "p2"}})
+			return
+		}
 		if !f.noPlugin {
-			items = append(items, map[string]any{"id": "inst-7", "plugin_id": pluginID, "enabled": true, "version": "0.9.23"})
+			items = append(items, map[string]any{"id": "inst-7", "plugin_id": pluginID, "enabled": !f.pluginOff, "version": "0.9.23"})
 		}
 		answer(200, map[string]any{"items": items, "page": map[string]any{"has_more": false}})
+	case r.Method == "POST" && r.URL.Path == "/api/v2/api-keys" && f.keyStatus != 0:
+		answer(f.keyStatus, map[string]any{"detail": "No keys for you."})
 	case r.Method == "POST" && r.URL.Path == "/api/v2/api-keys":
 		answer(201, map[string]any{"id": "key-1", "key": "sa_plugin_key", "label": body["label"]})
 	case r.Method == "DELETE" && r.URL.Path == "/api/v2/api-keys/key-1":
@@ -111,6 +163,14 @@ func (f *fakeSiloAuth) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		answer(404, map[string]any{"detail": "Not found."})
 	}
+}
+
+// clear puts the fake Silo's answers back to a working Silo.
+func (f *fakeSiloAuth) clear() {
+	f.approved, f.consumed, f.role, f.noPlugin, f.failSave = false, false, "admin", false, false
+	f.startStatus, f.badStart, f.pollStatus, f.pollCode, f.noTokens = 0, false, "", 0, false
+	f.loginStatus, f.noToken, f.mustChange, f.mainPin = 0, false, false, false
+	f.keyStatus, f.pluginsCode, f.pluginOff, f.paged, f.notJSON, f.cancels = 0, 0, false, false, false, 0
 }
 
 // set changes the fake Silo's answers.
