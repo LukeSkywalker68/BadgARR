@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 	"io"
+	"log/slog"
 	"math"
 	"net/http"
 	"strconv"
@@ -376,7 +377,10 @@ func (a *App) saveProfile(w http.ResponseWriter, r *http.Request, u *User) {
 			return
 		}
 		p.ID = id
-	} else if n, err := a.store.CountProfiles(r.Context(), u.ID); err != nil || n >= maxProfiles {
+	} else if n, err := a.store.CountProfiles(r.Context(), u.ID); err != nil {
+		profileNotSaved(w, u, err)
+		return
+	} else if n >= maxProfiles {
 		writeError(w, http.StatusConflict, errTooManyProfiles)
 		return
 	}
@@ -387,7 +391,7 @@ func (a *App) saveProfile(w http.ResponseWriter, r *http.Request, u *User) {
 			return
 		}
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, err)
+			profileNotSaved(w, u, err)
 			return
 		}
 		if err := keepImages(&p.Data, stored.Data); err != nil {
@@ -409,10 +413,17 @@ func (a *App) saveProfile(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
+		profileNotSaved(w, u, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, p)
+}
+
+// profileNotSaved answers a save the database failed: 500 in plain words,
+// the database's own in BadgARR's log.
+func profileNotSaved(w http.ResponseWriter, u *User, err error) {
+	slog.Error("profiles: not saved", "user", u.ID, "err", err)
+	writeError(w, http.StatusInternalServerError, errors.New("BadgARR could not save the profile; try again in a moment"))
 }
 
 func (a *App) deleteProfile(w http.ResponseWriter, r *http.Request, u *User) {

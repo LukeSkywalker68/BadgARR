@@ -100,3 +100,29 @@ func TestFavoriteFailures(t *testing.T) {
 		t.Errorf("database failure: %d %v", st, out)
 	}
 }
+
+// Saving a profile: a database failure answers 500 in plain words, never
+// "you have 50 profiles"; having 50 still says so.
+func TestProfileSaveFailures(t *testing.T) {
+	h := newHarness(t)
+	c := newClient()
+	h.signIn(c, "owner@x.test")
+	for i := 0; i < maxProfiles; i++ {
+		h.app.store.db.Exec(`INSERT INTO profiles (user_id, name, pack_url, pack_name, data, updated_at, created_at) VALUES (1, ?, '', '', '{}', 1, 1)`, "P"+strconv.Itoa(i))
+	}
+	body := `{"name":"One more","data":{"assignments":[]}}`
+	if st, out := h.do(c, "POST", "/api/profiles", body, true); st != 409 || !strings.Contains(out["error"].(string), "you have 50 profiles") {
+		t.Errorf("at the limit: %d %v", st, out)
+	}
+	h.app.store.db.Exec(`DROP TABLE profiles`)
+	for _, path := range []string{"/api/profiles", "/api/profiles/1"} {
+		method := "POST"
+		if path != "/api/profiles" {
+			method = "PUT"
+		}
+		st, out := h.do(c, method, path, body, true)
+		if msg, _ := out["error"].(string); st != 500 || strings.Contains(msg, "SQL") || strings.Contains(msg, "50 profiles") || !strings.Contains(msg, "could not save the profile") {
+			t.Errorf("%s %s with the database failing: %d %v", method, path, st, out)
+		}
+	}
+}
