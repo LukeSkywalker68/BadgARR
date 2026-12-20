@@ -18,6 +18,9 @@ export function kometaURL(l: KometaLogo, kind: "logo" | "badge" | "thumb"): stri
   return RAW + l.set + dir + encodeURIComponent(l.name) + ".png";
 }
 
+/** isKometaURL says whether an image is one of Kometa's (from this set). */
+export const isKometaURL = (url: string) => url.startsWith(RAW);
+
 /** kometaKey compares names the way people write them: no case, accents or
  * punctuation, "&" as "and", and "+" kept (Apple TV is not Apple TV+). */
 export function kometaKey(s: string): string {

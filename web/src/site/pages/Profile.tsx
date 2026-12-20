@@ -15,7 +15,7 @@ import { artSrc, fallback, isMade, plateOf, useArtRedraw } from "../art";
 import type { Made } from "../maker/MakeBadge";
 import type { ManyItem } from "../maker/MakeMany";
 import type { Design } from "../maker/draw";
-import { kometaFind, kometaURL } from "../maker/kometa";
+import { isKometaURL, kometaFind, kometaURL } from "../maker/kometa";
 import type { Part } from "../maker/PackStyle";
 
 // The badge maker loads only when it is opened (with its fonts).
@@ -196,9 +196,12 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
       if (!imageURL) delete next[target];
       else if (!cur[target] || cur[target].imageURL !== imageURL) {
         const c = choices.find((x) => x.imageURL === imageURL);
+        // The value's own Kometa logo (a row's Kometa choice).
+        const l = kometaFind(target.slice(0, target.indexOf("|")), target.slice(target.indexOf("|") + 1));
+        const k = l && kometaURL(l, "badge") === imageURL ? { target, name: l.name + " (Kometa)", imageURL } : null;
         // A badge made for another value can go here too.
         const m = Object.values(cur).find((a) => a.imageURL === imageURL);
-        next[target] = c ? { target, name: c.name, imageURL, plate: c.plate } : m ? { ...m, target } : cur[target];
+        next[target] = c ? { target, name: c.name, imageURL, plate: c.plate } : k ? k : m ? { ...m, target } : cur[target];
       }
       return next;
     });
@@ -269,6 +272,22 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
         const [badge, key] = [id.slice(0, id.indexOf("|")), id.slice(id.indexOf("|") + 1)];
         const l = kometaFind(badge, key);
         if (l && !cur[id]) next[id] = { target: id, name: l.name + " (Kometa)", imageURL: kometaURL(l, "badge") };
+      }
+      return next;
+    });
+    touched();
+  };
+  /** switchKometa replaces the badges of values Kometa has a logo for (made
+   * ones or the pack's) with Kometa's, once the person says so. */
+  const switchKometa = (badge: string, ids: string[]) => {
+    const made = ids.filter((id) => isMade(assigned[id]?.imageURL || "")).length;
+    const what = [made ? `${made} you made` : "", ids.length - made ? `${ids.length - made} from the pack` : ""].filter(Boolean).join(" and ");
+    if (!confirm(`Switch ${ids.length} ${kit.badges[badge] || badge} badge${ids.length === 1 ? "" : "s"} to Kometa's logos? The ${what} are replaced in this profile. Nothing changes in Silo until you press Save changes.`)) return;
+    setAssigned((cur) => {
+      const next = { ...cur };
+      for (const id of ids) {
+        const l = kometaFind(badge, id.slice(id.indexOf("|") + 1));
+        if (l) next[id] = { target: id, name: l.name + " (Kometa)", imageURL: kometaURL(l, "badge") };
       }
       return next;
     });
@@ -447,7 +466,7 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
             onMake={(id, t) => setMaking({ id, label: t.label || t.key, text: textOf(t), parts: partsOf(t.badge, t) })}
             onMakeMany={makeMany} onRecolour={recolourMade} counts={counts}
             onUsePack={(ids) => ids.forEach((id) => setValue(id, suggested[id][0]))}
-            onUseKometa={useKometa}
+            onUseKometa={useKometa} onSwitchKometa={switchKometa}
             badgeOn={badgeOn} onBadgeOn={onBadgeOn} enableBadges={opts.enableBadges}
             imageOnly={imageOnly} onImageOnly={(badge, on) => (setImageOnly((cur) => (on ? [...cur.filter((b) => b !== badge), badge] : cur.filter((b) => b !== badge))), touched())}
             placeOf={placeOf} onPlace={(badge, pos) => (setPositions((p) => ({ ...p, [badge]: pos })), touched())} />
@@ -490,12 +509,13 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
   );
 }
 
-function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look, onMake, onMakeMany, onRecolour, counts, imageOnly, onImageOnly, onUsePack, onUseKometa, badgeOn, onBadgeOn, enableBadges }: {
+function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look, onMake, onMakeMany, onRecolour, counts, imageOnly, onImageOnly, onUsePack, onUseKometa, onSwitchKometa, badgeOn, onBadgeOn, enableBadges }: {
   kit: Kit; assigned: Record<string, Assignment>; suggested: Record<string, string[]>; look: Look | null;
   counts: Record<string, LibraryValue>;
   imageOnly: string[]; onImageOnly: (badge: string, on: boolean) => void;
   onUsePack: (targets: string[]) => void;
   onUseKometa: (targets: string[]) => void;
+  onSwitchKometa: (badge: string, targets: string[]) => void;
   badgeOn: Record<string, boolean>; onBadgeOn: (badge: string, on: boolean | undefined) => void; enableBadges: boolean;
   onMake: (target: string, t: Kit["targets"][number]) => void;
   onMakeMany: (badge: string, ts: Kit["targets"]) => void;
@@ -544,6 +564,18 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
                 </button>
               );
             })()}
+            {(badge === "studio" || badge === "network") && (() => {
+              // Values with a badge (made or the pack's) that Kometa has a logo for.
+              const ids = list.filter((t) => {
+                const a = assigned[badge + "|" + t.key];
+                return a && !isKometaURL(a.imageURL) && kometaFind(badge, t.key);
+              }).map((t) => badge + "|" + t.key);
+              return ids.length > 0 && (
+                <button className="btn sm ghost" onClick={() => onSwitchKometa(badge, ids)} title="Replace these values' badges (made or from the pack) with Kometa's logo badges">
+                  Switch to Kometa's {ids.length}
+                </button>
+              );
+            })()}
             {missing(list).length > 0 && (
               <button className="btn sm" onClick={() => onMakeMany(badge, missing(list))} title="Make the badges this pack lacks, in its style">
                 Make the {missing(list).length} missing
@@ -578,6 +610,8 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
               const sug = new Set(suggested[id] || []);
               const good = choices.filter((c) => sug.has(c.imageURL)), rest = choices.filter((c) => !sug.has(c.imageURL));
               const known = cur && !isMade(cur.imageURL) && !choices.some((c) => c.imageURL === cur.imageURL);
+              const kl = badge === "studio" || badge === "network" ? kometaFind(badge, t.key) : null;
+              const kometa = kl ? kometaURL(kl, "badge") : "";
               return (
                 <div className="vrow" key={id}>
                   <span className="vkey" title={t.label || t.key}>
@@ -597,6 +631,7 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
                     {good.length > 0 && <optgroup label="Matches this value">{good.map((c, i) => <option key={i} value={c.imageURL}>{c.name}</option>)}</optgroup>}
                     {made.length > 0 && <optgroup label="Made by you">{made.map((c, i) => <option key={i} value={c.imageURL}>{c.name}</option>)}</optgroup>}
                     {rest.length > 0 && <optgroup label="Other badges in the pack">{rest.map((c, i) => <option key={i} value={c.imageURL}>{c.name}</option>)}</optgroup>}
+                    {kl && cur?.imageURL !== kometa && <optgroup label="Kometa's logo"><option value={kometa}>{kl.name} (Kometa)</option></optgroup>}
                   </select>
                   <button className="btn ghost sm vmake" onClick={() => onMake(id, t)} title={(!cur ? "Make a badge for " : isMade(cur.imageURL) ? "Edit the badge made for " : "Edit this badge for ") + (t.label || t.key)}>
                     {cur ? "Edit" : "Make"}
