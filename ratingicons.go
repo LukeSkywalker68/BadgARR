@@ -83,11 +83,12 @@ type RatingIcons struct {
 	// chip line, the same way (the badge row's size when unset, as they
 	// shared it before).
 	ChipSize float64 `json:"chipSize"`
-	// AgeBoard is the country whose age ratings Silo shows, which picks the
-	// official marks the age rating badge shows there (agerating.go): "us"
-	// (the default), "br", "gb", "de"... A rating with no mark shows the
-	// image of the profile's Age rating badge when that badge is on, else
-	// Silo's own chip.
+	// AgeBoard is the country put first for age ratings (agerating.go): "us"
+	// by default. The age rating badge shows the official mark of whichever
+	// country's board has the rating; one several boards share (16, PG)
+	// goes to the title's production country, then its original language,
+	// then this one. A rating with no mark shows the image of the profile's
+	// Age rating badge when that badge is on, else Silo's own chip.
 	AgeBoard string `json:"ageBoard"`
 
 	// Posters sets Silo's poster rating badges; off leaves them as they are.
@@ -224,7 +225,7 @@ func (ri *RatingIcons) check() error {
 		ri.AgeBoard = defaultAgeBoard
 	}
 	if _, ok := ageBoards[ri.AgeBoard]; !ok {
-		return fmt.Errorf("unknown age rating board %q", ri.AgeBoard)
+		return fmt.Errorf("unknown age rating country %q", ri.AgeBoard)
 	}
 	if ri.Positions == nil {
 		ri.Positions = map[string]string{}
@@ -490,10 +491,7 @@ func (a *App) ratingIconsAddon(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	h := w.Header()
-	h.Set("Content-Type", "text/javascript; charset=utf-8")
-	h.Set("Cache-Control", "no-store")
-	_, _ = io.WriteString(w, script)
+	serveScript(w, r, script)
 }
 
 // ratingIconsScript writes the add-on. Its version changes with every save,

@@ -80,8 +80,9 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
 - **Placement**: put each group of badges in a corner or on an edge of the poster.
 - **Badges on title pages**: in Silo's web player, the year and runtime become badges with a
   calendar and a clock, the age rating its official mark (MPA, TV Parental Guidelines, ClassInd,
-  BBFC, FSK and more, for the country your Silo's ratings come from; a rating with no mark uses
-  your profile's Age rating badge image when that badge is on), and right above the ratings
+  BBFC, FSK, MTRCB and more: every country's, with the title's own country deciding a rating
+  several share; a rating with no mark uses your profile's Age rating badge image when that badge
+  is on), and right above the ratings
   sit the badge images your profile gives the title's values (4K DV, Atmos, its studio or
   network), the same ones your posters use; Silo's 2160P and DD+ ATMOS chips step aside for
   them. Show or hide them, and size the year, rating and runtime and the badge row each on its own
@@ -119,7 +120,10 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
 
 ### Silo plug-in
 
-- **Set up once**: paste a BadgARR key and a Silo API key, and you are never asked again.
+- **Sign in to Silo from BadgARR**, like Silo's apps: approve a code (or scan its QR code) on Silo's
+  activate page, or use your Silo administrator's password. BadgARR sets the plug-in up and signs
+  out again, keeping neither.
+- **Set up once**: or paste a BadgARR key and a Silo API key by hand, and you are never asked again.
 - **Syncs by itself** every minute: uploads the images, sets the badge size and rating badges,
   and removes images it no longer uses.
 - **No keys? Pair instead** with two short codes, using Silo's own device sign-in.
@@ -323,7 +327,12 @@ docker exec badgarr /badgarr two-step-off you@example.com
    Every release updates it. The release's own copy,
    `https://github.com/LukeSkywalker68/BadgARR/releases/latest/download/repository.json`, works
    too. Add only one of them.
-2. **Set it up once.** On BadgARR's **Settings** page, under **Silo servers**, press **Add a server with a key**, pick
+2. **Sign in to Silo from BadgARR.** On **Connections**, press **Add a Silo server** › **Sign in to Silo**,
+   enter your Silo's address and approve the code BadgARR shows on Silo's activate page (or use
+   your Silo administrator's password). BadgARR makes the keys, saves them in the plug-in's
+   settings and signs out.
+
+   **Or set it up once by hand.** On BadgARR's **Settings** page, under **Silo servers**, press **Add a server with a key**, pick
    a profile and copy the **BadgARR key**. In Silo, make an API key for an administrator account.
    Paste both in the plug-in's settings (**Admin › Plugins › BadgARR › Set up once**) and save.
    The same form has **Allow badge images from private addresses**: leave it off unless your
@@ -594,7 +603,8 @@ and does not re-host them.
 - Age rating marks: from [age-rating-kit](https://mrcanelas.github.io/age-rating-kit) by
   mrcanelas (MIT for its rating tables), which takes them from Wikimedia Commons. The marks are
   trademarks of their rating bodies, keep the licence of their Commons files and are not under
-  BadgARR's MIT licence; Brazilian ratings: ClassInd / SNJ–DJCTQ. See
+  BadgARR's MIT licence. The Philippine (MTRCB) marks come from Wikimedia Commons, public domain
+  as works of the Philippine government; Brazilian ratings: ClassInd / SNJ–DJCTQ. See
   `web/src/assets/agerating/NOTICE`.
 - Pack badges and FR's streaming logos are not bundled: the one you pick is downloaded from its
   creator's site into your badge.

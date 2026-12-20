@@ -25,7 +25,7 @@
 //   badge (Resolution + HDR...) stands for its parts, as on posters. On
 //   Silo's chip line, the year and runtime become badges with a calendar
 //   and a clock, the age rating its rating board's official mark (from
-//   age-rating-kit, for the country chosen on BadgARR's Rating Icons page),
+//   age-rating-kit, for the countries chosen on BadgARR's Rating Icons page),
 //   else the image of the profile's Age rating badge when that badge is on,
 //   else Silo's own chip stays, and Silo's
 //   resolution, HDR and audio chips step aside for the badges that show
@@ -40,7 +40,8 @@
 // the look ("row" or "reception"), titleBadges (false turns the badges off),
 // badgeSize and chipSize (the badge row's and the year, rating and runtime
 // badges' heights in Silo's chip heights), BadgARR's own icons as data: URIs
-// and ageMarks (the age rating board's marks, as agerating.go writes them).
+// and ageMarks (the chosen age rating boards' marks, as agerating.go writes
+// them).
 function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   "use strict";
   var KEY = "silo-rating-icons:settings";
@@ -134,6 +135,11 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         ratings: Array.isArray(body.ratings) ? body.ratings : [],
         sources: Array.isArray(body.rating_sources) ? body.rating_sources : [],
         values: badgeValues(body),
+        // What picks between age rating boards (ageMark).
+        countries: Array.isArray(body.countries) ? body.countries.filter(function (c) {
+          return typeof c === "string";
+        }) : [],
+        lang: typeof body.original_language === "string" ? body.original_language : "",
       });
     } else if (what.config) {
       var doc = badgeDoc(body.defaults);
@@ -536,43 +542,88 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     return s.trim().toLowerCase().replace(/[_/]+/g, " ").replace(/\s+/g, " ");
   }
 
+  // ageIndex reads the chosen boards' marks (agerating.go): each rating's
+  // names lead to its marks, one per board, in the boards' order.
   function ageIndex(a) {
-    if (!a || !Array.isArray(a.marks)) return null;
-    var byKey = {};
-    a.marks.forEach(function (m) {
-      if (!m || typeof m.src !== "string" || m.src.indexOf("data:image/svg+xml;base64,") !== 0) return;
-      [m.label].concat(Array.isArray(m.aliases) ? m.aliases : []).forEach(function (al) {
-        var k = ageKey(al);
-        if (k && !Object.prototype.hasOwnProperty.call(byKey, k)) byKey[k] = m;
+    if (!a || !Array.isArray(a.marks) || !Array.isArray(a.boards)) return null;
+    var has = Object.prototype.hasOwnProperty;
+    var boards = {}, order = {}, prefixes = [];
+    a.boards.forEach(function (b, i) {
+      if (!b || typeof b.id !== "string" || has.call(boards, b.id)) return;
+      boards[b.id] = {
+        credit: typeof b.credit === "string" ? b.credit : "",
+        languages: (Array.isArray(b.languages) ? b.languages : []).map(ageKey),
+      };
+      order[b.id] = i;
+      (Array.isArray(b.prefixes) ? b.prefixes : []).forEach(function (p) {
+        p = ageKey(p);
+        if (p) prefixes.push({ p: p, board: b.id });
       });
     });
-    var prefixes = (Array.isArray(a.prefixes) ? a.prefixes : []).map(ageKey).filter(Boolean);
+    // "Rated R" names no board.
+    prefixes.push({ p: "rated", board: "" });
     // The longest first, so "us tv" goes before "us".
     prefixes.sort(function (x, y) {
-      return y.length - x.length;
+      return y.p.length - x.p.length;
     });
-    return { byKey: byKey, prefixes: prefixes, credit: typeof a.credit === "string" ? a.credit : "" };
+    var byKey = {};
+    a.marks.forEach(function (m) {
+      if (!m || !has.call(boards, m.board) || typeof m.src !== "string" || m.src.indexOf("data:image/svg+xml;base64,") !== 0) return;
+      [m.label].concat(Array.isArray(m.aliases) ? m.aliases : []).forEach(function (al) {
+        var k = ageKey(al);
+        if (!k) return;
+        var list = has.call(byKey, k) ? byKey[k] : (byKey[k] = []);
+        // One mark per board and name: the board's first (a film mark
+        // before a TV one with the same name).
+        if (!list.some(function (x) { return x.board === m.board; })) list.push(m);
+      });
+    });
+    Object.keys(byKey).forEach(function (k) {
+      byKey[k].sort(function (x, y) {
+        return order[x.board] - order[y.board];
+      });
+    });
+    return { byKey: byKey, prefixes: prefixes, boards: boards };
   }
 
-  // ageMark is the mark for a rating's text, also after the board's or the
+  // ageMark is the mark for a rating's text, also after a board's or a
   // country's name before it ("FSK 16", "BR-14", "Rated R"); null if none.
-  function ageMark(text) {
+  // A rating several boards share (16, PG) goes to the title's production
+  // country, then the language of its country's titles, then the order the
+  // boards were chosen in.
+  function ageMark(text, title) {
     if (!AGE) return null;
+    var has = Object.prototype.hasOwnProperty;
     var k = ageKey(text);
-    var has = function (key) {
-      return Object.prototype.hasOwnProperty.call(AGE.byKey, key) ? AGE.byKey[key] : null;
-    };
-    if (has(k)) return has(k);
-    for (var i = 0; i < AGE.prefixes.length; i++) {
-      var p = AGE.prefixes[i];
-      if (k.length <= p.length || k.indexOf(p) !== 0) continue;
-      var rest = k.slice(p.length);
-      // A separator after the name, or a number right after it ("FSK16").
-      if (!/^[\s:-]/.test(rest) && !(/^\d/.test(rest) && /[a-z]$/.test(p))) continue;
-      var m = has(rest.replace(/^[\s:-]+/, ""));
-      if (m) return m;
+    var marks = has.call(AGE.byKey, k) ? AGE.byKey[k] : [];
+    if (!marks.length) {
+      for (var i = 0; i < AGE.prefixes.length && !marks.length; i++) {
+        var p = AGE.prefixes[i].p;
+        if (k.length <= p.length || k.indexOf(p) !== 0) continue;
+        var rest = k.slice(p.length);
+        // A separator after the name, or a number right after it ("FSK16").
+        if (!/^[\s:-]/.test(rest) && !(/^\d/.test(rest) && /[a-z]$/.test(p))) continue;
+        rest = rest.replace(/^[\s:-]+/, "");
+        var board = AGE.prefixes[i].board;
+        marks = (has.call(AGE.byKey, rest) ? AGE.byKey[rest] : []).filter(function (m) {
+          return !board || m.board === board;
+        });
+      }
     }
-    return null;
+    if (marks.length < 2) return marks[0] || null;
+    var countries = title && Array.isArray(title.countries) ? title.countries : [];
+    for (var c = 0; c < countries.length; c++) {
+      var cc = ageKey(countries[c]);
+      if (cc === "uk") cc = "gb";
+      for (var j = 0; j < marks.length; j++) if (marks[j].board === cc) return marks[j];
+    }
+    var lang = title ? ageKey(title.lang) : "";
+    if (lang) {
+      for (var l = 0; l < marks.length; l++) {
+        if (AGE.boards[marks[l].board].languages.indexOf(lang) >= 0) return marks[l];
+      }
+    }
+    return marks[0];
   }
 
   function chipIcon(kind) {
@@ -626,7 +677,8 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       n.appendChild(document.createTextNode(text));
     }
     n.setAttribute("data-badgarr-chip", kind);
-    n.title = CHIP_NAMES[kind] + ": " + (mark ? mark.title + (AGE.credit ? " (" + AGE.credit + ")" : "") : text);
+    var credit = mark && AGE.boards[mark.board].credit;
+    n.title = CHIP_NAMES[kind] + ": " + (mark ? mark.title + (credit ? " (" + credit + ")" : "") : text);
     return n;
   }
 
@@ -663,7 +715,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         // with neither (NR, another country...), Silo's chip stays.
         var mark = null, ref = "";
         if (rating && text === rating) {
-          mark = ageMark(text);
+          mark = ageMark(text, data);
           if (mark && mark.failed) mark = null;
           if (!mark && ratings && ratings.enabled) ref = imageFor(ratings, text);
           if (failedRefs[ref]) ref = "";

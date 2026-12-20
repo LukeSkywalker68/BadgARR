@@ -179,6 +179,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
   const badgeSize = ri.badgeSize && ri.badgeSize >= 0.8 && ri.badgeSize <= 2 ? ri.badgeSize : 1;
   const chipSize = ri.chipSize && ri.chipSize >= 0.8 && ri.chipSize <= 2 ? ri.chipSize : badgeSize;
   const board = ageBoard(ri.ageBoard);
+  const commons = AGE_BOARDS.find((b) => b.from)?.from;
   const posterBadges = iconPosterBadges(ri, dir, kit, (badge) => {
     const s = SOURCES.find((x) => x.badge === badge);
     return s ? scoreText(s.id, SAMPLES[0].scores[s.id]) : undefined;
@@ -230,21 +231,37 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
               <>
                 <div className="ri-age">
                   <label className="ri-look" style={{ marginBottom: 8 }}>
-                    <span title="Silo shows a title's age rating as text, like PG-13 or 16. Pick the country whose ratings your Silo shows, so 16 gets the right board's mark.">Age ratings from</span>
-                    <select className="field" style={{ width: "auto" }} value={board.id} onChange={(e) => change({ ageBoard: e.target.value })} aria-label="Age ratings from">
+                    <span title="Silo shows a title's age rating as text, like PG-13, 16 or R-13. Every country's official marks are used; this country wins when a rating fits several and the title doesn't say which.">
+                      Age ratings: first
+                    </span>
+                    <select className="field" style={{ width: "auto" }} value={board.id} onChange={(e) => change({ ageBoard: e.target.value })} aria-label="Age ratings: country first">
                       {AGE_BOARDS.map((b) => (
                         <option key={b.id} value={b.id}>{b.country}: {b.systems.map((s) => s.name).join(", ")}</option>
                       ))}
                     </select>
                   </label>
-                  <div className="ri-marks">
-                    {ageBoardMarks(board).map((m) => <img key={m.key} src={m.src} alt={m.label} title={m.title} style={ageMarkStyle(m, "22px")} />)}
-                  </div>
-                  <p className="muted small" style={{ margin: "6px 0 0" }}>
-                    The age rating shows its official mark. A rating with none (NR, another country) uses your profile's Age rating badge image when
-                    that badge is on, else Silo's own chip. Marks from <a href={AGE_KIT_URL} target="_blank" rel="noopener">age-rating-kit</a>; they are
-                    trademarks of the rating bodies.
-                    {board.credit && " Brazilian ratings: " + board.credit + "."}
+                  <p className="muted small" style={{ margin: "0 0 8px" }}>
+                    Every country's official marks are used, so PG-13, TV-MA, R-13, FSK 16 or Livre each find their own. A rating several countries
+                    share (16, PG) goes to the title's own country, then its original language, then the country picked here. A rating with no mark
+                    (NR) uses your profile's Age rating badge image when that badge is on, else Silo's own chip.
+                  </p>
+                  <details className="ri-allmarks">
+                    <summary>All marks ({AGE_BOARDS.length} countries)</summary>
+                    {[board, ...AGE_BOARDS.filter((b) => b.id !== board.id)].map((b) => (
+                      <div key={b.id} className="ri-board">
+                        <span className="ri-board-t"><b>{b.country}</b><span>{b.systems.map((s) => s.name).join(", ")}</span></span>
+                        <span className="ri-marks">
+                          {ageBoardMarks(b).map((m) => <img key={m.key} src={m.src} alt={m.label} title={m.title} style={ageMarkStyle(m, "18px")} />)}
+                        </span>
+                      </div>
+                    ))}
+                  </details>
+                  <p className="muted small" style={{ margin: "8px 0 0" }}>
+                    These marks belong to the rating bodies; BadgARR is not affiliated with them and uses them only to identify a rating. Marks from{" "}
+                    <a href={AGE_KIT_URL} target="_blank" rel="noopener">age-rating-kit</a> (MIT for its code; the marks keep the licence of their
+                    Wikimedia Commons files), and the Philippine ones from {commons ? <a href={commons} target="_blank" rel="noopener">Wikimedia Commons</a> : "Wikimedia Commons"},
+                    public domain as government works.
+                    {AGE_BOARDS.filter((b) => b.credit).map((b) => " " + b.country + ": " + b.credit + ".")}
                   </p>
                 </div>
                 <div className="ri-size" style={{ marginBottom: 10 }}>

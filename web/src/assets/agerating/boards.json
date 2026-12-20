@@ -1,5 +1,5 @@
 {
- "source": "age-rating-kit 67ad021",
+ "source": "age-rating-kit 67ad021; Philippines: MTRCB marks from Wikimedia Commons",
  "boards": [
   {
    "id": "us",
@@ -138,6 +138,9 @@
       }
      ]
     }
+   ],
+   "languages": [
+    "en"
    ]
   },
   {
@@ -233,7 +236,10 @@
      ]
     }
    ],
-   "credit": "ClassInd / SNJ–DJCTQ"
+   "credit": "ClassInd / SNJ–DJCTQ",
+   "languages": [
+    "pt"
+   ]
   },
   {
    "id": "gb",
@@ -310,6 +316,9 @@
       }
      ]
     }
+   ],
+   "languages": [
+    "en"
    ]
   },
   {
@@ -378,6 +387,9 @@
       }
      ]
     }
+   ],
+   "languages": [
+    "de"
    ]
   },
   {
@@ -456,6 +468,9 @@
       }
      ]
     }
+   ],
+   "languages": [
+    "en"
    ]
   },
   {
@@ -532,6 +547,9 @@
       }
      ]
     }
+   ],
+   "languages": [
+    "nl"
    ]
   },
   {
@@ -588,6 +606,9 @@
       }
      ]
     }
+   ],
+   "languages": [
+    "ja"
    ]
   },
   {
@@ -696,6 +717,10 @@
       }
      ]
     }
+   ],
+   "languages": [
+    "en",
+    "mi"
    ]
   },
   {
@@ -754,6 +779,9 @@
       }
      ]
     }
+   ],
+   "languages": [
+    "es"
    ]
   },
   {
@@ -818,6 +846,10 @@
       }
      ]
     }
+   ],
+   "languages": [
+    "zh",
+    "cn"
    ]
   },
   {
@@ -889,6 +921,9 @@
       }
      ]
     }
+   ],
+   "languages": [
+    "pl"
    ]
   },
   {
@@ -970,6 +1005,102 @@
       }
      ]
     }
+   ],
+   "languages": [
+    "es",
+    "ca",
+    "eu",
+    "gl"
+   ]
+  },
+  {
+   "id": "ph",
+   "country": "Philippines",
+   "sample": "r-13",
+   "systems": [
+    {
+     "id": "mtrcb",
+     "name": "MTRCB",
+     "aliases": [
+      "mtrcb",
+      "philippines",
+      "ph",
+      "movie and television review and classification board"
+     ],
+     "codes": [
+      {
+       "code": "g",
+       "label": "G",
+       "description": "General Patronage",
+       "aliases": [
+        "g",
+        "general patronage"
+       ]
+      },
+      {
+       "code": "pg",
+       "label": "PG",
+       "description": "Parental Guidance",
+       "aliases": [
+        "pg",
+        "parental guidance"
+       ]
+      },
+      {
+       "code": "r-13",
+       "label": "R-13",
+       "description": "Restricted to viewers 13 and older",
+       "aliases": [
+        "r-13",
+        "r13",
+        "r 13"
+       ]
+      },
+      {
+       "code": "r-16",
+       "label": "R-16",
+       "description": "Restricted to viewers 16 and older",
+       "aliases": [
+        "r-16",
+        "r16",
+        "r 16"
+       ]
+      },
+      {
+       "code": "r-18",
+       "label": "R-18",
+       "description": "Restricted to viewers 18 and older",
+       "aliases": [
+        "r-18",
+        "r18",
+        "r 18"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "mtrcb-tv",
+     "name": "MTRCB TV",
+     "aliases": [
+      "mtrcb tv"
+     ],
+     "codes": [
+      {
+       "code": "spg",
+       "label": "SPG",
+       "description": "Strong Parental Guidance",
+       "aliases": [
+        "spg",
+        "strong parental guidance"
+       ]
+      }
+     ]
+    }
+   ],
+   "from": "https://commons.wikimedia.org/wiki/Category:Movie_and_Television_Review_and_Classification_Board",
+   "languages": [
+    "tl",
+    "fil"
    ]
   }
  ]

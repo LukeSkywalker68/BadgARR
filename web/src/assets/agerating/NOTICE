@@ -1,16 +1,27 @@
 The age rating marks in this folder (<system>/<code>.svg) come unmodified from
 age-rating-kit (https://github.com/mrcanelas/age-rating-kit, commit 67ad021),
-which takes each one from Wikimedia Commons. Only the film and TV boards are
-included.
+which takes each one from Wikimedia Commons, except the Philippine marks (below). Only
+the film and TV boards are included.
 
 The marks are trademarks of their rating bodies (MPA, TV Parental Guidelines,
-ClassInd, BBFC, FSK, ACB, Kijkwijzer, Eirin, OFLC, RTC, GSRR, KRRiT, CNMC) and
+ClassInd, BBFC, FSK, ACB, Kijkwijzer, Eirin, OFLC, RTC, GSRR, KRRiT, CNMC, MTRCB) and
 keep the licence of their Wikimedia Commons files. They are not covered by
 BadgARR's MIT licence. BadgARR is not affiliated with the rating bodies or with
 age-rating-kit, and shows a mark only to identify a title's age rating.
 Brazilian ratings: credit ClassInd / SNJ–DJCTQ. On Silo's dark page the MPA
 marks are shown cropped to their white box (the "ratio" in boards.json), as
 the dark ® beside it does not show there; the files are not changed.
+
+The Philippine marks (mtrcb/ and mtrcb-tv/, the Philippines board) do not come from
+age-rating-kit: they are Wikimedia Commons' recreations of the MTRCB's own marks, unmodified:
+File:MTRCB_G.svg, File:MTRCB_PG.svg, File:MTRCB_R13.svg, File:MTRCB_R16.svg and
+File:MTRCB_R18.svg (after MTRCB's originals, by FireDragonValo) and
+File:MTRCB_Strong_Parental_Guidance.svg (by Blakegripling ph), at
+https://commons.wikimedia.org/wiki/Category:Movie_and_Television_Review_and_Classification_Board.
+Commons marks them public domain as works of the Philippine government (PD-PhilippinesGov,
+Republic Act 8293 section 176; the TV mark also PD-textlogo). They identify ratings of the
+Movie and Television Review and Classification Board (MTRCB), which BadgARR is not affiliated
+with.
 
 boards.json is made from age-rating-kit's rating tables (src/ratings: the
 codes, labels, descriptions and aliases), under its MIT licence:

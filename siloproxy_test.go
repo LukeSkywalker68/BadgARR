@@ -64,7 +64,16 @@ func getPage(t *testing.T, url string, page bool) (*http.Response, string) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
+	var r io.Reader = resp.Body
+	// BadgARR's own scripts come gzipped; Silo's pages as Silo sent them.
+	if resp.Header.Get("Content-Encoding") == "gzip" && strings.HasPrefix(resp.Header.Get("Content-Type"), "text/javascript") {
+		zr, err := gzip.NewReader(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r = zr
+	}
+	body, _ := io.ReadAll(r)
 	return resp, string(body)
 }
 
@@ -171,7 +180,8 @@ func TestSiloProxy(t *testing.T) {
 			t.Errorf("settings script lacks %s: %s", want, js)
 		}
 	}
-	if resp.Header.Get("Cache-Control") != "no-store" || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/javascript") {
+	// Kept by the browser but checked on every page: a save shows at once.
+	if resp.Header.Get("Cache-Control") != "private, no-cache" || resp.Header.Get("ETag") == "" || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/javascript") {
 		t.Errorf("settings headers: %v", resp.Header)
 	}
 

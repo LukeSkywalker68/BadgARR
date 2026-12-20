@@ -8,7 +8,8 @@ BadgARR has two parts that live in this repository:
   applies what the website chose.
 
 The plug-in always calls out; nothing ever calls in. The website needs no access to Silo, and
-Silo needs no open port for BadgARR.
+Silo needs no open port for BadgARR, unless you choose **Sign in to Silo** on the website (2b): then
+the website calls Silo's address once, to set the plug-in up.
 
 ```
 Silo admin ──approve──▶ Silo          (1) the plug-in signs in to Silo
@@ -54,6 +55,28 @@ the pairing answer's link and the payload's `url`. A proxy on a loopback or priv
 `BADGARR_TRUSTED_PROXIES`) may name it with `X-Forwarded-Proto` and `X-Forwarded-Host`. The
 address is not part of any revision. Codes and device
 codes are stored only as hashes. `/pair/start` and `/pair/poll` are rate-limited per address.
+
+## 2b. Or the website signs in to Silo
+
+**Connections › Add a Silo server › Sign in to Silo** sets the plug-in up from the website, the
+way Silo's own apps (and Moonfin) sign in. The website then calls Silo, once:
+
+| Step | Call to Silo |
+| --- | --- |
+| Code | `POST /api/v2/auth/device/start`, then `POST /api/v2/auth/device/poll` at Silo's `poll_after` until the admin approves the code on Silo's `/activate` page (the website shows the code and a QR code of `verification_uri_complete`) |
+| Or password | `POST /api/v2/auth/login {"username","password"}` |
+| Profile | `GET /api/v2/profiles`: admin calls carry the primary profile's `X-Profile-Id` (a primary profile with a PIN is refused) |
+| Plug-in | `GET /api/v2/admin/plugins/installations`: the `community.badgarr` installation |
+| Keys | a new server here with its sync link, and `POST /api/v2/api-keys {"label"}` for a Silo API key |
+| Settings | `PUT /api/v2/admin/plugins/installations/{id}/config {"key":"setup","value":{"badgarr_key","silo_api_key"}}`, which the plug-in takes at once (as **Set up once**) |
+| Sign out | `POST /api/v2/auth/logout`, always |
+
+The website's own calls are `POST /api/silo/signin/code`, `/poll`, `/cancel` and `/password`
+(signed in). It keeps nothing of Silo's: the session lives for these calls only, and when a step
+fails, the server and the API key it made are removed again. Silo's address must be `https://`,
+or `http://` on the home network (a private address, a name without a dot, `.local`, `.lan`,
+`.home.arpa`, `.internal`). Only an administrator of the website may reach a private address,
+like the alert channels.
 
 ## 3. The sync link
 

@@ -285,6 +285,24 @@ them to Silo.
    ```
 
 2. Install **BadgARR** from the plug-in catalog.
+
+**The easiest way: sign in to Silo from BadgARR.** In BadgARR, open **Connections**, press **Add a Silo
+server** and pick **Sign in to Silo**, like Silo's own apps:
+
+- Enter your Silo's address (its `https://` address; plain `http://` only for an address on your
+  own network, such as `http://silo:8080`), a name and the profile.
+- **Sign in with a code**: press **Get a code**. BadgARR shows an eight-digit code and a QR code.
+  Scan it with your phone, or open Silo's activate page on any device where you are signed in to
+  Silo as an administrator, enter the code and press **Continue**.
+- **Password**: or enter your Silo administrator's username and password.
+
+BadgARR then sets the plug-in up for you: it makes the server's **BadgARR key** and a **Silo API
+key** for the plug-in, saves both in the plug-in's **Set up once** settings, and signs out of Silo.
+It keeps neither your password nor Silo's sign-in. The plug-in syncs within a minute. A Silo account
+whose main profile has a PIN can't be used this way: use the keys below instead.
+
+**Or by hand, with keys:**
+
 3. In BadgARR, open **Settings** and, under **Silo servers**, use **Add a server with a key**: give the server a name,
    pick its profile and press **Make a key**. Copy the **BadgARR key**.
 
@@ -332,12 +350,15 @@ top shows your choices on two made-up titles, in the web player and on a poster.
     combined badge (Resolution + HDR) stands for its parts, as on posters.
   - On Silo's chip line, the year and runtime become badges with a calendar and a clock, and the
     age rating becomes its rating board's official mark, from
-    [age-rating-kit](https://mrcanelas.github.io/age-rating-kit). Silo shows the rating as text
-    (PG-13, 16, L), so pick under **Age ratings from** the country your Silo's ratings come from:
-    United States (MPA for films, TV Parental Guidelines for shows), Brazil (ClassInd), United
-    Kingdom (BBFC), Germany (FSK), Australia, the Netherlands, Japan, New Zealand, Mexico, Taiwan,
-    Poland or Spain. Its marks show below the list. "FSK 16", "BR-14" or "Rated R" find their mark
-    too. A rating with no mark (NR, Not Rated, another country's) uses the image your profile gives
+    [age-rating-kit](https://mrcanelas.github.io/age-rating-kit) and, for the Philippines,
+    Wikimedia Commons. Every country's marks are used, since a library mixes countries: the United
+    States (MPA for films, TV Parental Guidelines for shows), Brazil (ClassInd), the United Kingdom
+    (BBFC), Germany (FSK), Australia, the Netherlands, Japan, New Zealand, Mexico, Taiwan, Poland,
+    Spain and the Philippines (MTRCB: G, PG, R-13, R-16, R-18 and TV's SPG). PG-13, TV-MA, R-13 or
+    Livre each find their own mark, and "FSK 16", "BR-14" or "Rated R" too. A rating several
+    countries share (16, PG) goes to the title's production country, then its original language,
+    then the country picked under **Age ratings: first** (the United States unless you change it).
+    **All marks** opens the list of every country's marks. A rating with no mark (NR, Not Rated, another country's) uses the image your profile gives
     Silo's **Age rating** poster badge for it when that badge is on; otherwise Silo's own chip
     stays. Rating Icons is the one place that sets the title page's age rating; the profile's Age
     rating badge is for posters.

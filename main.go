@@ -67,6 +67,9 @@ type App struct {
 	artLimit  *rateLimiter
 	// oidc keeps the single sign-on provider's discovery document.
 	oidc oidcCache
+	// siloSignIns are code sign-ins to Silo waiting for their approval
+	// (silosignin.go).
+	siloSignIns siloSignIns
 	// patterns limits the work of running pack patterns.
 	patterns *patternRunner
 	// recall lets a plug-in collect its pairing link again for a moment.
@@ -308,6 +311,10 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST /api/profiles/{id}/apply", requireUser(a.applyProfile))
 	mux.HandleFunc("POST /api/pair/approve", requireUser(a.approvePairing))
 	mux.HandleFunc("POST /api/pair/deny", requireUser(a.denyPairing))
+	mux.HandleFunc("POST /api/silo/signin/code", requireUser(a.siloSignInCode))
+	mux.HandleFunc("POST /api/silo/signin/poll", requireUser(a.siloSignInPoll))
+	mux.HandleFunc("POST /api/silo/signin/cancel", requireUser(a.siloSignInCancel))
+	mux.HandleFunc("POST /api/silo/signin/password", requireUser(a.siloSignInPassword))
 
 	// The Badgarr plug-in in Silo: the secret link is the only credential.
 	mux.HandleFunc("GET /sync/{token}", a.syncGet)

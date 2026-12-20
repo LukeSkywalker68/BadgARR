@@ -2,7 +2,10 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -238,7 +241,32 @@ func (a *App) proxySettings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "/* BadgARR could not write the rating icons. */", http.StatusInternalServerError)
 		return
 	}
-	_, _ = io.WriteString(w, js)
+	serveScript(w, r, js)
+}
+
+// serveScript answers a script the browser keeps and checks again on every
+// page (it carries every age rating mark, some 650 KB): 304 while it is
+// unchanged, and gzip when the browser takes it.
+func serveScript(w http.ResponseWriter, r *http.Request, js string) {
+	h := w.Header()
+	sum := sha256.Sum256([]byte(js))
+	tag := `"` + hex.EncodeToString(sum[:12]) + `"`
+	h.Set("Content-Type", "text/javascript; charset=utf-8")
+	h.Set("Cache-Control", "private, no-cache")
+	h.Set("ETag", tag)
+	h.Add("Vary", "Accept-Encoding")
+	if inm := r.Header.Get("If-None-Match"); inm != "" && strings.Contains(inm, tag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		_, _ = io.WriteString(w, js)
+		return
+	}
+	h.Set("Content-Encoding", "gzip")
+	gz, _ := gzip.NewWriterLevel(w, gzip.BestSpeed)
+	_, _ = io.WriteString(gz, js)
+	_ = gz.Close()
 }
 
 // settingsScript stores the settings the way BadgARR's add-on does.

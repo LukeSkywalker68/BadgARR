@@ -7,11 +7,13 @@ import (
 	"path"
 )
 
-// The official age rating marks, from age-rating-kit (web/src/assets/
-// agerating/NOTICE): one SVG per rating, and boards.json, which groups the
-// rating systems by the country whose ratings Silo shows. Silo sends a
-// title's age rating as text ("PG-13", "16"...), which means a different
-// thing from one country to the next, so a user picks the board.
+// The official age rating marks, from age-rating-kit and Wikimedia Commons
+// (web/src/assets/agerating/NOTICE): one SVG per rating, and boards.json,
+// which groups the rating systems by country. Silo sends a title's age
+// rating as text ("PG-13", "16"...), and a library mixes countries, so the
+// web player gets every board's marks: a rating several boards share goes
+// to the title's production country, then its original language, then the
+// country the user puts first.
 //
 //go:embed web/src/assets/agerating/boards.json web/src/assets/agerating/*/*.svg
 var ageRatingFS embed.FS
@@ -19,11 +21,14 @@ var ageRatingFS embed.FS
 const ageRatingDir = "web/src/assets/agerating"
 
 type ageBoard struct {
-	ID      string      `json:"id"`
-	Country string      `json:"country"`
-	Sample  string      `json:"sample"`
-	Credit  string      `json:"credit"`
-	Systems []ageSystem `json:"systems"`
+	ID      string `json:"id"` // the country's ISO 3166-1 code, as Silo's production countries
+	Country string `json:"country"`
+	Sample  string `json:"sample"`
+	Credit  string `json:"credit"`
+	// Languages are the original languages (ISO 639) of the country's own
+	// titles, which pick between boards sharing a rating such as 16.
+	Languages []string    `json:"languages"`
+	Systems   []ageSystem `json:"systems"`
 }
 
 type ageSystem struct {
@@ -45,13 +50,15 @@ type ageCode struct {
 	Ratio float64 `json:"ratio,omitempty"`
 }
 
-// defaultAgeBoard is the board for settings saved before there was a choice:
-// Silo's own US ratings (MPA for films, TV Parental Guidelines for shows).
+// defaultAgeBoard is the country first by default: Silo's own US ratings
+// (MPA for films, TV Parental Guidelines for shows).
 const defaultAgeBoard = "us"
 
-var ageBoards = mustAgeBoards()
+// ageBoards are the boards by id; ageBoardOrder lists them as boards.json
+// does.
+var ageBoards, ageBoardOrder = mustAgeBoards()
 
-func mustAgeBoards() map[string]ageBoard {
+func mustAgeBoards() (map[string]ageBoard, []string) {
 	b, err := ageRatingFS.ReadFile(ageRatingDir + "/boards.json")
 	if err != nil {
 		panic(err)
@@ -63,15 +70,18 @@ func mustAgeBoards() map[string]ageBoard {
 		panic(fmt.Errorf("age rating boards: %w", err))
 	}
 	out := map[string]ageBoard{}
+	var order []string
 	for _, bd := range doc.Boards {
 		out[bd.ID] = bd
+		order = append(order, bd.ID)
 	}
-	return out
+	return out, order
 }
 
 // ageMark is one rating's mark as the web player script takes it: the SVG
 // as a data: URI and the names Silo may show for it.
 type ageMark struct {
+	Board   string   `json:"board"`
 	Src     string   `json:"src"`
 	Label   string   `json:"label"`
 	Title   string   `json:"title"`
@@ -79,33 +89,59 @@ type ageMark struct {
 	Ratio   float64  `json:"ratio,omitempty"`
 }
 
-// ageMarks are the marks of a board for the web player script: the marks,
-// the prefixes Silo may put before a rating ("FSK 16", "BR-14") and the
-// credit the board asks for. nil for an unknown board.
-func ageMarks(board string) map[string]any {
-	bd, ok := ageBoards[board]
-	if !ok {
-		return nil
+// ageBoardInfo is a board as the web player script takes it: the prefixes
+// Silo may put before one of its ratings ("FSK 16", "BR-14"), the languages
+// of its country's titles and the credit it asks for.
+type ageBoardInfo struct {
+	ID        string   `json:"id"`
+	Credit    string   `json:"credit,omitempty"`
+	Prefixes  []string `json:"prefixes"`
+	Languages []string `json:"languages"`
+}
+
+// ageMarks are every board's marks for the web player script, the board
+// first that settles a rating shared by boards when the title does not;
+// an unknown or empty one is the US.
+func ageMarks(first string) map[string]any {
+	if _, ok := ageBoards[first]; !ok {
+		first = defaultAgeBoard
 	}
-	prefixes := []string{bd.ID, "rated"}
-	var marks []ageMark
-	for _, s := range bd.Systems {
-		prefixes = append(prefixes, s.ID, s.Name)
-		prefixes = append(prefixes, s.Aliases...)
-		for _, c := range s.Codes {
-			svg, err := ageRatingFS.ReadFile(path.Join(ageRatingDir, s.ID, c.Code+".svg"))
-			if err != nil {
-				continue
-			}
-			title := s.Name + " " + c.Label
-			if c.Description != "" {
-				title += ": " + c.Description
-			}
-			marks = append(marks, ageMark{
-				Src: dataURI("image/svg+xml", svg), Label: c.Label, Title: title,
-				Aliases: append([]string{c.Code}, c.Aliases...), Ratio: c.Ratio,
-			})
+	boards := []string{first}
+	for _, id := range ageBoardOrder {
+		if id != first {
+			boards = append(boards, id)
 		}
 	}
-	return map[string]any{"board": bd.ID, "credit": bd.Credit, "prefixes": prefixes, "marks": marks}
+	var infos []ageBoardInfo
+	var marks []ageMark
+	for _, id := range boards {
+		bd, ok := ageBoards[id]
+		if !ok {
+			continue
+		}
+		info := ageBoardInfo{ID: bd.ID, Credit: bd.Credit, Prefixes: []string{bd.ID}, Languages: bd.Languages}
+		for _, s := range bd.Systems {
+			info.Prefixes = append(info.Prefixes, s.ID, s.Name)
+			info.Prefixes = append(info.Prefixes, s.Aliases...)
+			for _, c := range s.Codes {
+				svg, err := ageRatingFS.ReadFile(path.Join(ageRatingDir, s.ID, c.Code+".svg"))
+				if err != nil {
+					continue
+				}
+				title := s.Name + " " + c.Label
+				if c.Description != "" {
+					title += ": " + c.Description
+				}
+				marks = append(marks, ageMark{
+					Board: bd.ID, Src: dataURI("image/svg+xml", svg), Label: c.Label, Title: title,
+					Aliases: append([]string{c.Code}, c.Aliases...), Ratio: c.Ratio,
+				})
+			}
+		}
+		infos = append(infos, info)
+	}
+	if len(infos) == 0 {
+		return nil
+	}
+	return map[string]any{"boards": infos, "marks": marks}
 }

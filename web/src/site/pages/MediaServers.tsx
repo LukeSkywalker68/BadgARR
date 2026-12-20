@@ -6,7 +6,7 @@ import { Icon, type IconName } from "../../shared/icons";
 import siloIcon from "../../assets/silo/silo-project-icon.svg";
 import { api, useApp, useLoad } from "../state";
 import type { ProfileSummary, Server } from "../types";
-import { AddWithKey, Connect, KeyBox, ProfileSelect } from "./Servers";
+import { AddWithKey, Connect, KeyBox, ProfileSelect, SignInToSilo } from "./Servers";
 
 type Loaded = { servers: Server[]; checkSeconds: number; secure: boolean; profiles: ProfileSummary[] };
 
@@ -272,17 +272,18 @@ function Activity({ v }: { v: Server }) {
 
 /** AddWindow: add a Silo server with a key, or by pairing from Silo. */
 function AddWindow({ profiles, reload, onClose }: { profiles: ProfileSummary[]; reload: () => void; onClose: () => void }) {
-  const [section, setSection] = useState<"key" | "pair">("key");
+  const [section, setSection] = useState<"signin" | "key" | "pair">("signin");
   return (
     <ConfigWindow
       icon={<SiloIcon size={48} label="Silo" />} title="Add a Silo server" sub="Connect the BadgARR plug-in in Silo to this site" onClose={onClose}
       nav={[
-        { id: "key", title: "With a key", sub: "Paste a key in the plug-in's settings · quickest", icon: "key", on: section === "key", onClick: () => setSection("key") },
+        { id: "signin", title: "Sign in to Silo", sub: "With a code or your Silo password · easiest", icon: "user", on: section === "signin", onClick: () => setSection("signin") },
+        { id: "key", title: "With a key", sub: "Paste a key in the plug-in's settings", icon: "key", on: section === "key", onClick: () => setSection("key") },
         { id: "pair", title: "By pairing", sub: "Sign in to Silo and enter a code", icon: "pair", on: section === "pair", onClick: () => setSection("pair") },
       ]}
       footer={<><span className="grow" /><button className="btn" onClick={() => (reload(), onClose())}>Close</button></>}
     >
-      {section === "key" ? <AddWithKey profiles={profiles} reload={reload} /> : <Connect />}
+      {section === "signin" ? <SignInToSilo profiles={profiles} reload={reload} /> : section === "key" ? <AddWithKey profiles={profiles} reload={reload} /> : <Connect />}
     </ConfigWindow>
   );
 }

@@ -353,6 +353,12 @@ select.field { padding-right: 30px; appearance: none; cursor: pointer;
 .steps.big { margin: 0; padding-left: 20px; gap: 14px; font-size: 13.5px; color: var(--text); }
 .steps.big li::marker { color: var(--accent2); font-weight: 700; }
 .codeform { display: flex; gap: 6px; margin-top: 6px; }
+/* Sign in to Silo (Servers.tsx): the code, as Silo's apps show it. */
+.ss-how { align-self: flex-start; margin: 12px 0; }
+.ss-how button { height: 32px; padding: 0 12px; font-size: 13px; }
+.ss-code { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px; border: 1px solid var(--line2); border-radius: 12px; background: var(--bg2); text-align: center; }
+.ss-digits { font-size: 40px; font-weight: 800; letter-spacing: .14em; color: var(--accent2); font-variant-numeric: tabular-nums; }
+.ss-qr { border-radius: 12px; background: #fff; }
 .code.sm { height: 40px; font-size: 17px; letter-spacing: .18em; flex: 1; min-width: 0; }
 .auth.wide { max-width: 520px; }
 .pairhead { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
@@ -721,6 +727,15 @@ button.url:hover svg { opacity: 1; }
 .ri-age { margin: -4px 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
 .ri-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px; border-radius: 8px; background: #0e1014; }
 .ri-marks img { display: block; height: 22px; width: auto; }
+.ri-allmarks { font-size: 13px; }
+.ri-allmarks summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
+.ri-allmarks[open] summary { margin-bottom: 6px; }
+.ri-board { display: grid; grid-template-columns: minmax(140px, 1fr) auto; align-items: center; gap: 10px; padding: 5px 8px; border-top: 1px solid var(--line); }
+.ri-board-t { display: flex; flex-direction: column; min-width: 0; font-size: 13px; }
+.ri-board-t span { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ri-board .ri-marks { padding: 5px 6px; gap: 4px 5px; justify-content: flex-end; }
+.ri-board .ri-marks img { height: 18px; }
+@media (max-width: 760px) { .ri-board { grid-template-columns: 1fr; } .ri-board .ri-marks { justify-content: flex-start; } }
 .rcp { gap: 10px; }
 .rcp-h { display: flex; align-items: center; gap: 12px; font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
 .rcp-h::after { content: ""; flex: 1; height: 1px; background: var(--line); }
