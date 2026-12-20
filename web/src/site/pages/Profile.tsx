@@ -14,12 +14,15 @@ import { BadgeLookPanel } from "../LookPanels";
 import { artSrc, fallback, isMade, plateOf, useArtRedraw } from "../art";
 import type { Made } from "../maker/MakeBadge";
 import type { ManyItem } from "../maker/MakeMany";
+import type { Design } from "../maker/draw";
 import type { Part } from "../maker/PackStyle";
 
 // The badge maker loads only when it is opened (with its fonts).
 const MakeBadge = lazy(() => import("../maker/MakeBadge").then((m) => ({ default: m.MakeBadge })));
 const MakeMany = lazy(() => import("../maker/MakeMany").then((m) => ({ default: m.MakeMany })));
 // A value's badge from the pack (not one made here), which the maker can start from.
+/** madeDesign is a made badge's saved design, when it has one to draw again. */
+const madeDesign = (d: unknown): Design | null => (d && typeof d === "object" && typeof (d as Design).txt === "string" && typeof (d as Design).pic === "string" ? (d as Design) : null);
 const packBadge = (a?: Assignment) => (a && !isMade(a.imageURL) && /^https?:\/\//i.test(a.imageURL) ? { name: a.name, imageURL: a.imageURL } : undefined);
 
 type Loaded = { prof: Profile; kit: Kit; pack: Pack | null; rows: MappingRow[]; lib: Record<string, LibraryValue[]> };
@@ -150,7 +153,7 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
   // The value whose badge is being made in the maker.
   const [making, setMaking] = useState<{ id: string; label: string; text: string; parts?: Part[] } | null>(null);
   // The values whose missing badges are being made in one go.
-  const [many, setMany] = useState<{ title: string; items: ManyItem[] } | null>(null);
+  const [many, setMany] = useState<{ title: string; items: ManyItem[]; recolouring?: boolean } | null>(null);
   useArtRedraw();
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -251,6 +254,17 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
       if (got < ts.length) toast(got ? `Found ${got} of ${ts.length} logos; the others get their name.` : "No logos found (BadgARR needs TMDB_API_KEY): the badges get their names.");
     }
     setMany({ title: kit.badges[badge] || badge, items });
+  };
+  /** recolourMade opens the batch maker on a badge's made badges, to draw them again in new colours. */
+  const recolourMade = (badge: string) => {
+    const items: ManyItem[] = kit.targets
+      .filter((t) => t.badge === badge)
+      .flatMap((t) => {
+        const a = assigned[badge + "|" + t.key];
+        const d = a && isMade(a.imageURL) ? madeDesign(a.design) : null;
+        return d ? [{ id: badge + "|" + t.key, label: t.label || t.key, text: d.txt, design: d }] : [];
+      });
+    if (items.length) setMany({ title: kit.badges[badge] || badge, items, recolouring: true });
   };
   const madeBadge = (target: string, m: Made) => {
     setAssigned((cur) => ({ ...cur, [target]: { target, name: m.name, imageURL: m.imageURL, design: m.design, plate: packPlate } }));
@@ -412,7 +426,7 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
           </div>
           <Values kit={kit} assigned={assigned} suggested={suggested} choices={choices} showAll={showAll} onChange={setValue} look={look}
             onMake={(id, t) => setMaking({ id, label: t.label || t.key, text: textOf(t), parts: partsOf(t.badge, t) })}
-            onMakeMany={makeMany} counts={counts}
+            onMakeMany={makeMany} onRecolour={recolourMade} counts={counts}
             onUsePack={(ids) => ids.forEach((id) => setValue(id, suggested[id][0]))}
             badgeOn={badgeOn} onBadgeOn={onBadgeOn} enableBadges={opts.enableBadges}
             imageOnly={imageOnly} onImageOnly={(badge, on) => (setImageOnly((cur) => (on ? [...cur.filter((b) => b !== badge), badge] : cur.filter((b) => b !== badge))), touched())}
@@ -448,7 +462,7 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
       )}
       {many && (
         <Suspense fallback={<div className="modal"><div className="sheet"><p className="muted">Opening…</p></div></div>}>
-          <MakeMany title={many.title} items={many.items} neon={/neon/i.test((prof.packName || "") + " " + (prof.packUrl || ""))}
+          <MakeMany title={many.title} items={many.items} recolouring={many.recolouring} neon={/neon/i.test((prof.packName || "") + " " + (prof.packUrl || ""))}
             packUrl={prof.packUrl} packName={prof.packName} onDone={madeMany} onClose={() => setMany(null)} />
         </Suspense>
       )}
@@ -456,7 +470,7 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
   );
 }
 
-function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look, onMake, onMakeMany, counts, imageOnly, onImageOnly, onUsePack, badgeOn, onBadgeOn, enableBadges }: {
+function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look, onMake, onMakeMany, onRecolour, counts, imageOnly, onImageOnly, onUsePack, badgeOn, onBadgeOn, enableBadges }: {
   kit: Kit; assigned: Record<string, Assignment>; suggested: Record<string, string[]>; look: Look | null;
   counts: Record<string, LibraryValue>;
   imageOnly: string[]; onImageOnly: (badge: string, on: boolean) => void;
@@ -464,6 +478,7 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
   badgeOn: Record<string, boolean>; onBadgeOn: (badge: string, on: boolean | undefined) => void; enableBadges: boolean;
   onMake: (target: string, t: Kit["targets"][number]) => void;
   onMakeMany: (badge: string, ts: Kit["targets"]) => void;
+  onRecolour: (badge: string) => void;
   choices: { name: string; imageURL: string; plate?: Plate }[]; showAll: boolean; onChange: (target: string, imageURL: string) => void;
   placeOf: (badge: string) => string; onPlace: (badge: string, pos: string) => void;
 }) {
@@ -504,6 +519,15 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
                 Make the {missing(list).length} missing
               </button>
             )}
+            {(() => {
+              // Badges made here (by Make the missing or one by one) can be drawn again in other colours.
+              const n = kit.targets.filter((t) => t.badge === badge && isMade(assigned[badge + "|" + t.key]?.imageURL || "") && madeDesign(assigned[badge + "|" + t.key]?.design)).length;
+              return n > 0 && (
+                <button className="btn sm ghost" onClick={() => onRecolour(badge)} title="Draw the badges made in this profile again in other colours">
+                  Recolour {n} made
+                </button>
+              );
+            })()}
             {kit.open?.[badge] && (
               <label className="toggle small" title="Silo draws its text badge for a value without an image. With this on, your library's other common values get an invisible image instead, so only the values with an image show (up to 32 a badge; rarer values keep the text). Needs the BadgARR plug-in 0.9.16 or later.">
                 <input type="checkbox" checked={imageOnly.includes(badge)} onChange={(e) => onImageOnly(badge, e.target.checked)} /> Hide values without an image

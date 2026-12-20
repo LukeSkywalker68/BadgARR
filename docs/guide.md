@@ -259,6 +259,14 @@ For **Language** each badge gets the language's flag and code (🇯🇵 JA). For
 colour on the pack's plate; a company without a logo gets its name. **Edit** can give a logo its
 own colours back (Picture tab, tint off).
 
+**Colours** sets the batch's plate, text (and one-colour logo) and border colours in place of the
+look's: tick the ones to change and pick each colour. A gradient plate keeps its shading. Creator
+templates and the pack's joined badges draw their own colours, so they stay as they are.
+
+A section with badges made in the profile also has a **Recolour N made** button. It draws them
+again, as they were made, in the colours you pick (and with any words you change); save the
+profile to send them to Silo.
+
 ![Make the missing badges](images/missing.png)
 
 Each badge can be changed afterwards. Press **Edit** on its row to open the **badge maker**. Its

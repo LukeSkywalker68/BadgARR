@@ -114,7 +114,8 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
   [Phosphor](https://phosphoricons.com/) icons, [flags](https://github.com/lipis/flag-icons) or your
   own image.
 - **Missing badges in the pack's style**: join the pack's own badges (Dolby Vision + HLG), or draw
-  them with the creator's template. **Make the missing** fills a whole section at once.
+  them with the creator's template. **Make the missing** fills a whole section at once, in colours
+  you pick if you like, and **Recolour** draws the made badges again in new colours.
 - **Studio**: a set of your own from the [Kingsize](https://github.com/kingsizew/badges) template,
   in seven styles you can recolour.
 

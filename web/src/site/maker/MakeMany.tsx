@@ -9,7 +9,49 @@ import { TEMPLATES, packLook, templateFor } from "./templates";
 /** A value that gets a badge: its key, its label and the badges it can be joined from.
  * pic is a picture beside the text (a flag, "flag:4x3/gb") or a logo; mono draws
  * the picture in one colour (white, or black on a light look), as a logo on a badge. */
-export type ManyItem = { id: string; label: string; text: string; parts?: Part[]; pic?: string; picName?: string; mono?: boolean };
+export type ManyItem = { id: string; label: string; text: string; parts?: Part[]; pic?: string; picName?: string; mono?: boolean;
+  /** design is a badge made before, for Recolour: it is drawn again as it was, with the colours chosen. */
+  design?: Design };
+
+/** Colours are the batch's own colours: each one set replaces the look's. */
+export type Colours = { plate?: string; text?: string; border?: string };
+
+/** shade darkens a #rrggbb colour by k (0 to 1), for a gradient's second stop. */
+function shade(hex: string, k: number) {
+  const n = Number.parseInt(hex.slice(1), 16);
+  const f = (v: number) => Math.round(v * (1 - k)).toString(16).padStart(2, "0");
+  return "#" + f(n >> 16) + f((n >> 8) & 255) + f(n & 255);
+}
+
+/** recolour gives a badge drawn with a look the chosen colours: the plate (a
+ * gradient keeps its shape, darker below), the text (and a one-colour logo),
+ * the border (drawn when the look has none). Creator templates and the
+ * pack's joined badges draw their own colours, so they stay as they are. */
+export function recolour(d: Design, c: Colours): Design {
+  if (d.tpl || d.pic.startsWith("join:") || (!c.plate && !c.text && !c.border)) return d;
+  const out = { ...d };
+  if (c.plate) {
+    out.bg1 = c.plate;
+    out.bg2 = d.gd === "none" ? c.plate : shade(c.plate, 0.45);
+    out.tr = 0;
+  }
+  if (c.text) {
+    out.fg = c.text;
+    out.fg2 = c.text;
+    out.tgd = "none";
+  }
+  if (out.ptn > 0) out.ptc = c.text || (light(out) ? "#13161b" : "#ffffff");
+  if (c.border) {
+    out.bc = c.border;
+    out.bc2 = c.border;
+    out.bgr = 0;
+    if (!out.bw) out.bw = 4;
+  }
+  return out;
+}
+
+/** keepsColours says whether a design draws its own colours (a template, or the pack's badges joined). */
+const keepsColours = (d: Design) => !!d.tpl || d.pic.startsWith("join:");
 
 /** light says whether a look's plate is light, so a one-colour logo is drawn dark on it. */
 function light(d: Design) {
@@ -25,9 +67,11 @@ const MAX_DATA = 2 << 20;
  * dialog then closes itself), after FR Badges' style
  * packs ("one look, applied to every badge you pick"): each value's badge is
  * the pack's own badges joined, the creator's template, or one look. */
-export function MakeMany({ title, items, neon, packUrl, packName, onDone, onClose }: {
+export function MakeMany({ title, items, neon, packUrl, packName, onDone, onClose, recolouring }: {
   title: string; // the Silo badge, such as "HDR / Dolby Vision"
   items: ManyItem[];
+  /** recolouring draws the items' own designs again (Recolour made badges) instead of making new ones. */
+  recolouring?: boolean;
   neon?: boolean;
   packUrl?: string;
   packName?: string;
@@ -40,7 +84,11 @@ export function MakeMany({ title, items, neon, packUrl, packName, onDone, onClos
   // "best": joined where the pack has the parts, else the pack's template, else its look.
   const [how, setHow] = useState("best");
   const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries(items.map((i) => [i.id, true])));
-  const [words, setWords] = useState<Record<string, { main: string; sub: string }>>(() => Object.fromEntries(items.map((i) => [i.id, { main: i.text, sub: "" }])));
+  const [words, setWords] = useState<Record<string, { main: string; sub: string }>>(() =>
+    Object.fromEntries(items.map((i) => [i.id, i.design ? { main: i.design.txt, sub: i.design.t2 } : { main: i.text, sub: "" }])));
+  // The batch's colours: none set keeps each look's own.
+  const [colours, setColours] = useState<Colours>({});
+  const [picked, setPicked] = useState<Required<Colours>>({ plate: "#1f3a8a", text: "#ffffff", border: "#ffffff" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   // Closing the dialog stops a batch still being made: nothing more is kept.
@@ -60,9 +108,17 @@ export function MakeMany({ title, items, neon, packUrl, packName, onDone, onClos
     return () => document.removeEventListener("keydown", key);
   }, [onClose]);
 
-  /** designOf gives an item's design for the chosen way, and what that way is called. */
+  /** designOf gives an item's design for the chosen way, in the batch's colours, and what that way is called. */
   const designOf = (i: ManyItem): [Design, string] => {
+    const [d, way] = wayOf(i);
+    return [recolour(d, colours), way];
+  };
+  const wayOf = (i: ManyItem): [Design, string] => {
     const w = words[i.id];
+    if (i.design) {
+      const d: Design = { ...DEFAULT, ...i.design };
+      return [d.pic.startsWith("join:") ? d : { ...d, txt: w.main, t2: w.sub }, d.tpl ? (TEMPLATES.find((t) => t.id === d.tpl)?.name || "") + " template" : "badge as it was made"];
+    }
     const joinable = i.parts && i.parts.length > 1;
     const join = (): [Design, string] => [{ ...DEFAULT, ...PLAIN, ...WHOLE, pic: joinSource(i.parts!.map((p) => p.url)), pnm: i.parts!.map((p) => p.name).join(" + ") } as Design, "pack's badges joined"];
     const tpl = (id: string): [Design, string] => [{ ...DEFAULT, tpl: id, txt: w.main, t2: w.sub }, (TEMPLATES.find((t) => t.id === id)?.name || "") + " template"];
@@ -105,21 +161,39 @@ export function MakeMany({ title, items, neon, packUrl, packName, onDone, onClos
     setBusy(false);
   };
   const count = items.filter((i) => on[i.id]).length;
+  const anyOwn = items.some((i) => keepsColours(wayOf(i)[0]));
+  /** colourRow is one colour: ticked, the batch uses it in place of the look's. */
+  const colourRow = (key: keyof Colours, name: string) => (
+    <label className="mk-colour" key={key}>
+      <input type="checkbox" checked={!!colours[key]} disabled={busy}
+        onChange={(e) => setColours({ ...colours, [key]: e.target.checked ? picked[key] : undefined })} />
+      <span>{name}</span>
+      <input type="color" value={colours[key] || picked[key]} disabled={busy} aria-label={name + " colour"}
+        onChange={(e) => {
+          setPicked({ ...picked, [key]: e.target.value });
+          setColours({ ...colours, [key]: e.target.value });
+        }} />
+    </label>
+  );
 
   return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label={"Make the missing badges for " + title} onClick={(e) => e.target === e.currentTarget && close()}>
+    <div className="modal" role="dialog" aria-modal="true" aria-label={(recolouring ? "Recolour the made badges for " : "Make the missing badges for ") + title} onClick={(e) => e.target === e.currentTarget && close()}>
       <div className="maker">
         <div className="mk-head">
           <div className="grow">
-            <h2>Make the missing badges</h2>
+            <h2>{recolouring ? "Recolour the made badges" : "Make the missing badges"}</h2>
             <p className="muted small">
-              For <b>{title}</b>{packName ? <> in <b>{packName}</b></> : null}. One way for every badge you pick, like the <a href="https://farizmohd70.github.io/FR-Badges/make.html?tab=style" target="_blank" rel="noopener">FR Badges style packs</a>. Each one can be changed afterwards with Edit.
+              {recolouring ? (
+                <>For <b>{title}</b>: the badges made in this profile, drawn again in the colours you pick. Each one can still be changed with Edit.</>
+              ) : (
+                <>For <b>{title}</b>{packName ? <> in <b>{packName}</b></> : null}. One way for every badge you pick, like the <a href="https://farizmohd70.github.io/FR-Badges/make.html?tab=style" target="_blank" rel="noopener">FR Badges style packs</a>. Each one can be changed afterwards with Edit.</>
+              )}
             </p>
           </div>
           <button className="btn ghost sm" onClick={close} aria-label="Close">Close</button>
         </div>
 
-        <label className="mk-how">
+        {!recolouring && <label className="mk-how">
           <span className="mk-l">Make them with</span>
           {/* Nothing changes while the badges are being made: they use what was set when Make was pressed. */}
           <select className="field" value={how} disabled={busy} onChange={(e) => setHow(e.target.value)}>
@@ -132,7 +206,17 @@ export function MakeMany({ title, items, neon, packUrl, packName, onDone, onClos
               {PRESETS.map((p) => <option key={p.n} value={"look:" + p.n}>{p.n}{p.n === packLook(packName) ? " (this pack)" : ""}</option>)}
             </optgroup>
           </select>
-        </label>
+        </label>}
+
+        <div className="mk-colours">
+          <span className="mk-l">Colours</span>
+          {colourRow("plate", "Plate")}
+          {colourRow("text", "Text and logo")}
+          {colourRow("border", "Border")}
+          <span className="muted small">
+            Unticked, each look keeps its own.{anyOwn ? " Creator templates and the pack's joined badges draw their own colours, so they stay as they are." : ""}
+          </span>
+        </div>
 
         <div className="mk-many">
           {items.map((i) => {
@@ -151,7 +235,7 @@ export function MakeMany({ title, items, neon, packUrl, packName, onDone, onClos
                       <input className="field" value={words[i.id].sub} maxLength={40} placeholder="Second text" disabled={busy} aria-label={i.label + " second text"} onChange={(e) => setWords({ ...words, [i.id]: { ...words[i.id], sub: e.target.value } })} />
                     </>
                   )}
-                  {!joined && <span className="muted small">With the {way}</span>}
+                  {!joined && <span className="muted small">With the {way}{keepsColours(d) && (colours.plate || colours.text || colours.border) ? " (keeps its colours)" : ""}</span>}
                 </div>
               </div>
             );
@@ -162,7 +246,9 @@ export function MakeMany({ title, items, neon, packUrl, packName, onDone, onClos
         <div className="mk-foot">
           <span className="muted small grow">The badges are kept in the profile. Save the profile to send them to Silo.</span>
           <button className="btn" onClick={close}>Cancel</button>
-          <button className="btn primary" onClick={make} disabled={busy || !count}>{busy ? "Making…" : `Make ${count} badge${count === 1 ? "" : "s"}`}</button>
+          <button className="btn primary" onClick={make} disabled={busy || !count}>
+            {busy ? (recolouring ? "Recolouring…" : "Making…") : `${recolouring ? "Recolour" : "Make"} ${count} badge${count === 1 ? "" : "s"}`}
+          </button>
         </div>
       </div>
     </div>
