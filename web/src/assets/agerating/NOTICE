@@ -13,15 +13,18 @@ marks are shown cropped to their white box (the "ratio" in boards.json), as
 the dark ® beside it does not show there; the files are not changed.
 
 The Philippine marks (mtrcb/ and mtrcb-tv/, the Philippines board) do not come from
-age-rating-kit: they are Wikimedia Commons' recreations of the MTRCB's own marks, unmodified:
-File:MTRCB_G.svg, File:MTRCB_PG.svg, File:MTRCB_R13.svg, File:MTRCB_R16.svg and
-File:MTRCB_R18.svg (after MTRCB's originals, by FireDragonValo) and
-File:MTRCB_Strong_Parental_Guidance.svg (by Blakegripling ph), at
+age-rating-kit. The film marks (mtrcb/: G, PG, R-13, R-16, R-18) are the MTRCB's own labels as
+shown on the TV Philippines Wiki and Wikipedia
+(https://tv-philippines.fandom.com/wiki/Movie_and_Television_Review_and_Classification_Board),
+whose picture is Wikimedia Commons' File:Philippines_content_rating.svg (converted from the
+MTRCB's 2015 image, by FireDragonValo). BadgARR cut that file into one mark per rating: each
+keeps only its own shapes, without the picture's white background. The TV mark
+(mtrcb-tv/spg.svg) is File:MTRCB_Strong_Parental_Guidance.svg (by Blakegripling ph),
+unmodified. See
 https://commons.wikimedia.org/wiki/Category:Movie_and_Television_Review_and_Classification_Board.
 Commons marks them public domain as works of the Philippine government (PD-PhilippinesGov,
-Republic Act 8293 section 176; the TV mark also PD-textlogo). They identify ratings of the
-Movie and Television Review and Classification Board (MTRCB), which BadgARR is not affiliated
-with.
+Republic Act 8293 section 176) and PD-textlogo. They identify ratings of the Movie and
+Television Review and Classification Board (MTRCB), which BadgARR is not affiliated with.
 
 boards.json is made from age-rating-kit's rating tables (src/ratings: the
 codes, labels, descriptions and aliases), under its MIT licence:
