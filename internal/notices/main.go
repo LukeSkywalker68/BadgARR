@@ -142,7 +142,9 @@ type goModule struct{ path, version, dir string }
 func goModules(root, pkg, target string) ([]goModule, error) {
 	goos, goarch, _ := strings.Cut(target, "/")
 	// -e: a missing embedded web build (no npm run build yet) is no matter here.
-	cmd := exec.Command("go", "list", "-e", "-deps", "-f", `{{with .Module}}{{if not .Main}}{{.Path}}	{{.Version}}	{{.Dir}}{{end}}{{end}}`, pkg)
+	// "go" is the developer's own toolchain from PATH: this tool runs only on
+	// their machine and in CI, and is built into neither BadgARR nor the plug-in.
+	cmd := exec.Command("go", "list", "-e", "-deps", "-f", `{{with .Module}}{{if not .Main}}{{.Path}}	{{.Version}}	{{.Dir}}{{end}}{{end}}`, pkg) // NOSONAR: developer tool, see above
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=0")
 	var stderr bytes.Buffer
@@ -168,7 +170,7 @@ func goModules(root, pkg, target string) ([]goModule, error) {
 }
 
 func goEnv(root, name string) (string, error) {
-	cmd := exec.Command("go", "env", name)
+	cmd := exec.Command("go", "env", name) // NOSONAR: the developer's own Go from PATH, as in goModules
 	cmd.Dir = root
 	out, err := cmd.Output()
 	if err != nil {
