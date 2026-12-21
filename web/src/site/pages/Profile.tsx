@@ -296,6 +296,38 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
     });
     touched();
   };
+  /** kometaOnly leaves a badge only Kometa's logos, once the person says so:
+   * the values in logos get theirs, the badges in drop go, and the values
+   * without an image are hidden (Hide values without an image). */
+  const kometaOnly = (badge: string, logos: string[], drop: string[]) => {
+    const name = kit.badges[badge] || badge;
+    const fresh = logos.filter((id) => !isKometaURL(assigned[id]?.imageURL || "")).length;
+    const made = drop.filter((id) => isMade(assigned[id]?.imageURL || "")).length;
+    const kometa = drop.filter((id) => isKometaURL(assigned[id]?.imageURL || "")).length;
+    const what = [
+      made ? `${made} you made` : "",
+      drop.length - made - kometa ? `${drop.length - made - kometa} from the pack` : "",
+      kometa ? `${kometa} Kometa logo${kometa === 1 ? " of a value" : "s of values"} your library no longer lists, to make room` : "",
+    ].filter(Boolean).join(", ");
+    const lines = [
+      `• ${logos.length} value${logos.length === 1 ? " shows" : "s show"} Kometa's logo` + (fresh && fresh < logos.length ? ` (${fresh} new)` : ""),
+      drop.length ? `• ${drop.length} other badge${drop.length === 1 ? " is" : "s are"} removed (${what})` : "",
+      "• Values without a logo are hidden",
+    ].filter(Boolean);
+    if (!confirm(`Show only Kometa's logos for ${name}?\n\n${lines.join("\n")}\n\nSilo keeps 32 images a badge, the hidden ones included, so ${name.toLowerCase()} values rarer than your library's most common still get Silo's text badge. Nothing changes in Silo until you press Save changes.`)) return;
+    setAssigned((cur) => {
+      const next = { ...cur };
+      for (const id of drop) delete next[id];
+      for (const id of logos) {
+        if (isKometaURL(cur[id]?.imageURL || "")) continue;
+        const l = kometaFind(badge, id.slice(id.indexOf("|") + 1));
+        if (l) next[id] = { target: id, name: l.name + " (Kometa)", imageURL: kometaURL(l, "badge") };
+      }
+      return next;
+    });
+    setImageOnly((cur) => [...cur.filter((b) => b !== badge), badge]);
+    touched();
+  };
   /** recolourMade opens the batch maker on a badge's made badges, to draw them again in new colours. */
   const recolourMade = (badge: string) => {
     const items: ManyItem[] = kit.targets
@@ -469,7 +501,7 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
             onMake={(id, t) => setMaking({ id, label: t.label || t.key, text: textOf(t), parts: partsOf(t.badge, t) })}
             onMakeMany={makeMany} onRecolour={recolourMade} counts={counts}
             onUsePack={(ids) => ids.forEach((id) => setValue(id, suggested[id][0]))}
-            onUseKometa={useKometa} onSwitchKometa={switchKometa}
+            onUseKometa={useKometa} onSwitchKometa={switchKometa} onKometaOnly={kometaOnly}
             badgeOn={badgeOn} onBadgeOn={onBadgeOn} enableBadges={opts.enableBadges}
             imageOnly={imageOnly} onImageOnly={(badge, on) => (setImageOnly((cur) => (on ? [...cur.filter((b) => b !== badge), badge] : cur.filter((b) => b !== badge))), touched())}
             placeOf={placeOf} onPlace={(badge, pos) => (setPositions((p) => ({ ...p, [badge]: pos })), touched())} />
@@ -512,13 +544,14 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
   );
 }
 
-function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look, onMake, onMakeMany, onRecolour, counts, imageOnly, onImageOnly, onUsePack, onUseKometa, onSwitchKometa, badgeOn, onBadgeOn, enableBadges }: {
+function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look, onMake, onMakeMany, onRecolour, counts, imageOnly, onImageOnly, onUsePack, onUseKometa, onSwitchKometa, onKometaOnly, badgeOn, onBadgeOn, enableBadges }: {
   kit: Kit; assigned: Record<string, Assignment>; suggested: Record<string, string[]>; look: Look | null;
   counts: Record<string, LibraryValue>;
   imageOnly: string[]; onImageOnly: (badge: string, on: boolean) => void;
   onUsePack: (targets: string[]) => void;
   onUseKometa: (targets: string[]) => void;
   onSwitchKometa: (badge: string, targets: string[]) => void;
+  onKometaOnly: (badge: string, logos: string[], drop: string[]) => void;
   badgeOn: Record<string, boolean>; onBadgeOn: (badge: string, on: boolean | undefined) => void; enableBadges: boolean;
   onMake: (target: string, t: Kit["targets"][number]) => void;
   onMakeMany: (badge: string, ts: Kit["targets"]) => void;
@@ -587,6 +620,25 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
               return ids.length > 0 && (
                 <button className="btn sm ghost" onClick={() => onSwitchKometa(badge, ids)} title="Replace these values' badges (made or from the pack) with Kometa's logo badges">
                   Switch to Kometa's {ids.length}
+                </button>
+              );
+            })()}
+            {(badge === "studio" || badge === "network") && (() => {
+              // Only Kometa's logos: the values Kometa has one for get it, every
+              // other badge goes, and the values without one are hidden. The
+              // library's values come first (each takes one of Silo's 32,
+              // a logo or a hidden one); values it doesn't list (rarer) get a
+              // logo only while there is room left.
+              const byCount = [...list].sort((a, b) => (counts[badge + "|" + b.key]?.count || 0) - (counts[badge + "|" + a.key]?.count || 0));
+              const listed = byCount.filter((t) => counts[badge + "|" + t.key]);
+              const rare = byCount.filter((t) => !counts[badge + "|" + t.key] && kometaFind(badge, t.key)).slice(0, Math.max(0, most - listed.length));
+              const logos = [...listed.filter((t) => kometaFind(badge, t.key)), ...rare].slice(0, most).map((t) => badge + "|" + t.key);
+              const keep = new Set(logos);
+              const drop = Object.keys(assigned).filter((id) => id.startsWith(badge + "|") && !keep.has(id));
+              const changes = logos.some((id) => !isKometaURL(assigned[id]?.imageURL || "")) || drop.length > 0 || !imageOnly.includes(badge);
+              return logos.length > 0 && changes && (
+                <button className="btn sm ghost" onClick={() => onKometaOnly(badge, logos, drop)} title="Show only Kometa's logo badges: values Kometa has a logo for get it, the other badges are removed, and values without an image are hidden">
+                  Kometa logos only
                 </button>
               );
             })()}

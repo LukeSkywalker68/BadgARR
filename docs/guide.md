@@ -226,7 +226,10 @@ In the profile editor you can:
   [Default-Images](https://github.com/Kometa-Team/Default-Images) (32 streaming services, about 280
   networks and 480 studios, loaded from GitHub). **Switch to Kometa's N** replaces the badges those
   values already have (made, or the pack's) with Kometa's logos, after asking; each row's menu also
-  offers its value's Kometa logo, to switch one at a time. Values with an image that your library no
+  offers its value's Kometa logo, to switch one at a time. **Kometa logos only** does it all at
+  once, after asking: every value Kometa has a logo for gets it, the other badges (made, or the
+  pack's) are removed, and **Hide values without an image** is turned on, so posters show a studio or
+  network only when it has Kometa's logo. Values with an image that your library no
   longer lists (its most common values change as it grows) stay in the list, marked **no longer
   listed**, and count too. Silo keeps up to 32 images a badge; the other
   values keep Silo's text badge. **Hide values without an image** shows nothing for them instead:
