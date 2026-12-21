@@ -206,10 +206,13 @@ func (a *App) testConnection(w http.ResponseWriter, r *http.Request, u *User) {
 	case p.ID == "trakt":
 		x := newExtraRatings(&Config{MDBListKey: "-", TraktClientID: key}, a.store)
 		x.http = a.fetchClient(30 * time.Second)
-		if _, _, err := x.trakt(ctx, "movie", "imdb", "tt0111161"); err != nil {
+		// The Shawshank Redemption: a title Trakt always rates.
+		if rs, found, err := x.trakt(ctx, "movie", "imdb", "tt0111161"); err != nil {
 			res.Message = "Trakt refused or did not answer: " + err.Error()
+		} else if !found {
+			res.Message = "Trakt answered, but with no score for The Shawshank Redemption (tt0111161), which it rates."
 		} else {
-			res.OK, res.Message = true, "Trakt answered with a score."
+			res.OK, res.Message = true, fmt.Sprintf("Trakt answered with a score: %.0f/100 from %d votes for The Shawshank Redemption.", rs.Score, rs.Votes)
 		}
 	case p.ID == "tmdb":
 		var cfg struct {

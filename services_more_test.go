@@ -59,7 +59,7 @@ func TestConnectionTests(t *testing.T) {
 	}
 	for _, c := range []struct{ id, good, bad, okMsg, badMsg string }{
 		{"mdblist", "mdb-key", "nope", "MDBList answered", "MDBList refused"},
-		{"trakt", "trakt-id", "nope", "Trakt answered", "Trakt refused"},
+		{"trakt", "trakt-id", "nope", "Trakt answered with a score: 89/100 from 81000 votes", "Trakt refused"},
 		{"tmdb", "tmdb-key", "nope", "TMDB answered", "TMDB refused"},
 	} {
 		setKey(c.id, c.good)

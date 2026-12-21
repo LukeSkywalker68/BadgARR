@@ -430,10 +430,15 @@ top shows your choices on two made-up titles, in the web player and on a poster.
   BadgARR must be reachable from that browser.
 - **Extra ratings**: Metacritic, Letterboxd, Trakt and Roger Ebert scores. When BadgARR's owner
   sets `MDBLIST_API_KEY` (a free key from [MDBList](https://mdblist.com/preferences/)), the
-  BadgARR plug-in gives them to the admins' Silo servers: tick them in Silo under **Settings ›
-  Library & Metadata › Ratings** and run **Bulk Metadata Enrichment**. That task skips titles
-  that already have scores, so after setting `TRAKT_CLIENT_ID` or ticking a new source, refresh
-  the library's metadata in Silo for those titles. Without it, the
+  BadgARR plug-in gives them to the admins' Silo servers: tick them in Silo under **Admin ›
+  Settings › Library & Metadata › Ratings** and run **Bulk Metadata Enrichment** (Admin ›
+  Scheduled Tasks). That task skips titles that already have scores, so a source added later
+  (Trakt's own after setting `TRAKT_CLIENT_ID`, or a source just ticked) reaches them only when
+  Silo asks about them again. **Check a title** (admins) asks MDBList and Trakt about one title
+  by its IMDb or TMDB ID and shows each one's answer, what BadgARR had kept and what it now
+  gives Silo; the new answers replace the kept ones. The Logs page notes each time Silo asks:
+  how many titles, how many got each score, and whether the answers came from MDBList, Trakt
+  or what BadgARR kept. Without it, the
   [Extra Ratings](https://github.com/jonatronnn/silo-extra-ratings) plug-in in Silo does the same
   with its own key; use one or the other.
 

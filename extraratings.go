@@ -122,9 +122,21 @@ func lookupID(it badgekit.RatingsLookup) (provider, id string, ok bool) {
 
 func cacheKey(kind, provider, id string) string { return kind + ":" + provider + ":" + id }
 
+// lookupStats counts where a lookup's answers came from, for the log.
+type lookupStats struct {
+	mdblistKept, mdblistAsked                     int
+	traktKept, traktAsked, traktFailed, traktNone int
+}
+
 // Lookup answers each title: from the cache, else from MDBList (and Trakt).
 // A failure is reported per title, so the cached ones still get answers.
 func (x *extraRatings) Lookup(ctx context.Context, items []badgekit.RatingsLookup) []badgekit.RatingsResult {
+	out, _ := x.lookup(ctx, items)
+	return out
+}
+
+func (x *extraRatings) lookup(ctx context.Context, items []badgekit.RatingsLookup) ([]badgekit.RatingsResult, lookupStats) {
+	var st lookupStats
 	out := make([]badgekit.RatingsResult, len(items))
 	type group struct{ kind, provider string }
 	groups := map[group][]int{}
@@ -138,6 +150,7 @@ func (x *extraRatings) Lookup(ctx context.Context, items []badgekit.RatingsLooku
 		ids[i] = id
 		if src, ok := x.cached(ctx, "extra_ratings", cacheKey(it.Kind, provider, id)); ok {
 			out[i].Sources = src
+			st.mdblistKept++
 			continue
 		}
 		g := group{it.Kind, provider}
@@ -149,6 +162,7 @@ func (x *extraRatings) Lookup(ctx context.Context, items []badgekit.RatingsLooku
 			want = append(want, ids[i])
 		}
 		found, err := x.mdblist(ctx, g.kind, g.provider, want)
+		st.mdblistAsked += len(want)
 		if err != nil {
 			for _, i := range list {
 				out[i].Error = codeOf(err)
@@ -165,9 +179,9 @@ func (x *extraRatings) Lookup(ctx context.Context, items []badgekit.RatingsLooku
 		}
 	}
 	if x.traktID != "" {
-		x.addTrakt(ctx, items, out)
+		x.addTrakt(ctx, items, out, &st)
 	}
-	return out
+	return out, st
 }
 
 // ---------- the cache
@@ -189,21 +203,27 @@ var ratingsSQL = map[string]struct{ get, put string }{
 
 // cached reads a kept answer from one of the caches (ratingsSQL).
 func (x *extraRatings) cached(ctx context.Context, table, key string) (map[string]badgekit.RatingScore, bool) {
+	src, _, ok := x.cachedEntry(ctx, table, key)
+	return src, ok
+}
+
+// cachedEntry is a kept answer and when it was kept.
+func (x *extraRatings) cachedEntry(ctx context.Context, table, key string) (map[string]badgekit.RatingScore, time.Time, bool) {
 	q, ok := ratingsSQL[table]
 	if !ok {
-		return nil, false
+		return nil, time.Time{}, false
 	}
 	var data string
 	var at int64
 	err := x.store.db.QueryRowContext(ctx, q.get, key).Scan(&data, &at)
 	if err != nil || time.Since(time.Unix(at, 0)) > ratingsCacheFor {
-		return nil, false
+		return nil, time.Time{}, false
 	}
 	out := map[string]badgekit.RatingScore{}
 	if json.Unmarshal([]byte(data), &out) != nil {
-		return nil, false
+		return nil, time.Time{}, false
 	}
-	return out, true
+	return out, time.Unix(at, 0).UTC(), true
 }
 
 func (x *extraRatings) keep(ctx context.Context, table, key string, src map[string]badgekit.RatingScore) {
@@ -371,7 +391,7 @@ func (x *extraRatings) blocked() time.Time {
 // no longer updates: from the kept answers, else from Trakt. A failure keeps
 // MDBList's figure and is not kept, so the next lookup asks again; a title
 // Trakt does not rate is kept as such.
-func (x *extraRatings) addTrakt(ctx context.Context, items []badgekit.RatingsLookup, out []badgekit.RatingsResult) {
+func (x *extraRatings) addTrakt(ctx context.Context, items []badgekit.RatingsLookup, out []badgekit.RatingsResult, st *lookupStats) {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	slots := make(chan struct{}, traktParallel)
@@ -394,10 +414,14 @@ func (x *extraRatings) addTrakt(ctx context.Context, items []badgekit.RatingsLoo
 		provider, id, _ := lookupID(it)
 		key := cacheKey(it.Kind, provider, id)
 		if src, ok := x.cached(ctx, "trakt_ratings", key); ok {
+			st.traktKept++
 			put(i, src)
 			continue
 		}
 		if !x.traktOpen() {
+			mu.Lock()
+			st.traktFailed++
+			mu.Unlock()
 			continue
 		}
 		wg.Add(1)
@@ -406,6 +430,14 @@ func (x *extraRatings) addTrakt(ctx context.Context, items []badgekit.RatingsLoo
 			defer wg.Done()
 			defer func() { <-slots }()
 			rs, ok, err := x.trakt(ctx, kind, provider, id)
+			mu.Lock()
+			st.traktAsked++
+			if err != nil {
+				st.traktFailed++
+			} else if !ok {
+				st.traktNone++
+			}
+			mu.Unlock()
 			if err != nil {
 				x.traktFailed(err)
 				return
@@ -586,7 +618,35 @@ func (a *App) syncRatings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("send 1 to %d titles", badgekit.MaxRatingsLookups))
 		return
 	}
-	writeJSON(w, http.StatusOK, badgekit.RatingsResponse{Results: x.Lookup(r.Context(), req.Items)})
+	results, st := x.lookup(r.Context(), req.Items)
+	logRatingsRequest(v.Name, results, st, x.traktID != "")
+	writeJSON(w, http.StatusOK, badgekit.RatingsResponse{Results: results})
+}
+
+// logRatingsRequest notes each time Silo asks for extra ratings (the Logs
+// page and Docker's log): how many titles, how many got each score, and
+// where the answers came from, so a missing score can be traced.
+func logRatingsRequest(server string, results []badgekit.RatingsResult, st lookupStats, trakt bool) {
+	count := map[string]int{}
+	failed, none := 0, 0
+	for _, res := range results {
+		switch {
+		case res.Error != "":
+			failed++
+		case len(res.Sources) == 0:
+			none++
+		}
+		for src := range res.Sources {
+			count[src]++
+		}
+	}
+	args := []any{"server", server, "titles", len(results),
+		"trakt", count["trakt"], "metacritic", count["metacritic"], "letterboxd", count["letterboxd"], "rogerebert", count["rogerebert"],
+		"no_scores", none, "failed", failed, "mdblist_kept", st.mdblistKept, "mdblist_asked", st.mdblistAsked}
+	if trakt {
+		args = append(args, "trakt_kept", st.traktKept, "trakt_asked", st.traktAsked, "trakt_no_score", st.traktNone, "trakt_failed", st.traktFailed)
+	}
+	slog.Info("extra ratings: Silo asked", args...)
 }
 
 // ratingsStatus says on the Rating Icons page whether extra ratings are on

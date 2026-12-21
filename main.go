@@ -310,6 +310,7 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("GET /api/rating-icons", requireUser(a.getRatingIcons))
 	mux.HandleFunc("PUT /api/rating-icons", requireUser(a.saveRatingIcons))
 	mux.HandleFunc("POST /api/rating-icons/addon", requireUser(a.newRatingIconsAddon))
+	mux.HandleFunc("POST /api/rating-icons/check", requireUser(a.checkRatings))
 	mux.HandleFunc("GET /api/poster-lookup", requireUser(a.posterLookup))
 	mux.HandleFunc("GET /api/posters/{server}/{index}", requireUser(a.posterImage))
 	mux.HandleFunc("POST /api/profiles/{id}/apply", requireUser(a.applyProfile))

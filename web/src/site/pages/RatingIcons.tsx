@@ -641,13 +641,14 @@ function ExtraRatings({ scores }: { scores?: RatingIconsState["scores"] }) {
           {scores?.traktProblem && <div className="msg bad" style={{ margin: "0 0 8px" }}>Trakt: {scores.traktProblem}. Trakt's scores fall back to MDBList's copy until it answers.</div>}
           <ol className="steps">
             <li>Update the BadgARR plug-in in Silo.</li>
-            <li>In Silo, open <b>Settings › Library &amp; Metadata › Ratings</b> and tick Metacritic, Letterboxd, Trakt and Roger Ebert.</li>
-            <li>Run Silo's <b>Bulk Metadata Enrichment</b> task, or wait for its hourly run.</li>
+            <li>In Silo, open <b>Admin › Settings › Library &amp; Metadata</b> and, under <b>Ratings</b>, tick Metacritic, Letterboxd, Trakt and Roger Ebert.</li>
+            <li>Run Silo's <b>Bulk Metadata Enrichment</b> task (Admin › Scheduled Tasks), or wait for its hourly run.</li>
             <li>
-              Titles Silo already has scores for are not asked again by that task: they get new ones (such as Trakt's after{" "}
-              <code>TRAKT_CLIENT_ID</code> is set, or a source just ticked) when Silo refreshes their metadata. Refresh a library's metadata in Silo to get them now.
+              Titles Silo already has scores for are not asked again by that task, so a source added later (such as Trakt's own after{" "}
+              <code>TRAKT_CLIENT_ID</code> is set) reaches them only when Silo asks again. The Logs page notes each time Silo asks.
             </li>
           </ol>
+          <RatingsCheck />
           <p className="muted small" style={{ margin: "8px 0 0" }}>Have the Extra Ratings plug-in too? Keep one of them on, so the scores aren't looked up twice.</p>
         </>
       ) : (
@@ -656,6 +657,97 @@ function ExtraRatings({ scores }: { scores?: RatingIconsState["scores"] }) {
         </p>
       )}
     </section>
+  );
+}
+
+type CheckScore = { score: number; votes?: number };
+type CheckPart = { asked: boolean; error?: string; sources?: Record<string, CheckScore>; kept?: Record<string, CheckScore>; keptAt?: string };
+type CheckResult = { kind: string; provider: string; id: string; mdblist: CheckPart; trakt: CheckPart; silo: Record<string, CheckScore> };
+
+const CHECK_SOURCES: [string, string][] = [["trakt", "Trakt"], ["metacritic", "Metacritic"], ["letterboxd", "Letterboxd"], ["rogerebert", "Roger Ebert"]];
+
+const checkVotes = (n?: number) => (n ? " · " + votesText(n) : "");
+
+/** RatingsCheck asks MDBList and Trakt afresh about one title (admins), and
+ * shows each one's answer next to what BadgARR kept and now gives Silo. */
+function RatingsCheck() {
+  const [kind, setKind] = useState<"movie" | "show">("movie");
+  const [id, setId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<CheckResult | null>(null);
+  const [err, setErr] = useState("");
+  const run = async () => {
+    setBusy(true);
+    setErr("");
+    try {
+      setRes(await api.post<CheckResult>("/api/rating-icons/check", { kind, id: id.trim() }));
+    } catch (e) {
+      setRes(null);
+      setErr(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const cell = (part: CheckPart | null, src: string, from: "sources" | "kept" = "sources") => {
+    if (!part) return "";
+    const map = part[from];
+    if (from === "sources" && !part.asked) return "not asked";
+    if (from === "sources" && part.error) return "failed";
+    if (!map) return "—";
+    const s = map[src];
+    return s ? `${Math.round(s.score)}/100${checkVotes(s.votes)}` : "no score";
+  };
+  const when = (at?: string) => (at ? new Date(at).toLocaleString() : "");
+  return (
+    <div className="ri-check">
+      <b>Check a title</b>
+      <p className="muted small" style={{ margin: "2px 0 8px" }}>
+        Asks MDBList and Trakt about one title now, and shows what each answers and what BadgARR gives Silo for it. The new answers replace the kept ones, so
+        Silo gets them the next time it asks.
+      </p>
+      <form
+        className="ri-check-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run();
+        }}
+      >
+        <select className="field" value={kind} onChange={(e) => setKind(e.target.value as "movie" | "show")} aria-label="Movie or show">
+          <option value="movie">Movie</option>
+          <option value="show">Show</option>
+        </select>
+        <input className="field" value={id} onChange={(e) => setId(e.target.value)} placeholder="IMDb ID (tt0319343) or TMDB ID" aria-label="IMDb or TMDB ID" />
+        <button className="btn sm" type="submit" disabled={busy || !id.trim()}>{busy ? "Checking…" : "Check"}</button>
+      </form>
+      {err && <div className="msg bad" style={{ marginTop: 8 }}>{err}</div>}
+      {res && (
+        <div className="ri-check-res">
+          <table>
+            <thead>
+              <tr><th></th><th>MDBList</th><th>Trakt</th><th>Silo gets</th></tr>
+            </thead>
+            <tbody>
+              {CHECK_SOURCES.map(([src, name]) => (
+                <tr key={src}>
+                  <th>{name}</th>
+                  <td>{cell(res.mdblist, src)}</td>
+                  <td>{src === "trakt" ? cell(res.trakt, src) : ""}</td>
+                  <td>{res.silo[src] ? `${Math.round(res.silo[src].score)}/100${checkVotes(res.silo[src].votes)}` : "nothing"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {res.mdblist.error && <div className="msg bad" style={{ marginTop: 8 }}>MDBList: {res.mdblist.error}</div>}
+          {res.trakt.error && <div className={"msg" + (res.trakt.asked ? " bad" : "")} style={{ marginTop: 8 }}>Trakt: {res.trakt.error}</div>}
+          <p className="muted small" style={{ margin: "8px 0 0" }}>
+            Looked up by {res.provider === "imdb" ? "IMDb" : "TMDB"} ID {res.id}.
+            {res.mdblist.keptAt && ` Before this check BadgARR had MDBList's answer from ${when(res.mdblist.keptAt)} (Trakt: ${cell(res.mdblist, "trakt", "kept")}).`}
+            {res.trakt.keptAt && ` Trakt's from ${when(res.trakt.keptAt)}: ${cell(res.trakt, "trakt", "kept")}.`}
+            {!res.mdblist.keptAt && !res.trakt.keptAt && " BadgARR had kept no answer for it: Silo has not asked about it in the last 7 days."}
+          </p>
+        </div>
+      )}
+    </div>
   );
 }
 

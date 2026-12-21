@@ -549,11 +549,16 @@ Silo: the plug-in asks your BadgARR, and the key stays in BadgARR's container.
    `TRAKT_CLIENT_ID` for Trakt's own scores.
 2. Update the BadgARR plug-in in Silo: its new version adds the **BadgARR extra ratings**
    provider.
-3. In Silo, open **Settings › Library & Metadata › Ratings** and tick Metacritic, Letterboxd, Trakt
-   and Roger Ebert, then run **Bulk Metadata Enrichment** (or wait for its hourly run).
-4. That task never asks again about a title it already has scores for. Titles get new ones (Trakt's
-   after `TRAKT_CLIENT_ID` is set, or a source just ticked) when Silo refreshes their metadata:
-   refresh a library's metadata in Silo to get them now.
+3. In Silo, open **Admin › Settings › Library & Metadata**, tick Metacritic, Letterboxd, Trakt and
+   Roger Ebert under **Ratings**, then run **Bulk Metadata Enrichment** in Admin › Scheduled Tasks
+   (or wait for its hourly run).
+4. That task never asks again about a title it already has scores for, so a source added later
+   (Trakt's own after `TRAKT_CLIENT_ID` is set, or a source just ticked) reaches those titles only
+   when Silo asks about them again.
+
+**Check a title** on the Rating Icons page (admins) asks MDBList and Trakt about one title now and
+shows each answer, what BadgARR had kept and what it gives Silo; the new answers replace the kept
+ones. The Logs page notes each time Silo asks for scores, with how many titles got each one.
 
 The Rating Icons page says whether it is on. MDBList's free key is for personal use, so only the
 Silo servers of this BadgARR's **admins** get scores. Answers are kept for 7 days, and one request
@@ -561,7 +566,8 @@ covers up to 100 titles, well inside the free 1,000 requests a day. Use either t
 Ratings plug-in, not both. In the web player Roger Ebert shows a thumb up or down: a solid gold
 thumb on a black badge with a gold ring, or MDBList's. Trakt's own scores are kept apart from
 MDBList's, so a `TRAKT_CLIENT_ID` set later reaches titles already looked up without spending
-MDBList requests; if Trakt refuses the Client ID, the Rating Icons page and the log say so.
+MDBList requests; if Trakt refuses the Client ID, the Rating Icons page and the log say so. The
+Connections page's Trakt test shows the score Trakt gives a title it always rates.
 
 ## Privacy
 
