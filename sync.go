@@ -705,10 +705,14 @@ func (a *App) buildPayload(ctx context.Context, v *Server, plugin string) (*Sync
 			}
 			// Saved rating icons are one set for all the user's servers and
 			// take the place of the profile's own rating badges.
+			var pageOnly []string
 			if icons, err := a.store.RatingIcons(ctx, v.userID); err == nil {
 				out.Apply.Ratings = nil
 				if icons.Icons.Posters {
 					out.Apply.Ratings = icons.Icons.posterRatings()
+				}
+				if icons.Icons.TitleBadges != "off" {
+					pageOnly = icons.Icons.PageOnly
 				}
 			} else if !errors.Is(err, ErrNotFound) {
 				return nil, err
@@ -720,12 +724,30 @@ func (a *App) buildPayload(ctx context.Context, v *Server, plugin string) (*Sync
 				out.Apply.Assignments, out.Apply.Positions = legacyOnly(out.Apply.Assignments, out.Apply.Positions)
 				out.Apply.BadgeOn = nil // plug-ins before 0.9.15 know none of it
 				out.Apply.Order = nil
-			} else if len(p.Data.ImageOnly) > 0 && !pluginBefore(plugin, 0, 9, 16) {
-				hidden, err := a.hiddenValues(ctx, v, p.Data.ImageOnly, out.Apply.Assignments)
-				if err != nil {
-					return nil, err
+			} else {
+				// Studio and Network on title pages only (Rating Icons page):
+				// off on posters, so Silo draws no text for them, and with no
+				// invisible images (nothing to hide); the web player's title
+				// pages still show their images.
+				imageOnly := p.Data.ImageOnly
+				if len(pageOnly) > 0 {
+					on := maps.Clone(out.Apply.BadgeOn)
+					if on == nil {
+						on = map[string]bool{}
+					}
+					for _, b := range pageOnly {
+						on[b] = false
+					}
+					out.Apply.BadgeOn = on
+					imageOnly = slices.DeleteFunc(slices.Clone(imageOnly), func(b string) bool { return slices.Contains(pageOnly, b) })
 				}
-				out.Apply.Assignments = append(append([]Assignment{}, out.Apply.Assignments...), hidden...)
+				if len(imageOnly) > 0 && !pluginBefore(plugin, 0, 9, 16) {
+					hidden, err := a.hiddenValues(ctx, v, imageOnly, out.Apply.Assignments)
+					if err != nil {
+						return nil, err
+					}
+					out.Apply.Assignments = append(append([]Assignment{}, out.Apply.Assignments...), hidden...)
+				}
 			}
 		}
 	}

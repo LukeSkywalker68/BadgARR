@@ -178,6 +178,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
 
   const look = ri.look === "reception" ? "reception" : "row";
   const titleBadges = ri.titleBadges !== "off";
+  const pageOnly = (ri.pageOnly || []).filter((b) => b === "studio" || b === "network");
   const badgeSize = ri.badgeSize && ri.badgeSize >= 0.8 && ri.badgeSize <= 2 ? ri.badgeSize : 1;
   const chipSize = ri.chipSize && ri.chipSize >= 0.8 && ri.chipSize <= 2 ? ri.chipSize : badgeSize;
   const board = ageBoard(ri.ageBoard);
@@ -221,7 +222,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
               </div>
             </div>
             <div className="ri-look">
-              <span title="Year, age rating and runtime as badges, and the images your profile gives Silo's poster badges for the title (4K, Dolby Vision, Atmos, its studio or network...) right above the ratings.">
+              <span title="Year, age rating, runtime and a series' seasons and episodes as badges, and the images your profile gives Silo's poster badges for the title (4K, Dolby Vision, Atmos, its studio or network...) right above the ratings.">
                 Title page badges
               </span>
               <div className="seg" role="group" aria-label="Title page badges">
@@ -273,7 +274,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
                   </p>
                 </div>
                 <div className="ri-size" style={{ marginBottom: 10 }}>
-                  <span style={{ minWidth: 124 }} title="The year, age rating and runtime badges on Silo's chip line. 1.00x is as tall as Silo's own chips.">Year, rating, time</span>
+                  <span style={{ minWidth: 124 }} title="The year, age rating, runtime, seasons and episodes badges on Silo's chip line. 1.00x is as tall as Silo's own chips.">Year, rating, time</span>
                   <input type="range" min={0.8} max={2} step={0.05} value={chipSize} onChange={(e) => change({ chipSize: +e.target.value })} aria-label="Year, rating and runtime badge size" />
                   <b>{chipSize.toFixed(2)}x</b>
                 </div>
@@ -282,6 +283,26 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
                   <input type="range" min={0.8} max={2} step={0.05} value={badgeSize} onChange={(e) => change({ badgeSize: +e.target.value })} aria-label="Badge row size" />
                   <b>{badgeSize.toFixed(2)}x</b>
                 </div>
+                <div className="ri-look" style={{ marginBottom: 6 }}>
+                  <span title="Turned on, the badge is off on Silo's posters and shows only in the badge row above the ratings, with the image your profile gives its value.">
+                    Title pages only
+                  </span>
+                  <div className="seg" role="group" aria-label="Badges on title pages only">
+                    {(["studio", "network"] as const).map((b) => {
+                      const on = pageOnly.includes(b);
+                      return (
+                        <button key={b} className={on ? "on" : ""} aria-pressed={on} onClick={() => change({ pageOnly: on ? pageOnly.filter((x) => x !== b) : [...pageOnly, b] })}>
+                          {b === "studio" ? "Studio" : "Network"}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <p className="muted small" style={{ margin: "0 0 14px" }}>
+                  {pageOnly.length
+                    ? `${pageOnly.map((b) => (b === "studio" ? "Studio" : "Network")).join(" and ")} ${pageOnly.length === 1 ? "is" : "are"} off on Silo's posters, so Silo shows no text for a value without an image. ${pageOnly.length === 1 ? "It shows" : "They show"} only in the badge row of the web player's title pages, with the logo your profile gives the title's value (nothing without one); Silo's TV and phone apps don't show ${pageOnly.length === 1 ? "it" : "them"}.`
+                    : "Pick Studio or Network to turn it off on Silo's posters (no text for a value without an image) and show it only in the badge row of the web player's title pages, with the logo your profile gives the value."}
+                </p>
               </>
             )}
             <div className="ri-preview">

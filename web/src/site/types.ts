@@ -92,8 +92,10 @@ export type RatingIcons = {
   mustSee: boolean; mustSeeAt: number; top250: boolean; top250Style: "icon" | "badge";
   /** look: the web player's title pages: Silo's own row, or a Reception block like MDBList's. */
   look?: "row" | "reception";
-  /** titleBadges: on title pages in the web player, the poster badge images above the ratings, and year, age rating and runtime as badges. */
+  /** titleBadges: on title pages in the web player, the poster badge images above the ratings, and year, age rating, runtime, seasons and episodes as badges. */
   titleBadges?: "on" | "off";
+  /** pageOnly: Studio and Network shown on title pages only: off on posters (no Silo text for a value without an image). */
+  pageOnly?: string[];
   /** badgeSize: the badge row's height in Silo's chip heights, 0.8 to 2 (1 = as tall as Silo's chips). */
   badgeSize?: number;
   /** chipSize: the year, age rating and runtime badges' height, the same way (badgeSize when unset). */

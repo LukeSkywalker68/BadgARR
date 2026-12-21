@@ -78,8 +78,8 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
   your choices into the Silo Rating Icons userscript. Metacritic, Letterboxd and Trakt scores come
   from the [Extra Ratings](https://github.com/jonatronnn/silo-extra-ratings) plug-in.
 - **Placement**: put each group of badges in a corner or on an edge of the poster.
-- **Badges on title pages**: in Silo's web player, the year and runtime become badges with a
-  calendar and a clock, the age rating its official mark (MPA, TV Parental Guidelines, ClassInd,
+- **Badges on title pages**: in Silo's web player, the year, runtime and a series' season and
+  episode counts become badges with a calendar, a clock, layers and a play button, the age rating its official mark (MPA, TV Parental Guidelines, ClassInd,
   BBFC, FSK, MTRCB, KMRB, CBFC and more: 40 countries, with the title's own country deciding a rating
   several share; a rating with no mark uses your profile's Age rating badge image when that badge
   is on), and right above the ratings
@@ -87,6 +87,8 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
   network), the same ones your posters use; Silo's 2160P and DD+ ATMOS chips step aside for
   them. Show or hide them, and size the year, rating and runtime and the badge row each on its own
   (1x is as tall as Silo's chips), on **Rating Icons**, whose preview shows them with your badges.
+  Studio and Network can be shown on title pages only: off on posters, so Silo never shows their
+  text, with their logos in the badge row.
 - **Logs**: one page with what went wrong: each Silo server's plug-in lines, the requests that
   failed in your browser (naming a firewall such as CrowdSec when it refused one), and, for admins,
   BadgARR's own lines. Keys, sign-in codes, sync links and email names are hidden. Filter, search

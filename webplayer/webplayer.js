@@ -21,10 +21,13 @@
 //   (2160p, DV, Atmos, a studio or network logo...), as set by the BadgARR
 //   profile: Silo's own poster badge settings (the profile's, or the
 //   server's) and the title's values, read as Silo's own page loads them.
-//   Only badges turned on with an image for the value show; a combined
-//   badge (Resolution + HDR...) stands for its parts, as on posters. On
-//   Silo's chip line, the year and runtime become badges with a calendar
-//   and a clock, the age rating its rating board's official mark (from
+//   Only badges turned on with an image for the value show (Studio and
+//   Network also when they are shown on title pages only: off on posters);
+//   a combined badge (Resolution + HDR...) stands for its parts, as on
+//   posters, and BadgARR's invisible images (that hide a value on posters)
+//   are left out. On Silo's chip line, the year, runtime and a series'
+//   season and episode counts become badges with a calendar, a clock,
+//   layers and a play button, the age rating its rating board's official mark (from
 //   age-rating-kit, for the countries chosen on BadgARR's Rating Icons page),
 //   else the image of the profile's Age rating badge when that badge is on,
 //   else Silo's own chip stays, and Silo's
@@ -38,6 +41,7 @@
 // include changes made in its panel); onSilo says the page is known to be
 // Silo, else it starts only once the page shows itself to be Silo; OPTS holds
 // the look ("row" or "reception"), titleBadges (false turns the badges off),
+// pageOnly (the badges, studio or network, shown here though off on posters),
 // badgeSize and chipSize (the badge row's and the year, rating and runtime
 // badges' heights in Silo's chip heights), BadgARR's own icons as data: URIs
 // and ageMarks (the chosen age rating boards' marks, as agerating.go writes
@@ -55,6 +59,12 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   var BADGES = !(OPTS && OPTS.titleBadges === false);
   var SIZE = OPTS && OPTS.badgeSize >= 0.5 && OPTS.badgeSize <= 3 ? OPTS.badgeSize : 1;
   var CHIP_SIZE = OPTS && OPTS.chipSize >= 0.5 && OPTS.chipSize <= 3 ? OPTS.chipSize : SIZE;
+  // Badges shown on title pages only (studio, network): turned off on
+  // posters, so Silo draws no text for them, but in the row here.
+  var PAGE_ONLY = {};
+  (OPTS && Array.isArray(OPTS.pageOnly) ? OPTS.pageOnly : []).forEach(function (b) {
+    if (b === "studio" || b === "network") PAGE_ONLY[b] = true;
+  });
   var LOCAL = (OPTS && OPTS.icons) || {};
   var AGE = ageIndex(OPTS && OPTS.ageMarks);
   var EBERT = "Roger Ebert";
@@ -205,7 +215,8 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     });
     if (BADGES) {
       // Silo's chip height times the size chosen (renderChips): --bgr-h for
-      // the badge row, --bgr-ch for the year, rating and runtime.
+      // the badge row, --bgr-ch for the year, rating, runtime, seasons and
+      // episodes.
       var R = "var(--bgr-h,26px)";
       var H = "var(--bgr-ch,26px)";
       css.push(
@@ -450,17 +461,18 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     return typeof ref === "string" && REF.test(ref) ? ref : "";
   }
 
-  // badgeList: the badges turned on that have an image for this title's
-  // value, each image once.
+  // badgeList: the badges turned on (or shown on title pages only) that
+  // have an image for this title's value, each image once. The invisible
+  // images that hide a value on posters (blankRefs) are left out.
   function badgeList(values, doc, refs) {
     var known = refs ? new Set(refs) : null;
     var skip = {}, seen = {}, out = [];
     BADGE_ORDER.forEach(function (id) {
       var entry = doc.items[id];
-      if (ROW_SKIP[id] || skip[id] || !entry || !entry.enabled) return;
+      if (ROW_SKIP[id] || skip[id] || !entry || !(entry.enabled || PAGE_ONLY[id])) return;
       var key = values[id];
       var ref = imageFor(entry, key);
-      if (!ref || (known && !known.has(ref))) return;
+      if (!ref || blankRefs[ref] || (known && !known.has(ref))) return;
       (PARTS[id] || []).forEach(function (p) {
         skip[p] = true;
       });
@@ -509,6 +521,15 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       img.addEventListener("error", function () {
         img.remove();
       }, { once: true });
+      // BadgARR's invisible image (2 by 120 pixels) hides a value on
+      // posters; here it would only leave a gap.
+      img.addEventListener("load", function () {
+        if (img.naturalWidth > 0 && img.naturalWidth <= 4 && img.naturalHeight >= img.naturalWidth * 20) {
+          blankRefs[b.ref] = true;
+          img.remove();
+          schedule();
+        }
+      }, { once: true });
       img.src = "/api/v2/overlay-images/" + encodeURIComponent(b.ref);
       block.appendChild(img);
     });
@@ -525,14 +546,21 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   var CHIP_ICONS = {
     year: ["rect", { x: "3.5", y: "5", width: "17", height: "15.5", rx: "2.5" }, "path", { d: "M3.5 10h17M8 3v4M16 3v4" }],
     runtime: ["circle", { cx: "12", cy: "12", r: "8.5" }, "path", { d: "M12 7.5V12l3 2" }],
+    seasons: ["path", { d: "M12 3.5 3.5 8 12 12.5 20.5 8z" }, "path", { d: "M3.5 12 12 16.5 20.5 12" }, "path", { d: "M3.5 16 12 20.5 20.5 16" }],
+    episodes: ["rect", { x: "3", y: "5", width: "18", height: "14", rx: "2.5" }, "path", { d: "M10 9.2v5.6l4.6-2.8z" }],
   };
-  var CHIP_NAMES = { year: "Year", rating: "Age rating", runtime: "Runtime" };
+  var CHIP_NAMES = { year: "Year", rating: "Age rating", runtime: "Runtime", seasons: "Seasons", episodes: "Episodes" };
   var YEAR_CHIP = /^\d{4}(?:\s*[\u2013\u2014-]\s*(?:\d{4})?)?$/;
   var RUNTIME_CHIP = /^\d+\s*(?:h|hr|hrs|min|m)\b/i;
+  // A series' season and episode counts (Silo's "1 Season", "12 Episodes").
+  var SEASONS_CHIP = /^\d[\d,.\u00a0\u202f ]*\s*seasons?$/i;
+  var EPISODES_CHIP = /^\d[\d,.\u00a0\u202f ]*\s*episodes?$/i;
   var RES_CHIP = /^(?:\d{3,4}\s*[pi]|[248]k|sd|hd|fhd|uhd)$/i;
   var HDR_CHIP = /hdr|dolby\s*vision|^dv\b|hlg|sdr/i;
   var chipH = 0;
   var failedRefs = {};
+  // Images found to be BadgARR's invisible one (renderBadges).
+  var blankRefs = {};
 
   // Age rating marks: Silo's chip text ("PG-13", "FSK 16", "Livre") the way
   // age-rating-kit matches it: no accents, no case, spaces for _ and /.
@@ -692,7 +720,8 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   }
 
   // chipBadge is the badge put before Silo's chip: the age rating's mark or
-  // the profile's image for it, or the year or runtime with its icon.
+  // the profile's image for it, or the year, runtime, seasons or episodes
+  // with its icon.
   function chipBadge(kind, text, ref, mark) {
     var n;
     if (mark) {
@@ -775,7 +804,8 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
           if (!mark && ratings && ratings.enabled) ref = imageFor(ratings, text);
           if (failedRefs[ref]) ref = "";
         }
-        var kind = YEAR_CHIP.test(text) ? "year" : mark || ref ? "rating" : RUNTIME_CHIP.test(text) ? "runtime" : "";
+        var kind = YEAR_CHIP.test(text) ? "year" : mark || ref ? "rating" : RUNTIME_CHIP.test(text) ? "runtime"
+          : SEASONS_CHIP.test(text) ? "seasons" : EPISODES_CHIP.test(text) ? "episodes" : "";
         if (!kind) return;
         var sig = kind + "|" + text + "|" + (mark ? "mark:" + mark.title : ref);
         var ours = chip.previousElementSibling;

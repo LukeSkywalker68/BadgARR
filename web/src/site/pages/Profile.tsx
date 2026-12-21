@@ -299,7 +299,7 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
   /** kometaOnly leaves a badge only Kometa's logos, once the person says so:
    * the values in logos get theirs, the badges in drop go, and the values
    * without an image are hidden (Hide values without an image). */
-  const kometaOnly = (badge: string, logos: string[], drop: string[]) => {
+  const kometaOnly = (badge: string, logos: string[], drop: string[], pageOnly: boolean) => {
     const name = kit.badges[badge] || badge;
     const fresh = logos.filter((id) => !isKometaURL(assigned[id]?.imageURL || "")).length;
     const made = drop.filter((id) => isMade(assigned[id]?.imageURL || "")).length;
@@ -312,9 +312,12 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
     const lines = [
       `• ${logos.length} value${logos.length === 1 ? " shows" : "s show"} Kometa's logo` + (fresh && fresh < logos.length ? ` (${fresh} new)` : ""),
       drop.length ? `• ${drop.length} other badge${drop.length === 1 ? " is" : "s are"} removed (${what})` : "",
-      "• Values without a logo are hidden",
+      pageOnly ? "• Values without a logo show nothing on title pages" : "• Values without a logo are hidden",
     ].filter(Boolean);
-    if (!confirm(`Show only Kometa's logos for ${name}?\n\n${lines.join("\n")}\n\nSilo keeps 32 images a badge, the hidden ones included, so ${name.toLowerCase()} values rarer than your library's most common still get Silo's text badge. Nothing changes in Silo until you press Save changes.`)) return;
+    const limit = pageOnly
+      ? `${name} is on title pages only (Rating Icons page), so posters show no ${name.toLowerCase()} text at all.`
+      : `Silo keeps 32 images a badge, the hidden ones included, so ${name.toLowerCase()} values rarer than your library's most common still get Silo's text badge.`;
+    if (!confirm(`Show only Kometa's logos for ${name}?\n\n${lines.join("\n")}\n\n${limit} Nothing changes in Silo until you press Save changes.`)) return;
     setAssigned((cur) => {
       const next = { ...cur };
       for (const id of drop) delete next[id];
@@ -348,8 +351,10 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
   // The poster shows one image per badge, as a title with those values would.
   const posterBadges: PosterBadge[] = [];
   const placeOf = (badge: string) => positions[badge] || kit.defaultPositions[badge] || "top-left";
+  // Studio and Network on title pages only (Rating Icons page): off on posters.
+  const pageOnly = icons?.saved && icons.icons.titleBadges !== "off" ? (icons.icons.pageOnly || []) : [];
   for (const badge of kit.order) {
-    if (badgeOn[badge] === false) continue; // turned off in Silo
+    if (badgeOn[badge] === false || pageOnly.includes(badge)) continue; // turned off in Silo
     const t = kit.targets.find((t) => t.badge === badge && assigned[badge + "|" + t.key]);
     if (!t) continue;
     const a = assigned[badge + "|" + t.key];
@@ -502,7 +507,7 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
             onMakeMany={makeMany} onRecolour={recolourMade} counts={counts}
             onUsePack={(ids) => ids.forEach((id) => setValue(id, suggested[id][0]))}
             onUseKometa={useKometa} onSwitchKometa={switchKometa} onKometaOnly={kometaOnly}
-            badgeOn={badgeOn} onBadgeOn={onBadgeOn} enableBadges={opts.enableBadges}
+            badgeOn={badgeOn} onBadgeOn={onBadgeOn} enableBadges={opts.enableBadges} pageOnly={pageOnly}
             imageOnly={imageOnly} onImageOnly={(badge, on) => (setImageOnly((cur) => (on ? [...cur.filter((b) => b !== badge), badge] : cur.filter((b) => b !== badge))), touched())}
             placeOf={placeOf} onPlace={(badge, pos) => (setPositions((p) => ({ ...p, [badge]: pos })), touched())} />
         </div>
@@ -544,15 +549,16 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
   );
 }
 
-function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look, onMake, onMakeMany, onRecolour, counts, imageOnly, onImageOnly, onUsePack, onUseKometa, onSwitchKometa, onKometaOnly, badgeOn, onBadgeOn, enableBadges }: {
+function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look, onMake, onMakeMany, onRecolour, counts, imageOnly, onImageOnly, onUsePack, onUseKometa, onSwitchKometa, onKometaOnly, badgeOn, onBadgeOn, enableBadges, pageOnly }: {
   kit: Kit; assigned: Record<string, Assignment>; suggested: Record<string, string[]>; look: Look | null;
   counts: Record<string, LibraryValue>;
   imageOnly: string[]; onImageOnly: (badge: string, on: boolean) => void;
   onUsePack: (targets: string[]) => void;
   onUseKometa: (targets: string[]) => void;
   onSwitchKometa: (badge: string, targets: string[]) => void;
-  onKometaOnly: (badge: string, logos: string[], drop: string[]) => void;
+  onKometaOnly: (badge: string, logos: string[], drop: string[], pageOnly: boolean) => void;
   badgeOn: Record<string, boolean>; onBadgeOn: (badge: string, on: boolean | undefined) => void; enableBadges: boolean;
+  pageOnly: string[];
   onMake: (target: string, t: Kit["targets"][number]) => void;
   onMakeMany: (badge: string, ts: Kit["targets"]) => void;
   onRecolour: (badge: string) => void;
@@ -626,18 +632,21 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
             {(badge === "studio" || badge === "network") && (() => {
               // Only Kometa's logos: the values Kometa has one for get it, every
               // other badge goes, and the values without one are hidden. The
-              // library's values come first (each takes one of Silo's 32,
-              // a logo or a hidden one); values it doesn't list (rarer) get a
-              // logo only while there is room left.
+              // library's values come first (on posters each takes one of
+              // Silo's 32, a logo or a hidden one); values it doesn't list
+              // (rarer) get a logo only while there is room left. On title
+              // pages only nothing needs hiding, so logos take every place.
+              const po = pageOnly.includes(badge);
               const byCount = [...list].sort((a, b) => (counts[badge + "|" + b.key]?.count || 0) - (counts[badge + "|" + a.key]?.count || 0));
               const listed = byCount.filter((t) => counts[badge + "|" + t.key]);
-              const rare = byCount.filter((t) => !counts[badge + "|" + t.key] && kometaFind(badge, t.key)).slice(0, Math.max(0, most - listed.length));
-              const logos = [...listed.filter((t) => kometaFind(badge, t.key)), ...rare].slice(0, most).map((t) => badge + "|" + t.key);
+              const listedLogos = listed.filter((t) => kometaFind(badge, t.key));
+              const rare = byCount.filter((t) => !counts[badge + "|" + t.key] && kometaFind(badge, t.key)).slice(0, Math.max(0, most - (po ? listedLogos.length : listed.length)));
+              const logos = [...listedLogos, ...rare].slice(0, most).map((t) => badge + "|" + t.key);
               const keep = new Set(logos);
               const drop = Object.keys(assigned).filter((id) => id.startsWith(badge + "|") && !keep.has(id));
-              const changes = logos.some((id) => !isKometaURL(assigned[id]?.imageURL || "")) || drop.length > 0 || !imageOnly.includes(badge);
+              const changes = logos.some((id) => !isKometaURL(assigned[id]?.imageURL || "")) || drop.length > 0 || (!po && !imageOnly.includes(badge));
               return logos.length > 0 && changes && (
-                <button className="btn sm ghost" onClick={() => onKometaOnly(badge, logos, drop)} title="Show only Kometa's logo badges: values Kometa has a logo for get it, the other badges are removed, and values without an image are hidden">
+                <button className="btn sm ghost" onClick={() => onKometaOnly(badge, logos, drop, po)} title="Show only Kometa's logo badges: values Kometa has a logo for get it, the other badges are removed, and values without an image are hidden">
                   Kometa logos only
                 </button>
               );
@@ -656,13 +665,20 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
                 </button>
               );
             })()}
-            {kit.open?.[badge] && (
+            {kit.open?.[badge] && !pageOnly.includes(badge) && (
               <label className="toggle small" title="Silo draws its text badge for a value without an image. With this on, your library's other common values get an invisible image instead, so only the values with an image show (up to 32 a badge; rarer values keep the text). Needs the BadgARR plug-in 0.9.16 or later.">
                 <input type="checkbox" checked={imageOnly.includes(badge)} onChange={(e) => onImageOnly(badge, e.target.checked)} /> Hide values without an image
               </label>
             )}
-            <OnInSilo badge={badge} label={kit.badges[badge] || badge} badgeOn={badgeOn} onBadgeOn={onBadgeOn}
-              auto={enableBadges && list.some((t) => assigned[badge + "|" + t.key]) ? "On (it has images)" : "As Silo has it"} />
+            {pageOnly.includes(badge) ? (
+              <a className="place" href="#/ratings" title="Set on the Rating Icons page: off on Silo's posters, shown with its logo in the badge row of the web player's title pages">
+                <span>In Silo</span>
+                <span className="muted small">Title pages only</span>
+              </a>
+            ) : (
+              <OnInSilo badge={badge} label={kit.badges[badge] || badge} badgeOn={badgeOn} onBadgeOn={onBadgeOn}
+                auto={enableBadges && list.some((t) => assigned[badge + "|" + t.key]) ? "On (it has images)" : "As Silo has it"} />
+            )}
             <label className="place">
               <span>Place</span>
               <select className="field" value={placeOf(badge)} onChange={(e) => onPlace(badge, e.target.value)} aria-label={(kit.badges[badge] || badge) + " place on posters"}>

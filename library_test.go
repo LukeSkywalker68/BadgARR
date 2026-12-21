@@ -384,3 +384,73 @@ func TestLogsPage(t *testing.T) {
 		t.Errorf("another user sees: %v", got)
 	}
 }
+
+// Studio or Network on title pages only (Rating Icons page): the sync turns
+// it off on posters, without invisible images, and leaves the profile's own
+// switches as they are; with the title page badges hidden it changes nothing.
+func TestPageOnlyBadges(t *testing.T) {
+	h := newHarness(t)
+	owner := newClient()
+	h.signIn(owner, "owner@x.test")
+	st, prof := h.do(owner, "POST", "/api/profiles", `{"name":"Logos","data":{"assignments":[
+	  {"target":"network|Netflix","name":"Netflix","imageURL":"https://example.com/netflix.png"},
+	  {"target":"studio|A24","name":"A24","imageURL":"https://example.com/a24.png"}],"imageOnly":["network","studio"],"badgeOn":{"studio":true}}}`, true)
+	if st != 200 {
+		t.Fatalf("profile: %d %v", st, prof)
+	}
+	_, srv := h.do(owner, "POST", "/api/servers", fmt.Sprintf(`{"name":"Den","profileId":%d}`, int64(prof["id"].(float64))), true)
+	link := strings.Replace(srv["link"].(string), "http://localhost:7979", h.srv.URL, 1)
+	resp, err := http.Post(link+"/samples", "application/json", strings.NewReader(`{"items":[],"library":{"network":[{"key":"Netflix","count":9},{"key":"HBO","count":7}],"studio":[{"key":"A24","count":5},{"key":"Neon","count":3}]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	get := func() (on map[string]bool, blanks []string) {
+		req, _ := http.NewRequest("GET", link, nil)
+		req.Header.Set("User-Agent", "silo-plugin-badgarr/0.9.16")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var p struct {
+			Apply struct {
+				Assignments []Assignment    `json:"assignments"`
+				BadgeOn     map[string]bool `json:"badgeOn"`
+			} `json:"apply"`
+		}
+		json.NewDecoder(resp.Body).Decode(&p)
+		for _, a := range p.Apply.Assignments {
+			if a.Blank {
+				blanks = append(blanks, a.Target)
+			}
+		}
+		return p.Apply.BadgeOn, blanks
+	}
+	if on, blanks := get(); fmt.Sprint(on) != "map[studio:true]" || fmt.Sprint(blanks) != "[network|HBO studio|Neon]" {
+		t.Errorf("before: %v %v", on, blanks)
+	}
+	if st, _ := h.do(owner, "PUT", "/api/rating-icons", `{"icons":{"pageOnly":["studio","network","studio"]}}`, true); st != 200 {
+		t.Fatalf("save rating icons: %d", st)
+	}
+	if on, blanks := get(); fmt.Sprint(on) != "map[network:false studio:false]" || len(blanks) != 0 {
+		t.Errorf("title pages only: %v %v", on, blanks)
+	}
+	_, got := h.do(owner, "GET", "/api/rating-icons", "", false)
+	if po := got["icons"].(map[string]any)["pageOnly"]; fmt.Sprint(po) != "[network studio]" {
+		t.Errorf("saved pageOnly: %v", po)
+	}
+	_, p := h.do(owner, "GET", fmt.Sprintf("/api/profiles/%d", int64(prof["id"].(float64))), "", false)
+	if on := p["data"].(map[string]any)["badgeOn"]; fmt.Sprint(on) != "map[studio:true]" {
+		t.Errorf("the profile's own switches changed: %v", on)
+	}
+	if st, _ := h.do(owner, "PUT", "/api/rating-icons", `{"icons":{"pageOnly":["network"],"titleBadges":"off"}}`, true); st != 200 {
+		t.Fatalf("save rating icons: %d", st)
+	}
+	if on, blanks := get(); fmt.Sprint(on) != "map[studio:true]" || fmt.Sprint(blanks) != "[network|HBO studio|Neon]" {
+		t.Errorf("title page badges hidden: %v %v", on, blanks)
+	}
+	if st, _ := h.do(owner, "PUT", "/api/rating-icons", `{"icons":{"pageOnly":["resolution"]}}`, true); st != 422 {
+		t.Errorf("resolution on title pages only accepted: %d", st)
+	}
+}

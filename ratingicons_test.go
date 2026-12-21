@@ -152,6 +152,17 @@ func TestWebPlayerScripts(t *testing.T) {
 	if err := (&RatingIcons{Modes: map[string]string{"rogerebert": "text"}}).check(); err != nil {
 		t.Errorf("Roger Ebert as text: %v", err)
 	}
+	// Studio and Network on title pages only reach the web player.
+	if js := webPlayerCall(RatingIcons{}, "S", "true", proxyMarksPath); !strings.Contains(js, `"pageOnly":[]`) {
+		t.Error("no title-page-only badges is not an empty list")
+	}
+	po := RatingIcons{PageOnly: []string{"network", "studio", "network"}}
+	if err := po.check(); err != nil || fmt.Sprint(po.PageOnly) != "[network studio]" || !strings.Contains(webPlayerCall(po, "S", "true", proxyMarksPath), `"pageOnly":["network","studio"]`) {
+		t.Errorf("title pages only: %v %v", err, po.PageOnly)
+	}
+	if err := (&RatingIcons{PageOnly: []string{"hdr"}}).check(); err == nil {
+		t.Error("HDR on title pages only was accepted")
+	}
 }
 
 func keys(m map[string]string) []string {

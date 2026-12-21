@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -74,9 +75,14 @@ type RatingIcons struct {
 	Look string `json:"look"`
 	// TitleBadges shows badges on the web player's title pages: the poster
 	// badge images Silo has for the title right above its ratings, and the
-	// year, age rating and runtime as badges on Silo's chip line: "on" (the
-	// default) or "off".
+	// year, age rating, runtime and a series' season and episode counts as
+	// badges on Silo's chip line: "on" (the default) or "off".
 	TitleBadges string `json:"titleBadges"`
+	// PageOnly are the badges (studio, network) shown on the web player's
+	// title pages only: the sync turns them off on posters, so Silo draws
+	// no text for a value without an image, and the title pages' badge row
+	// still shows their images.
+	PageOnly []string `json:"pageOnly,omitempty"`
 	// BadgeSize is the badge row's height in Silo's chip heights, 0.8 to 2
 	// (1 when unset: as tall as Silo's chips).
 	BadgeSize float64 `json:"badgeSize"`
@@ -212,6 +218,17 @@ func (ri *RatingIcons) check() error {
 	if ri.TitleBadges != "on" && ri.TitleBadges != "off" {
 		return errors.New("the title page badges must be on or off")
 	}
+	var only []string
+	for _, b := range ri.PageOnly {
+		if b != "studio" && b != "network" {
+			return fmt.Errorf("only Studio and Network can be on title pages only, not %q", b)
+		}
+		if !slices.Contains(only, b) {
+			only = append(only, b)
+		}
+	}
+	slices.Sort(only)
+	ri.PageOnly = only
 	if ri.BadgeSize == 0 {
 		ri.BadgeSize = 1
 	}

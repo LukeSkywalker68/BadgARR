@@ -53,6 +53,18 @@ func chipSize(ri RatingIcons) float64 {
 	return ri.ChipSize
 }
 
+// pageOnly are the badges the title pages show though they are off on
+// posters (RatingIcons.PageOnly); never nil, so the script gets a list.
+func pageOnly(ri RatingIcons) []string {
+	out := []string{}
+	for _, b := range ri.PageOnly {
+		if b == "studio" || b == "network" {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
 // webPlayerCall runs the web player script with the saved settings. settings
 // and onSilo are JavaScript expressions; marksBase is where the age rating
 // marks' files are (ageMarks).
@@ -66,6 +78,7 @@ func webPlayerCall(ri RatingIcons, settings, onSilo, marksBase string) string {
 		"titleBadges": ri.TitleBadges != "off",
 		"badgeSize":   badgeSize(ri.BadgeSize),
 		"chipSize":    chipSize(ri),
+		"pageOnly":    pageOnly(ri),
 		"icons": map[string]string{
 			"rogerebert_up": dataURI("image/svg+xml", ebertUp), "rogerebert_down": dataURI("image/svg+xml", ebertDown),
 			"rogerebert_mdblist_up": dataURI("image/png", ebertAltUp), "rogerebert_mdblist_down": dataURI("image/png", ebertAltDown),

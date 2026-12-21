@@ -366,8 +366,11 @@ top shows your choices on two made-up titles, in the web player and on a poster.
   - Right above the ratings, the images your profile gives the title's values in Silo's poster
     badges (4K DV, Atmos, 5.1, its codec, container, studio or network, a show's status), the
     same ones its poster uses. Only badges turned on with an image for the value show, and a
-    combined badge (Resolution + HDR) stands for its parts, as on posters.
-  - On Silo's chip line, the year and runtime become badges with a calendar and a clock, and the
+    combined badge (Resolution + HDR) stands for its parts, as on posters. The invisible images
+    that **Hide values without an image** gives values on posters leave no gap here.
+  - On Silo's chip line, the year and runtime become badges with a calendar and a clock, a
+    series' season and episode counts ("1 Season", "12 Episodes") badges with layers and a play
+    button (from Silo's English text; in another language Silo's chips stay), and the
     age rating becomes its rating board's official mark. Every country's marks are used, since a
     library mixes countries: 40 countries, from
     [age-rating-kit](https://mrcanelas.github.io/age-rating-kit) (the United States' MPA and TV
@@ -400,6 +403,13 @@ top shows your choices on two made-up titles, in the web player and on a poster.
   - **Year, rating, time** and **Badge row** set the heights of the two lines, each from 0.8x to
     2x; 1.00x is as tall as Silo's chips. The preview's first title shows both with the badges of
     the profile on your Silo server.
+  - **Title pages only**: pick **Studio**, **Network** or both to turn them off on Silo's posters
+    and show them only in the badge row above the ratings. Silo then never draws its text badge
+    for a studio or network without an image, and the row shows the logo your profile gives the
+    title's value, or nothing. The sync turns the badge off on posters (the profile page shows
+    **In Silo: Title pages only**), and no invisible images are needed, so all 32 of Silo's
+    places can hold logos. Silo's TV and phone apps show neither badge then. With **Title page
+    badges** on **Hide**, this changes nothing.
 - **Badges**: Certified Fresh, Verified Hot and Metacritic Must-See from a score you choose, and
   the IMDb Top 250 rank. With Reception, the Top 250 rank and Must-See (Must-Watch on a series)
   sit on a line of their own, named.
