@@ -3,7 +3,7 @@
     {
       "manifest": {
         "plugin_id": "community.badgarr",
-        "version": "0.9.23",
+        "version": "0.9.24",
         "silo_api_version": "v1",
         "supported_platforms": [
           {
@@ -39,7 +39,7 @@
             "type": "metadata_provider.v1",
             "id": "ratings",
             "display_name": "BadgARR extra ratings",
-            "description": "Metacritic, Letterboxd, Trakt and Roger Ebert scores, looked up by your BadgARR website with the MDBList key set on its Docker container. Off until that key is set.",
+            "description": "IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt and Roger Ebert scores, looked up by your BadgARR website with the MDBList key set on its Docker container. Off until that key is set.",
             "metadata": {
               "bulk_lookup_limit": 100,
               "default_priority": {
@@ -51,6 +51,20 @@
                 "tmdb"
               ],
               "rating_sources": [
+                {
+                  "id": "rt_critic",
+                  "label": "Rotten Tomatoes critics",
+                  "name": "RT",
+                  "percent": true,
+                  "scale": 100
+                },
+                {
+                  "id": "rt_audience",
+                  "label": "Rotten Tomatoes audience",
+                  "name": "RT Audience",
+                  "percent": true,
+                  "scale": 100
+                },
                 {
                   "id": "metacritic",
                   "label": "Metacritic",
@@ -219,8 +233,8 @@
         "category": "Appearance",
         "presentation": {
           "display_name": "BadgARR",
-          "summary": "Connects Silo to your BadgARR website: poster badge packs, badge size and rating badges chosen on the website, applied to Silo automatically, plus optional Metacritic, Letterboxd, Trakt and Roger Ebert scores.",
-          "description_markdown": "BadgARR is a self-hosted website where you build profiles for Silo's Poster badges: badge images from badge packs, the badge size and Kometa-style rating badges. This plug-in connects a Silo server to it.\n\n- **Connect to Silo:** the plug-in signs in to its own Silo the way Silo's TV apps do. An administrator approves an eight-digit code once.\n- **Pair with BadgARR:** enter your website's address and approve the code there. The plug-in collects its secret sync link by itself.\n- **Sync:** every minute (and at once on **Sync now**), the plug-in checks the profile the website chose for this server and applies it: it uploads the badge images to Silo's badge image library and writes the server-wide Poster badges default (Admin > Configure > Server > Appearance > Poster badges).\n- **Extra ratings (optional):** when the BadgARR website's owner sets an MDBList API key on its Docker container, the plug-in's **BadgARR extra ratings** provider gives Silo Metacritic, Letterboxd, Trakt and Roger Ebert scores. Tick them in Silo under Settings › Library & Metadata › Ratings and run Bulk Metadata Enrichment.\n\nThe plug-in page shows the badges Silo shows now. Everything else is chosen on the website. The plug-in always calls out; the website needs no access to Silo.",
+          "summary": "Connects Silo to your BadgARR website: poster badge packs, badge size and rating badges chosen on the website, applied to Silo automatically, plus optional IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt and Roger Ebert scores.",
+          "description_markdown": "BadgARR is a self-hosted website where you build profiles for Silo's Poster badges: badge images from badge packs, the badge size and Kometa-style rating badges. This plug-in connects a Silo server to it.\n\n- **Connect to Silo:** the plug-in signs in to its own Silo the way Silo's TV apps do. An administrator approves an eight-digit code once.\n- **Pair with BadgARR:** enter your website's address and approve the code there. The plug-in collects its secret sync link by itself.\n- **Sync:** every minute (and at once on **Sync now**), the plug-in checks the profile the website chose for this server and applies it: it uploads the badge images to Silo's badge image library and writes the server-wide Poster badges default (Admin > Configure > Server > Appearance > Poster badges).\n- **Extra ratings (optional):** when the BadgARR website's owner sets an MDBList API key on its Docker container, the plug-in's **BadgARR extra ratings** provider gives Silo IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt and Roger Ebert scores. Tick them in Silo under Settings › Library & Metadata › Ratings and run Bulk Metadata Enrichment.\n\nThe plug-in page shows the badges Silo shows now. Everything else is chosen on the website. The plug-in always calls out; the website needs no access to Silo.",
           "setup_markdown": "1. In BadgARR, open **Settings** › **Silo servers** › **Add a server with a key**, pick the profile and copy the **BadgARR key**.\n2. In Silo, make an API key for an administrator account.\n3. Paste both in this plug-in's settings (**Set up once**) and save. That's all: the plug-in syncs within a minute.\n\nWithout keys: open **BadgARR** from the admin sidebar, press **Connect to Silo** (approve the code) and **Pair with BadgARR** (approve on the website).",
           "source_url": "https://github.com/LukeSkywalker68/BadgARR",
           "support_url": "https://github.com/LukeSkywalker68/BadgARR/issues",
@@ -230,31 +244,31 @@
         }
       },
       "repo_url": "https://github.com/LukeSkywalker68/BadgARR",
-      "checksums_url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.23/checksums.txt",
-      "bundle_url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.23/plugin.sigstore.json",
+      "checksums_url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.24/checksums.txt",
+      "bundle_url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.24/plugin.sigstore.json",
       "binaries": {
         "darwin/arm64": {
-          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.23/plugin-darwin-arm64",
-          "checksum": "1c2632abd8e84e168694bac790698d92eeaa4698feb795dd36afcf0ae5a33f74"
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.24/plugin-darwin-arm64",
+          "checksum": "a45bc683a1ff6c12aa8724dd9e59fbe4eff487d9c408b776f929c4d00bb895e7"
         },
         "freebsd/amd64": {
-          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.23/plugin-freebsd-amd64",
-          "checksum": "c3ad5cbfcc598b3fb51eefc466c73e5a6a88288d8608f132ad09c408a971937a"
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.24/plugin-freebsd-amd64",
+          "checksum": "4aab5afae6c5a588b39ed39194af2617758808808a6b25e3350bc82a9379eb3c"
         },
         "freebsd/arm64": {
-          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.23/plugin-freebsd-arm64",
-          "checksum": "34348068e696ec603e3bf87bc004ef24a91c898bde56079185accdb535f58884"
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.24/plugin-freebsd-arm64",
+          "checksum": "330602c26048168199e973b67ad1fb11765e8c41631f2da5c8a0d17b726846fe"
         },
         "linux/amd64": {
-          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.23/plugin-linux-amd64",
-          "checksum": "150713b013dc9c8e0ccf6ea33c35ec9d7b09ad389fa661b5d3c3e035e55bbc4a"
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.24/plugin-linux-amd64",
+          "checksum": "4821e13d502db427928cc2914aedaeb655a2acb7ab3b27b5395651b7abd7a489"
         },
         "linux/arm64": {
-          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.23/plugin-linux-arm64",
-          "checksum": "e5cea264f5b2ee8ac32ab7ffffbc359fe51f3dce9ad5c6e2d0fa678fc838880d"
+          "url": "https://github.com/LukeSkywalker68/BadgARR/releases/download/v0.9.24/plugin-linux-arm64",
+          "checksum": "08e0710550c7f20ce054a4f1a5b3b2caeb36b07a33cbeb0e2b694dccb2e93004"
         }
       },
-      "tag": "v0.9.23"
+      "tag": "v0.9.24"
     }
   ]
 }
