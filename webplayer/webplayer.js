@@ -25,9 +25,9 @@
 //   Network also when they are shown on title pages only: off on posters);
 //   a combined badge (Resolution + HDR...) stands for its parts, as on
 //   posters, and BadgARR's invisible images (that hide a value on posters)
-//   are left out. On Silo's chip line, the year, runtime and a series'
-//   season and episode counts become badges with a calendar, a clock,
-//   layers and a play button, the age rating its rating board's official mark (from
+//   are left out. On Silo's chip line, the year (an episode's air date),
+//   runtime and a series' season and episode counts become badges with a
+//   calendar, a clock, layers and a play button, the age rating its rating board's official mark (from
 //   age-rating-kit, for the countries chosen on BadgARR's Rating Icons page),
 //   else the image of the profile's Age rating badge when that badge is on,
 //   else Silo's own chip stays, and Silo's
@@ -549,8 +549,13 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     seasons: ["path", { d: "M12 3.5 3.5 8 12 12.5 20.5 8z" }, "path", { d: "M3.5 12 12 16.5 20.5 12" }, "path", { d: "M3.5 16 12 20.5 20.5 16" }],
     episodes: ["rect", { x: "3", y: "5", width: "18", height: "14", rx: "2.5" }, "path", { d: "M10 9.2v5.6l4.6-2.8z" }],
   };
-  var CHIP_NAMES = { year: "Year", rating: "Age rating", runtime: "Runtime", seasons: "Seasons", episodes: "Episodes" };
+  // An episode's air date has the year's calendar.
+  CHIP_ICONS.date = CHIP_ICONS.year;
+  var CHIP_NAMES = { year: "Year", date: "Air date", rating: "Age rating", runtime: "Runtime", seasons: "Seasons", episodes: "Episodes" };
   var YEAR_CHIP = /^\d{4}(?:\s*[\u2013\u2014-]\s*(?:\d{4})?)?$/;
+  // An episode page's air date, as Silo writes it in the browser's language:
+  // "Mar 26, 2021", "26 Mar 2021", "26. März 2021", "2021-03-26", "26/03/2021".
+  var DATE_CHIP = /^(?:\p{L}{3,12}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}\.?\s+\p{L}{3,12}\.?,?\s+\d{4}|\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})$/u;
   var RUNTIME_CHIP = /^\d+\s*(?:h|hr|hrs|min|m)\b/i;
   // A series' season and episode counts (Silo's "1 Season", "12 Episodes").
   var SEASONS_CHIP = /^\d[\d,.\u00a0\u202f ]*\s*seasons?$/i;
@@ -805,7 +810,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
           if (failedRefs[ref]) ref = "";
         }
         var kind = YEAR_CHIP.test(text) ? "year" : mark || ref ? "rating" : RUNTIME_CHIP.test(text) ? "runtime"
-          : SEASONS_CHIP.test(text) ? "seasons" : EPISODES_CHIP.test(text) ? "episodes" : "";
+          : SEASONS_CHIP.test(text) ? "seasons" : EPISODES_CHIP.test(text) ? "episodes" : DATE_CHIP.test(text) ? "date" : "";
         if (!kind) return;
         var sig = kind + "|" + text + "|" + (mark ? "mark:" + mark.title : ref);
         var ours = chip.previousElementSibling;

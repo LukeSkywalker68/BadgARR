@@ -78,8 +78,8 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
   your choices into the Silo Rating Icons userscript. Metacritic, Letterboxd and Trakt scores come
   from the [Extra Ratings](https://github.com/jonatronnn/silo-extra-ratings) plug-in.
 - **Placement**: put each group of badges in a corner or on an edge of the poster.
-- **Badges on title pages**: in Silo's web player, the year, runtime and a series' season and
-  episode counts become badges with a calendar, a clock, layers and a play button, the age rating its official mark (MPA, TV Parental Guidelines, ClassInd,
+- **Badges on title pages**: in Silo's web player, the year (an episode's air date), runtime and a
+  series' season and episode counts become badges with a calendar, a clock, layers and a play button, the age rating its official mark (MPA, TV Parental Guidelines, ClassInd,
   BBFC, FSK, MTRCB, KMRB, CBFC and more: 40 countries, with the title's own country deciding a rating
   several share; a rating with no mark uses your profile's Age rating badge image when that badge
   is on), and right above the ratings

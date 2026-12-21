@@ -368,7 +368,8 @@ top shows your choices on two made-up titles, in the web player and on a poster.
     same ones its poster uses. Only badges turned on with an image for the value show, and a
     combined badge (Resolution + HDR) stands for its parts, as on posters. The invisible images
     that **Hide values without an image** gives values on posters leave no gap here.
-  - On Silo's chip line, the year and runtime become badges with a calendar and a clock, a
+  - On Silo's chip line, the year (an episode's air date on its page) and runtime become badges
+    with a calendar and a clock, a
     series' season and episode counts ("1 Season", "12 Episodes") badges with layers and a play
     button (from Silo's English text; in another language Silo's chips stay), and the
     age rating becomes its rating board's official mark. Every country's marks are used, since a
