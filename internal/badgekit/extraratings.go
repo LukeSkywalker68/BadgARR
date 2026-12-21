@@ -1,7 +1,7 @@
 package badgekit
 
-// Extra ratings: Metacritic, Letterboxd, Trakt and Roger Ebert scores for
-// titles Silo already identified. The plug-in serves them to Silo as a
+// Extra ratings: IMDb, Rotten Tomatoes (critics and audience), Metacritic,
+// Letterboxd, Trakt and Roger Ebert scores for titles Silo already identified. The plug-in serves them to Silo as a
 // metadata provider; it asks the website, which looks them up with the
 // MDBList API key (and Trakt client ID) of its own Docker container, so the
 // keys never leave that container. The plug-in posts a RatingsRequest to
@@ -60,9 +60,13 @@ type ExtraRatingSource struct {
 	Percent bool
 }
 
-// ExtraRatingSources are the sources BadgARR looks up, with the IDs Silo
-// Rating Icons and the Extra Ratings plug-in use for the first three.
+// ExtraRatingSources are the sources BadgARR looks up, by the IDs Silo knows
+// them by. IMDb is Silo's own; Rotten Tomatoes' two the plug-in declares
+// (manifest rating_sources), as Silo keeps them only from a provider that does.
 var ExtraRatingSources = []ExtraRatingSource{
+	{ID: "imdb", Name: "IMDb", Scale: 10},
+	{ID: "rt_critic", Name: "Rotten Tomatoes critics", Scale: 100, Percent: true},
+	{ID: "rt_audience", Name: "Rotten Tomatoes audience", Scale: 100, Percent: true},
 	{ID: "metacritic", Name: "Metacritic", Scale: 100},
 	{ID: "letterboxd", Name: "Letterboxd", Scale: 5},
 	{ID: "trakt", Name: "Trakt", Scale: 100, Percent: true},

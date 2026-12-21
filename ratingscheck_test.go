@@ -26,7 +26,7 @@ func TestRatingsCheck(t *testing.T) {
 	key := cacheKey("movie", "imdb", "tt0111161")
 	// Kept from an earlier lookup: MDBList without its Trakt copy, and Trakt
 	// with no score.
-	x.keep(t.Context(), "extra_ratings", key, map[string]badgekit.RatingScore{"metacritic": {Score: 80}})
+	x.keep(t.Context(), "extra_ratings", mdblistKey("movie", "imdb", "tt0111161"), map[string]badgekit.RatingScore{"metacritic": {Score: 80}})
 	x.keep(t.Context(), "trakt_ratings", key, map[string]badgekit.RatingScore{})
 	if got := x.Lookup(t.Context(), []badgekit.RatingsLookup{movie}); got[0].Sources["trakt"].Score != 0 {
 		t.Fatalf("kept answers: %+v", got)
@@ -45,7 +45,7 @@ func TestRatingsCheck(t *testing.T) {
 	if c.Trakt.Sources["trakt"] != (badgekit.RatingScore{Score: 89.4, Votes: 81000}) {
 		t.Errorf("Trakt afresh: %+v", c.Trakt.Sources)
 	}
-	if c.Silo["trakt"].Score != 89.4 || c.Silo["metacritic"].Score != 82 {
+	if c.Silo["trakt"].Score != 89.4 || c.Silo["metacritic"].Score != 82 || c.Silo["imdb"].Score != 93 || c.Silo["rt_critic"].Score != 89 || c.Silo["rt_audience"].Score != 98 {
 		t.Errorf("what Silo gets: %+v", c.Silo)
 	}
 	m, tr := sites.calls()
@@ -133,5 +133,27 @@ func TestRatingsCheckRoute(t *testing.T) {
 		if !strings.Contains(line, want) {
 			t.Errorf("log line lacks %s: %q", want, line)
 		}
+	}
+}
+
+// Answers kept before BadgARR gave Silo IMDb and Rotten Tomatoes lack them,
+// so they are not read: the title is looked up once more.
+func TestExtraRatingsOldKeptAnswers(t *testing.T) {
+	sites := &fakeRatingSites{}
+	sites.servers(t)
+	store, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	x := newExtraRatings(&Config{MDBListKey: "mdb-key"}, store)
+	x.keep(t.Context(), "extra_ratings", cacheKey("movie", "imdb", "tt0111161"), map[string]badgekit.RatingScore{"metacritic": {Score: 80}})
+	got := x.Lookup(t.Context(), []badgekit.RatingsLookup{{Kind: "movie", IMDb: "tt0111161"}})
+	if m, _ := sites.calls(); m != 1 || got[0].Sources["imdb"].Score != 93 || got[0].Sources["rt_critic"].Score != 89 {
+		t.Errorf("old answer read (%d MDBList calls): %+v", m, got[0].Sources)
+	}
+	x.Lookup(t.Context(), []badgekit.RatingsLookup{{Kind: "movie", IMDb: "tt0111161"}})
+	if m, _ := sites.calls(); m != 1 {
+		t.Errorf("the new answer was not kept: %d MDBList calls", m)
 	}
 }

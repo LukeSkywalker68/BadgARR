@@ -132,7 +132,7 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
 - **No keys? Pair instead** with two short codes, using Silo's own device sign-in.
 - **Silo calls BadgARR**, never the other way round, so BadgARR needs no access to your Silo.
 - **Extra ratings (optional)**: with an MDBList API key on BadgARR's container, the plug-in gives
-  Silo Metacritic, Letterboxd, Trakt and Roger Ebert scores. See [Extra ratings](#extra-ratings).
+  Silo IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt and Roger Ebert scores. See [Extra ratings](#extra-ratings).
 
 ### Accounts
 
@@ -539,18 +539,23 @@ which has no poster.
 
 ### Extra ratings
 
-Silo stores IMDb, TMDB and Rotten Tomatoes scores itself. Set `MDBLIST_API_KEY` and the BadgARR
-plug-in also gives it **Metacritic, Letterboxd, Trakt and Roger Ebert** scores, the same ones the
-[Extra Ratings](https://github.com/jonatronnn/silo-extra-ratings) plug-in fetches, without a key in
-Silo: the plug-in asks your BadgARR, and the key stays in BadgARR's container.
+Set `MDBLIST_API_KEY` and the BadgARR plug-in gives Silo **IMDb, Rotten Tomatoes (critics and
+audience), Metacritic, Letterboxd, Trakt and Roger Ebert** scores, so no other ratings plug-in is
+needed (Silo's own TMDB plug-in gives TMDB's). There is no key in Silo: the plug-in asks your
+BadgARR, and the key stays in BadgARR's container. IMDb and Rotten Tomatoes go in Silo's own
+fields, as Silo's MDBList plug-in sends them; Silo fills empty fields only, so scores another
+provider already gave a title stay until it is refreshed.
 
 1. Get a free API key on [MDBList](https://mdblist.com/preferences/) and set `MDBLIST_API_KEY`.
    Optional: a [Trakt app](https://trakt.tv/oauth/applications/new)'s Client ID in
    `TRAKT_CLIENT_ID` for Trakt's own scores.
 2. Update the BadgARR plug-in in Silo: its new version adds the **BadgARR extra ratings**
-   provider.
-3. In Silo, open **Admin › Settings › Library & Metadata**, tick Metacritic, Letterboxd, Trakt and
-   Roger Ebert under **Ratings**, then run **Bulk Metadata Enrichment** in Admin › Scheduled Tasks
+   provider. Silo asks only the providers in a library's list: check **Admin › Libraries ›**
+   a library's **Edit › Metadata › Provider Priority** lists **ratings**, ticked. Silo adds it when
+   the plug-in is installed, or updated by hand; an automatic update may not, and then installing
+   the plug-in again adds it.
+3. In Silo, open **Admin › Settings › Library & Metadata**, tick Rotten Tomatoes (critics and
+   audience), Metacritic, Letterboxd, Trakt and Roger Ebert under **Ratings** (IMDb always shows), then run **Bulk Metadata Enrichment** in Admin › Scheduled Tasks
    (or wait for its hourly run).
 4. That task never asks again about a title it already has scores for, so a source added later
    (Trakt's own after `TRAKT_CLIENT_ID` is set, or a source just ticked) reaches those titles only

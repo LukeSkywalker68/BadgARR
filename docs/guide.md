@@ -428,10 +428,14 @@ top shows your choices on two made-up titles, in the web player and on a poster.
   add-on then runs only there. Without it, it runs on every website and starts only where a page
   turns out to be Silo. The add-on loads the age rating marks from BadgARR's own address, so
   BadgARR must be reachable from that browser.
-- **Extra ratings**: Metacritic, Letterboxd, Trakt and Roger Ebert scores. When BadgARR's owner
+- **Extra ratings**: IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt and Roger Ebert scores. When BadgARR's owner
   sets `MDBLIST_API_KEY` (a free key from [MDBList](https://mdblist.com/preferences/)), the
-  BadgARR plug-in gives them to the admins' Silo servers: tick them in Silo under **Admin ›
-  Settings › Library & Metadata › Ratings** and run **Bulk Metadata Enrichment** (Admin ›
+  BadgARR plug-in gives them to the admins' Silo servers. Silo asks only the providers in a
+  library's list (**Admin › Libraries ›** a library's **Edit › Metadata › Provider Priority**
+  shows **ratings**, ticked); it adds the plug-in's when the plug-in is installed or updated by
+  hand, so after an automatic update install the plug-in again if it is missing. Tick them in
+  Silo under **Admin › Settings › Library & Metadata › Ratings** (IMDb always shows) and run
+  **Bulk Metadata Enrichment** (Admin ›
   Scheduled Tasks). That task skips titles that already have scores, so a source added later
   (Trakt's own after setting `TRAKT_CLIENT_ID`, or a source just ticked) reaches them only when
   Silo asks about them again. **Check a title** (admins) asks MDBList and Trakt about one title

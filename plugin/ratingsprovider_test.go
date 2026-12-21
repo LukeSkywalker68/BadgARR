@@ -55,11 +55,14 @@ func newFakeRatingsSite(t *testing.T) *fakeRatingsSite {
 				out.Results[i].Error = itemErr
 			case it.IMDb == "tt0111161" || it.TMDB == "278":
 				out.Results[i].Sources = map[string]badgekit.RatingScore{
-					"metacritic": {Score: 82, Votes: 25},
-					"letterboxd": {Score: 90, Votes: 900000},
-					"trakt":      {Score: 89.4, Votes: 81000},
-					"rogerebert": {Score: 87.5},
-					"imdb":       {Score: 93}, // not one of ours: dropped
+					"metacritic":  {Score: 82, Votes: 25},
+					"letterboxd":  {Score: 90, Votes: 900000},
+					"trakt":       {Score: 89.4, Votes: 81000},
+					"rogerebert":  {Score: 87.5},
+					"imdb":        {Score: 71.5, Votes: 3000000},
+					"rt_critic":   {Score: 89},
+					"rt_audience": {Score: 97.6, Votes: 250000},
+					"tomatoes":    {Score: 50}, // not one of Silo's IDs: dropped
 				}
 			default:
 				out.Results[i].Sources = map[string]badgekit.RatingScore{}
@@ -87,9 +90,17 @@ func TestRatingsProvider(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := resp.GetItem().GetRatings().AsMap()["sources"].(map[string]any)
-	if len(src) != 4 || src["imdb"] != nil || resp.GetItem().GetItemType() != "movie" {
+	all := resp.GetItem().GetRatings().AsMap()
+	src := all["sources"].(map[string]any)
+	if len(src) != 7 || src["tomatoes"] != nil || resp.GetItem().GetItemType() != "movie" {
 		t.Fatalf("sources: %v", src)
+	}
+	// Silo's own columns: IMDb out of 10, Rotten Tomatoes whole numbers.
+	if all["imdb"] != 7.15 || all["rt_critic"] != 89.0 || all["rt_audience"] != 98.0 || all["tmdb"] != nil {
+		t.Errorf("flat ratings: %v", all)
+	}
+	if im := src["imdb"].(map[string]any); im["score"] != 71.5 || im["votes"] != 3000000.0 {
+		t.Errorf("imdb: %v", im)
 	}
 	if mc := src["metacritic"].(map[string]any); mc["score"] != 82.0 || mc["votes"] != 25.0 {
 		t.Errorf("metacritic: %v", mc)

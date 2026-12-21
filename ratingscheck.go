@@ -89,15 +89,15 @@ func (a *App) checkRatings(w http.ResponseWriter, r *http.Request, u *User) {
 // accept it).
 func (x *extraRatings) check(ctx context.Context, it badgekit.RatingsLookup) ratingsCheck {
 	provider, id, _ := lookupID(it)
-	key := cacheKey(it.Kind, provider, id)
+	key, mkey := cacheKey(it.Kind, provider, id), mdblistKey(it.Kind, provider, id)
 	out := ratingsCheck{Kind: it.Kind, Provider: provider, ID: id}
-	kept := func(p *checkPart, table string) {
+	kept := func(p *checkPart, table, key string) {
 		if src, at, ok := x.cachedEntry(ctx, table, key); ok {
 			p.Kept, p.KeptAt = src, &at
 		}
 	}
 
-	kept(&out.MDBList, "extra_ratings")
+	kept(&out.MDBList, "extra_ratings", mkey)
 	out.MDBList.Asked = true
 	mdb := out.MDBList.Kept
 	if found, err := x.mdblist(ctx, it.Kind, provider, []string{id}); err != nil {
@@ -108,14 +108,14 @@ func (x *extraRatings) check(ctx context.Context, it badgekit.RatingsLookup) rat
 			mdb = map[string]badgekit.RatingScore{}
 		}
 		out.MDBList.Sources = mdb
-		x.keep(ctx, "extra_ratings", key, mdb)
+		x.keep(ctx, "extra_ratings", mkey, mdb)
 	}
 
 	var trakt map[string]badgekit.RatingScore
 	if x.traktID == "" {
 		out.Trakt.Error = "TRAKT_CLIENT_ID is not set, so Trakt's score comes from MDBList's copy"
 	} else {
-		kept(&out.Trakt, "trakt_ratings")
+		kept(&out.Trakt, "trakt_ratings", key)
 		trakt = out.Trakt.Kept
 		out.Trakt.Asked = true
 		rs, found, err := x.trakt(ctx, it.Kind, provider, id)

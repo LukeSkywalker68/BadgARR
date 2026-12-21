@@ -55,7 +55,10 @@ func (f *fakeRatingSites) servers(t *testing.T) (mdb, trakt *httptest.Server) {
 				  {"source":"letterboxd","value":4.5,"score":null,"votes":900000},
 				  {"source":"trakt","value":87,"score":87,"votes":70000},
 				  {"source":"rogerebert","value":3.5,"score":null},
-				  {"source":"tomatoes","value":89,"score":89}]}`)
+				  {"source":"tomatoes","value":89,"score":89},
+				  {"source":"popcorn","value":98,"score":null,"votes":250000},
+				  {"source":"audience","value":12,"score":12},
+				  {"source":"myanimelist","value":9,"score":90}]}`)
 			case "1399":
 				items = append(items, `{"ids":{"imdb":"tt0944947","tmdb":1399},"ratings":[{"source":"metacritic","value":null,"score":null},{"source":"trakt","value":90,"score":90}]}`)
 			}
@@ -115,10 +118,13 @@ func TestExtraRatingsLookup(t *testing.T) {
 
 	shawshank := got[0].Sources
 	want := map[string]badgekit.RatingScore{
-		"metacritic": {Score: 82, Votes: 25},
-		"letterboxd": {Score: 90, Votes: 900000},  // 4.5 of 5, converted
-		"trakt":      {Score: 89.4, Votes: 81000}, // Trakt's own figure, not MDBList's copy
-		"rogerebert": {Score: 87.5},               // 3.5 of 4
+		"imdb":        {Score: 93, Votes: 3000000},
+		"rt_critic":   {Score: 89},                // MDBList's "tomatoes"
+		"rt_audience": {Score: 98, Votes: 250000}, // its "popcorn", the first of its names
+		"metacritic":  {Score: 82, Votes: 25},
+		"letterboxd":  {Score: 90, Votes: 900000},  // 4.5 of 5, converted
+		"trakt":       {Score: 89.4, Votes: 81000}, // Trakt's own figure, not MDBList's copy
+		"rogerebert":  {Score: 87.5},               // 3.5 of 4
 	}
 	if fmt.Sprint(shawshank) != fmt.Sprint(want) || got[0].Error != "" {
 		t.Errorf("movie: %v %q", shawshank, got[0].Error)
@@ -152,7 +158,7 @@ func TestExtraRatingsLookup(t *testing.T) {
 	sites.mu.Unlock()
 	fresh := []badgekit.RatingsLookup{{Kind: "movie", IMDb: "tt0068646"}, {Kind: "movie", IMDb: "tt0111161"}}
 	got = x.Lookup(t.Context(), fresh)
-	if got[0].Error != badgekit.RatingsQuota || got[1].Error != "" || len(got[1].Sources) != 4 {
+	if got[0].Error != badgekit.RatingsQuota || got[1].Error != "" || len(got[1].Sources) != 7 {
 		t.Errorf("quota: %+v", got)
 	}
 	before, _ := sites.calls()
@@ -239,7 +245,12 @@ func TestHundredScore(t *testing.T) {
 		{"rogerebert", nil, f(2.5), 62.5, true},
 		{"trakt", nil, f(7.9), 79, true}, // a 0-10 figure
 		{"trakt", nil, f(79), 79, true},
-		{"imdb", f(90), nil, 0, false}, // Silo has its own
+		{"imdb", f(90), nil, 90, true},
+		{"imdb", nil, f(7.1), 71, true}, // out of 10
+		{"rt_critic", nil, f(89), 89, true},
+		{"rt_audience", f(75), f(75), 75, true},
+		{"tomatoes", f(89), nil, 0, false},    // MDBList's name: mapped before
+		{"myanimelist", f(90), nil, 0, false}, // not given to Silo
 		{"metacritic", nil, nil, 0, false},
 		{"metacritic", f(0), nil, 0, false},
 		{"metacritic", f(140), nil, 0, false},

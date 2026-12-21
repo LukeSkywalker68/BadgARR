@@ -24,7 +24,7 @@ type provider struct {
 
 var providers = []provider{
 	{ID: "mdblist", Name: "MDBList", Env: "MDBLIST_API_KEY", setting: "provider.mdblist.key", maxLen: 100,
-		Role: "Gives Silo the Metacritic, Letterboxd, Roger Ebert and Trakt scores (extra ratings), and the web player's vote counts."},
+		Role: "Gives Silo the IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt and Roger Ebert scores (extra ratings), and the web player's vote counts."},
 	{ID: "trakt", Name: "Trakt", Env: "TRAKT_CLIENT_ID", setting: "provider.trakt.clientId", maxLen: 100,
 		Role: "Takes Trakt's own score from Trakt instead of MDBList's copy. Needs MDBList."},
 	{ID: "tmdb", Name: "TMDB", Env: "TMDB_API_KEY", setting: "provider.tmdb.key", maxLen: 400,

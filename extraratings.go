@@ -21,8 +21,9 @@ import (
 	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 )
 
-// Extra ratings (optional, MDBLIST_API_KEY): Metacritic, Letterboxd, Trakt
-// and Roger Ebert scores for the plug-in's ratings provider in Silo. The
+// Extra ratings (optional, MDBLIST_API_KEY): IMDb, Rotten Tomatoes (critics
+// and audience), Metacritic, Letterboxd, Trakt and Roger Ebert scores for the
+// plug-in's ratings provider in Silo. The
 // Docker owner sets the MDBList key (and, for current Trakt figures,
 // TRAKT_CLIENT_ID); the keys stay in this container. The plug-in asks
 // through its sync link (POST /sync/{token}/ratings) and gets one answer per
@@ -66,9 +67,17 @@ var (
 	tmdbIDPattern = regexp.MustCompile(`^[1-9]\d{0,9}$`)
 )
 
+// mdblistSources are the MDBList sources BadgARR gives Silo, by the ID Silo
+// knows each one by (Silo's MDBList plug-in reads the same names).
+var mdblistSources = map[string]string{
+	"metacritic": "metacritic", "letterboxd": "letterboxd", "trakt": "trakt", "rogerebert": "rogerebert",
+	"imdb": "imdb", "tomatoes": "rt_critic",
+	"popcorn": "rt_audience", "audience": "rt_audience", "tomatoesaudience": "rt_audience",
+}
+
 // toHundred turns a source's own figure into Silo's 0-100 scale, for when
-// MDBList sends no 0-100 score of its own.
-var toHundred = map[string]float64{"metacritic": 1, "letterboxd": 20, "trakt": 1, "rogerebert": 25}
+// MDBList sends no 0-100 score of its own (by Silo's ID).
+var toHundred = map[string]float64{"metacritic": 1, "letterboxd": 20, "trakt": 1, "rogerebert": 25, "imdb": 10, "rt_critic": 1, "rt_audience": 1}
 
 // extraRatings looks scores up and keeps them.
 type extraRatings struct {
@@ -122,6 +131,11 @@ func lookupID(it badgekit.RatingsLookup) (provider, id string, ok bool) {
 
 func cacheKey(kind, provider, id string) string { return kind + ":" + provider + ":" + id }
 
+// mdblistKey is the key of MDBList's kept answer for a title. Answers kept
+// before BadgARR gave Silo IMDb and Rotten Tomatoes scores lack them, so
+// they are not read: each title is looked up once more.
+func mdblistKey(kind, provider, id string) string { return "v2:" + cacheKey(kind, provider, id) }
+
 // lookupStats counts where a lookup's answers came from, for the log.
 type lookupStats struct {
 	mdblistKept, mdblistAsked                     int
@@ -148,7 +162,7 @@ func (x *extraRatings) lookup(ctx context.Context, items []badgekit.RatingsLooku
 			continue
 		}
 		ids[i] = id
-		if src, ok := x.cached(ctx, "extra_ratings", cacheKey(it.Kind, provider, id)); ok {
+		if src, ok := x.cached(ctx, "extra_ratings", mdblistKey(it.Kind, provider, id)); ok {
 			out[i].Sources = src
 			st.mdblistKept++
 			continue
@@ -174,7 +188,7 @@ func (x *extraRatings) lookup(ctx context.Context, items []badgekit.RatingsLooku
 			if src == nil {
 				src = map[string]badgekit.RatingScore{}
 			}
-			x.keep(ctx, "extra_ratings", cacheKey(g.kind, g.provider, ids[i]), src)
+			x.keep(ctx, "extra_ratings", mdblistKey(g.kind, g.provider, ids[i]), src)
 			out[i].Sources = src
 		}
 	}
@@ -319,12 +333,19 @@ func (x *extraRatings) mdblist(ctx context.Context, kind, provider string, ids [
 		}
 		src := map[string]badgekit.RatingScore{}
 		for _, r := range it.Ratings {
-			if score, ok := hundredScore(r.Source, r.Score, r.Value); ok {
+			id, wanted := mdblistSources[strings.ToLower(strings.TrimSpace(r.Source))]
+			if !wanted {
+				continue
+			}
+			if _, have := src[id]; have {
+				continue // the first of MDBList's names for it (popcorn, audience)
+			}
+			if score, ok := hundredScore(id, r.Score, r.Value); ok {
 				rs := badgekit.RatingScore{Score: score}
 				if r.Votes != nil && *r.Votes > 0 {
 					rs.Votes = int64(*r.Votes)
 				}
-				src[r.Source] = rs
+				src[id] = rs
 			}
 		}
 		out[id] = src
@@ -332,9 +353,9 @@ func (x *extraRatings) mdblist(ctx context.Context, kind, provider string, ids [
 	return out, nil
 }
 
-// hundredScore is a source's score on the 0-100 scale: MDBList's own when
-// it sends one, else the source's figure converted. Only the sources
-// BadgARR declares to Silo count.
+// hundredScore is a source's score (by Silo's ID) on the 0-100 scale:
+// MDBList's own when it sends one, else the source's figure converted. Only
+// the sources BadgARR gives Silo count.
 func hundredScore(source string, score, value *float64) (float64, bool) {
 	k, wanted := toHundred[source]
 	if !wanted {

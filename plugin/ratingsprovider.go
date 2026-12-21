@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -22,8 +23,9 @@ import (
 )
 
 // The ratings provider (metadata_provider.v1 "ratings"): Silo asks it for
-// Metacritic, Letterboxd, Trakt and Roger Ebert scores of titles another
-// provider identified, by IMDb or TMDB ID. It asks the paired BadgARR
+// IMDb, Rotten Tomatoes (critics and audience), Metacritic, Letterboxd, Trakt
+// and Roger Ebert scores of titles another provider identified, by IMDb or
+// TMDB ID. It asks the paired BadgARR
 // website (POST <sync link>/ratings), which looks them up with the MDBList
 // key set on its own Docker container; without one the provider stays off.
 //
@@ -113,7 +115,20 @@ func (s *ratingsServer) GetMetadata(ctx context.Context, req *pluginv1.GetMetada
 	if len(sources) == 0 {
 		return &pluginv1.GetMetadataResponse{}, nil // no site rated it
 	}
-	ratings, err := structpb.NewStruct(map[string]any{"sources": sources})
+	// Silo keeps IMDb and Rotten Tomatoes in columns of their own, read from
+	// flat keys on their own scales (imdb 0-10, rt_critic and rt_audience
+	// whole numbers 0-100), as Silo's MDBList plug-in sends them. A missing
+	// score is left out: Silo fills empty fields only.
+	values := map[string]any{"sources": sources}
+	if sc, ok := res.Sources["imdb"]; ok && sc.Score > 0 && sc.Score <= 100 {
+		values["imdb"] = math.Round(sc.Score*10) / 100
+	}
+	for _, id := range []string{"rt_critic", "rt_audience"} {
+		if sc, ok := res.Sources[id]; ok && sc.Score > 0 && sc.Score <= 100 {
+			values[id] = math.Round(sc.Score)
+		}
+	}
+	ratings, err := structpb.NewStruct(values)
 	if err != nil {
 		return nil, grpcstatus.Error(codes.Internal, err.Error())
 	}

@@ -617,7 +617,7 @@ function ReceptionPreview({ ri, dir, sample, top }: { ri: RatingIcons; dir: stri
   );
 }
 
-/** ExtraRatings says whether this BadgARR looks up Metacritic, Letterboxd, Trakt and Roger Ebert scores. */
+/** ExtraRatings says whether this BadgARR looks up IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt and Roger Ebert scores. */
 function ExtraRatings({ scores }: { scores?: RatingIconsState["scores"] }) {
   const on = !!scores?.on;
   const mine = on && !!scores?.mine;
@@ -629,19 +629,23 @@ function ExtraRatings({ scores }: { scores?: RatingIconsState["scores"] }) {
       </div>
       {!on ? (
         <p className="muted small" style={{ margin: 0 }}>
-          Metacritic, Letterboxd, Trakt and Roger Ebert scores for your Silo servers, looked up through MDBList. Off on this BadgARR: its owner turns them on with
+          IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt and Roger Ebert scores for your Silo servers, looked up through MDBList. Off on this BadgARR: its owner turns them on with
           a free MDBList API key in <code>MDBLIST_API_KEY</code> on BadgARR's Docker container.
         </p>
       ) : mine ? (
         <>
           <p className="muted small" style={{ margin: "0 0 8px" }}>
-            On: the BadgARR plug-in gives your Silo servers Metacritic, Letterboxd, Trakt and Roger Ebert scores.{" "}
+            On: the BadgARR plug-in gives your Silo servers IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt and Roger Ebert scores.{" "}
             {scores?.trakt ? "Trakt's come from Trakt itself." : <>Trakt's come from MDBList's copy; set <code>TRAKT_CLIENT_ID</code> for Trakt's own.</>}
           </p>
           {scores?.traktProblem && <div className="msg bad" style={{ margin: "0 0 8px" }}>Trakt: {scores.traktProblem}. Trakt's scores fall back to MDBList's copy until it answers.</div>}
           <ol className="steps">
             <li>Update the BadgARR plug-in in Silo.</li>
-            <li>In Silo, open <b>Admin › Settings › Library &amp; Metadata</b> and, under <b>Ratings</b>, tick Metacritic, Letterboxd, Trakt and Roger Ebert.</li>
+            <li>
+              Check that each library asks it: in Silo, <b>Admin › Libraries</b>, a library's <b>Edit › Metadata › Provider Priority</b> lists <b>ratings</b>,
+              ticked. Silo adds it when the plug-in is installed or updated by hand, not when it updates itself; if it is missing, install the plug-in again.
+            </li>
+            <li>In Silo, open <b>Admin › Settings › Library &amp; Metadata</b> and, under <b>Ratings</b>, tick Rotten Tomatoes (critics and audience), Metacritic, Letterboxd, Trakt and Roger Ebert. IMDb always shows.</li>
             <li>Run Silo's <b>Bulk Metadata Enrichment</b> task (Admin › Scheduled Tasks), or wait for its hourly run.</li>
             <li>
               Titles Silo already has scores for are not asked again by that task, so a source added later (such as Trakt's own after{" "}
@@ -664,7 +668,10 @@ type CheckScore = { score: number; votes?: number };
 type CheckPart = { asked: boolean; error?: string; sources?: Record<string, CheckScore>; kept?: Record<string, CheckScore>; keptAt?: string };
 type CheckResult = { kind: string; provider: string; id: string; mdblist: CheckPart; trakt: CheckPart; silo: Record<string, CheckScore> };
 
-const CHECK_SOURCES: [string, string][] = [["trakt", "Trakt"], ["metacritic", "Metacritic"], ["letterboxd", "Letterboxd"], ["rogerebert", "Roger Ebert"]];
+const CHECK_SOURCES: [string, string][] = [
+  ["trakt", "Trakt"], ["imdb", "IMDb"], ["rt_critic", "RT critics"], ["rt_audience", "RT audience"],
+  ["metacritic", "Metacritic"], ["letterboxd", "Letterboxd"], ["rogerebert", "Roger Ebert"],
+];
 
 const checkVotes = (n?: number) => (n ? " · " + votesText(n) : "");
 

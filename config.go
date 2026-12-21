@@ -74,7 +74,7 @@ type Config struct {
 	SiloProxyURL *url.URL
 
 	// MDBListKey (MDBLIST_API_KEY, optional) turns on extra ratings:
-	// Metacritic, Letterboxd, Trakt and Roger Ebert scores for the plug-in's
+	// IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt and Roger Ebert scores for the plug-in's
 	// ratings provider (extraratings.go). TraktClientID (TRAKT_CLIENT_ID,
 	// optional) takes Trakt's figure from Trakt itself.
 	MDBListKey    string
