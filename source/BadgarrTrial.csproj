@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyVersion>0.0.1.0</AssemblyVersion><FileVersion>0.0.1.0</FileVersion><UseAppHost>false</UseAppHost><DebugType>none</DebugType>
+    <JF>path to the jellyfin 12.4 program folder</JF><NoWarn>NU1701</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Reference Include="MediaBrowser.Common" HintPath="$(JF)/MediaBrowser.Common.dll" Private="false" />
+    <Reference Include="MediaBrowser.Controller" HintPath="$(JF)/MediaBrowser.Controller.dll" Private="false" />
+    <Reference Include="MediaBrowser.Model" HintPath="$(JF)/MediaBrowser.Model.dll" Private="false" />
+    <Reference Include="Jellyfin.Data" HintPath="$(JF)/Jellyfin.Data.dll" Private="false" />
+    <Reference Include="Jellyfin.Database.Implementations" HintPath="$(JF)/Jellyfin.Database.Implementations.dll" Private="false" />
+    <Reference Include="SkiaSharp" HintPath="$(JF)/SkiaSharp.dll" Private="false" />
+  </ItemGroup>
+</Project>

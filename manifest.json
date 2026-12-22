@@ -1,0 +1,20 @@
+[
+  {
+    "guid": "5b1f3c52-6f0e-4a43-9f0b-2d8a7f1c0a11",
+    "name": "BadgARR Trial",
+    "overview": "Test badge on movie posters",
+    "description": "A test, not the finished plug-in. Draws the same 4K badge on every movie poster as Jellyfin sends it out. Poster files are never changed.",
+    "owner": "LukeSkywalker68",
+    "category": "General",
+    "versions": [
+      {
+        "version": "0.0.1.0",
+        "changelog": "First trial version.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/LukeSkywalker68/BadgARR/jellyfin-trial/badgarr-trial_0.0.1.0.zip",
+        "checksum": "754a2f5106e224091bd87acbe7ed1b76",
+        "timestamp": "2026-12-22T00:00:00Z"
+      }
+    ]
+  }
+]
