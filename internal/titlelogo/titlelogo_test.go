@@ -132,20 +132,57 @@ func TestCompose(t *testing.T) {
 	}
 }
 
+// Below a tall logo there is no room for the rows, so they go beside it.
 func TestComposeTallLogos(t *testing.T) {
-	rows := []Row{{Badges: names("a")}, {Badges: names("b")}, {Badges: names("c")}}
-	for _, c := range []struct {
-		w, h int
-		want string
-	}{{400, 100, "a b c"}, {200, 100, "a b"}, {100, 100, "a"}, {50, 100, "a"}, {4000, 100, "a b c"}} {
-		img, ids := compose(t, pic(t, c.w, c.h, red), Phone, rows...)
-		if got := strings.Join(ids, " "); got != c.want {
-			t.Errorf("%dx%d: rows %s, want %s", c.w, c.h, got, c.want)
+	mark := pic(t, 100, 100, blue)
+	rows := []Row{{Badges: []Badge{{ID: "a", Icon: mark}}}, {Badges: names("b")}, {Badges: names("c")}}
+	for _, l := range []Layout{Phone, TV} {
+		for _, c := range []struct {
+			w, h   int
+			beside bool
+		}{{400, 100, false}, {4000, 100, false}, {240, 100, false}, {220, 100, true}, {100, 100, true}, {50, 100, true}, {10, 100, true}} {
+			img, ids := compose(t, pic(t, c.w, c.h, red), l, rows...)
+			want := "a b c"
+			if l.Rows == 2 && !c.beside {
+				want = "a b"
+			}
+			if got := strings.Join(ids, " "); got != want {
+				t.Errorf("%dx%d: rows %s, want %s", c.w, c.h, got, want)
+			}
+			at, first := box(img, red), box(img, blue)
+			if got, want := float64(at.Dx())/float64(at.Dy()), float64(c.w)/float64(c.h); got < want*0.8 || got > want*1.25 {
+				t.Errorf("%dx%d: the logo is drawn %v", c.w, c.h, at)
+			}
+			if beside := first.Min.X >= at.Max.X; beside != c.beside || !beside && first.Min.Y < at.Max.Y {
+				t.Errorf("%dx%d: the logo is at %v, the first badge at %v", c.w, c.h, at, first)
+			}
+			if b := img.Bounds(); float64(b.Dx()) > (l.W+4)*l.Density+1 || float64(b.Dy()) != (l.H+4)*l.Density {
+				t.Errorf("%dx%d: the picture is %v", c.w, c.h, b)
+			}
+			// Beside its badges it takes the whole height, or its share of the width.
+			if c.beside && float64(at.Dy()) < 0.97*l.H*l.Density && float64(at.Dx()) < 0.97*besideLogo*l.W*l.Density {
+				t.Errorf("%dx%d: the logo is only %v", c.w, c.h, at)
+			}
 		}
-		at := box(img, red)
-		if got, want := float64(at.Dx())/float64(at.Dy()), float64(c.w)/float64(c.h); got < want*0.8 || got > want*1.25 {
-			t.Errorf("%dx%d: the logo is drawn %v", c.w, c.h, at)
-		}
+	}
+	// With one row there is room below.
+	img, _ := compose(t, pic(t, 100, 100, red), Phone, rows[0])
+	if at, first := box(img, red), box(img, blue); first.Min.Y < at.Max.Y {
+		t.Errorf("one row: the logo is at %v, the badge at %v", at, first)
+	}
+	// What a row has no room for goes on in the next, and after the last one
+	// while there is height. The first row keeps its last badge instead.
+	facts := Row{Badges: names("1 2 3 4 5 6 7 8"), Gap: 0.4, Last: true}
+	scores, more := Row{Badges: names("a b c d e"), Gap: 0.5, Spill: true}, Row{Badges: names("f g h i j k l m"), Gap: 0.5, Spill: true}
+	_, ids := compose(t, pic(t, 100, 100, red), Phone, facts, scores, more)
+	got := strings.Join(ids, "")
+	at := strings.Index(got, "a")
+	if at < 3 || got[0] != '1' || got[at-1] != '8' || len(got)-at < 8 || !strings.HasPrefix("abcdefghijklm", got[at:]) {
+		t.Errorf("beside a square logo: %s", got)
+	}
+	// Below a wide one, no row is added.
+	if _, ids = compose(t, pic(t, 400, 100, red), Phone, facts, more); len(ids) > 14 {
+		t.Errorf("below a wide logo: %v", ids)
 	}
 }
 

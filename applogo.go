@@ -27,7 +27,7 @@ import (
 // title's logo, a picture whose address Silo gives with the title's details
 // (GET /api/v2/catalog/items/{id}). On its way through the Silo proxy that
 // address becomes one of BadgARR's: the same logo with the badges and scores
-// below it. What the picture shows is taken out of the details, so the app
+// below or beside it. What the picture shows is taken out of the details, so the app
 // doesn't show it a second time as text.
 //
 // Whatever goes wrong or takes too long, the app gets Silo's answer as it is.

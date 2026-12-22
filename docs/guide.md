@@ -482,9 +482,10 @@ top shows your choices on two made-up titles, in the web player and on a poster.
      Silo's own address the app looks as before. For an https address, or to keep the one your
      apps already use, see [Behind Nginx Proxy Manager](#behind-nginx-proxy-manager).
 
-  A phone shows three rows, a TV two; a tall logo leaves room for fewer. The badges are drawn the
-  first time a title is opened: if that takes over 2 seconds, the app gets Silo's own page and the
-  badges are there the next time. A title without a logo picture keeps Silo's text, and so does an
+  A phone shows three rows, a TV two. A tall logo has the badges at its side instead, in up to four
+  shorter rows, so it stays readable and keeps its scores. The badges are drawn the first time a
+  title is opened: if that takes over 2 seconds, the app gets Silo's own page and the badges are
+  there the next time. A title without a logo picture keeps Silo's text, and so does an
   app with title logos turned off. The year, age rating and scores on the picture are left out of
   the app's own line. For that reason the app's **Edit metadata** screen opens with an empty year
   and age rating there; saving it changes only what you type, so nothing is lost.

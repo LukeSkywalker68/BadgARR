@@ -576,6 +576,8 @@ the title's logo picture, which every Silo app shows, so nothing changes in the 
   then the IMDb, TMDB, Rotten Tomatoes and Metacritic scores; then Letterboxd, Trakt, Roger Ebert
   and the title's places on IMDb's popularity and JustWatch's streaming charts.
 - **Apple TV, Android TV and Roku** show the first two rows.
+- **A tall logo** leaves no room below it, so there the badges stand at its right, in up to four
+  shorter rows, on phones and TVs.
 
 You pick which badges show, with a preview. What the picture shows leaves the app's own text line,
 so nothing shows twice. Titles without a logo keep Silo's text. When drawing takes over 2 seconds

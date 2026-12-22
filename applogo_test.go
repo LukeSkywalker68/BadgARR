@@ -249,6 +249,23 @@ func TestAppLogo(t *testing.T) {
 	}
 }
 
+// A tall logo keeps its scores: they stand beside it.
+func TestAppLogoTall(t *testing.T) {
+	h := newAppHarness(t)
+	h.save(appIcons)
+	h.silo.set(func() {
+		h.silo.logo = func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write(flatPNG(500, 460, color.NRGBA{255, 0, 0, 255}))
+		}
+	})
+	for _, app := range []map[string]string{phoneApp, {"X-Silo-Client-Family": "tv", "Authorization": "Bearer secret"}} {
+		item, logo := h.title(app)
+		if logo == "" || item["year"] != nil || fmt.Sprint(item["ratings"]) != "[]" {
+			t.Errorf("%s: %q, year %v, scores %v", app["X-Silo-Client-Family"], logo, item["year"], item["ratings"])
+		}
+	}
+}
+
 func TestAppLogoOwnSettings(t *testing.T) {
 	h := newAppHarness(t)
 	h.save(`{"icons":{"scale":2,"posters":false,"app":true,"appBadges":["resolution"]}}`)

@@ -1,9 +1,9 @@
 // Package titlelogo draws the picture BadgARR gives Silo's apps for a title's
-// logo: the logo itself with rows of badges and scores below it.
+// logo: the logo itself with rows of badges and scores below it, or beside it.
 //
 // The apps fit a logo into a box of their own (Layout), so the picture has
 // that box's proportions: the more rows, the smaller the logo. Compose keeps
-// the title readable: a tall logo gets fewer rows.
+// the title readable: a tall logo gets the rows at its side.
 package titlelogo
 
 import (
@@ -136,7 +136,7 @@ const (
 // left out from the end. Gap is the space between two, as a share of the
 // row's height. Last keeps the final badge (a studio's logo) and leaves out
 // the ones before it instead. Spill puts what doesn't fit at the start of the
-// next row.
+// next row; beside a logo, the last one's makes more rows while there is room.
 type Row struct {
 	Badges []Badge
 	Gap    float64
@@ -152,7 +152,7 @@ type Layout struct {
 	RowH    float64
 	Space   float64 // between rows
 	Left    bool    // lined up at the left, else in the middle
-	Logo    float64 // how wide a logo must stay, else it gets a row less
+	Logo    float64 // how wide a logo must stay, else the rows go beside it
 }
 
 // The apps' layouts: phones and tablets, and TVs.
@@ -333,55 +333,69 @@ func (r Row) fit(width, h float64) fitted {
 	return fitted{}
 }
 
-// Compose draws the logo with the rows below it, as a PNG, and says which
-// badges it drew. A logo that would get too small gets fewer rows: the last
-// ones are left out.
-func Compose(logo *Pic, rows []Row, l Layout) (data []byte, drawn []string, err error) {
-	var fits []fitted
-	var over []Badge // from the row before
-	for _, r := range rows {
-		if len(fits) == l.Rows {
-			break
+// fitRows are the first rows that fit in width, at most most. What a row with
+// Spill has no room for goes on in the next one, also after the last.
+func fitRows(rows []Row, width, h float64, most int) []fitted {
+	var out []fitted
+	var over []Badge
+	for i := 0; len(out) < most && (i < len(rows) || len(over) > 0); i++ {
+		r := rows[min(i, len(rows)-1)]
+		if i >= len(rows) {
+			r.Badges = nil
 		}
 		r.Badges = append(over, r.Badges...)
-		f := r.fit(l.W, l.RowH)
+		f := r.fit(width, h)
 		if over = nil; r.Spill {
 			over = f.rest
 		}
 		if len(f.pieces) > 0 {
-			fits = append(fits, f)
+			out = append(out, f)
 		}
 	}
+	return out
+}
+
+// within is the largest size a picture has in w by h.
+func within(aspect, w, h float64) (float64, float64) {
+	if h*aspect > w {
+		return w, w / aspect
+	}
+	return h * aspect, h
+}
+
+// Next to a tall logo: its largest share of the space's width, and the gap.
+const (
+	besideLogo = 0.42
+	besideGap  = 14
+)
+
+// Compose draws the logo with the rows below it, as a PNG, and says which
+// badges it drew. Below a tall logo there is no room: it would get too small.
+// It takes the whole height instead, with the rows to its right.
+func Compose(logo *Pic, rows []Row, l Layout) (data []byte, drawn []string, err error) {
+	fits := fitRows(rows, l.W, l.RowH, min(l.Rows, len(rows)))
 	if logo == nil || logo.aspect <= 0 || len(fits) == 0 {
 		return nil, nil, errors.New("nothing to draw")
 	}
-	left := func(n int) float64 { return l.H - float64(n)*(l.RowH+l.Space) }
-	size := func(n int) (w, h float64) {
-		h = left(n)
-		if w = h * logo.aspect; w > l.W {
-			w, h = l.W, l.W/logo.aspect
-		}
-		return w, h
+	step := l.RowH + l.Space
+	left := l.H - float64(len(fits))*step // for the logo
+	lw, lh := within(logo.aspect, l.W, left)
+	beside := len(fits) > 1 && lw < l.Logo
+	if beside {
+		lw, lh = within(logo.aspect, besideLogo*l.W, l.H)
+		fits = fitRows(rows, l.W-lw-besideGap, l.RowH, int((l.H+l.Space)/step))
 	}
-	// A logo is wide enough at l.Logo, or as wide as a square one gets with
-	// a single row: a taller one stays small anyway.
-	want := min(l.Logo, left(1)*logo.aspect)
-	n := len(fits)
-	for n > 1 {
-		if w, _ := size(n); w >= want {
-			break
-		}
-		n--
+	wide := 0.0
+	for _, f := range fits {
+		wide = max(wide, f.w)
 	}
-	fits = fits[:n]
-	lw, lh := size(n)
 
 	// The picture is as tall as the app's space, and as wide as what is in it.
-	width := lw
-	for _, f := range fits {
-		width = max(width, f.w)
-	}
 	const edge = 2 // for the shadow
+	width := max(lw, wide)
+	if beside {
+		width = lw + besideGap + wide
+	}
 	d := l.Density
 	pw, ph := int(math.Ceil((width+2*edge)*d)), int(math.Round((l.H+2*edge)*d))
 	place := func(w float64) float64 {
@@ -390,10 +404,19 @@ func Compose(logo *Pic, rows []Row, l Layout) (data []byte, drawn []string, err 
 		}
 		return (float64(pw) - w*d) / 2
 	}
+	// The logo ends where its space does, right above the first row.
+	logoX, logoY := place(lw), (edge+left-lh)*d
+	y := edge + left + l.Space
+	if beside { // each in the middle of the height
+		logoX, logoY = edge*d, (edge+(l.H-lh)/2)*d
+		y = edge + (l.H-float64(len(fits))*step+l.Space)/2
+	}
 	badges := svgpic.NewCanvas(pw, ph)
-	y := edge + l.H - float64(n)*(l.RowH+l.Space) + l.Space
 	for _, f := range fits {
 		x, h := place(f.w), f.h*d
+		if beside {
+			x = (edge + lw + besideGap) * d
+		}
 		top := y*d + (l.RowH-f.h)*d/2
 		for _, p := range f.pieces {
 			if err := p.draw(badges, x+p.x*h, top, h, d); err != nil {
@@ -401,14 +424,12 @@ func Compose(logo *Pic, rows []Row, l Layout) (data []byte, drawn []string, err 
 			}
 		}
 		drawn = append(drawn, f.ids...)
-		y += l.RowH + l.Space
+		y += step
 	}
 	page := svgpic.NewCanvas(pw, ph)
 	page.Draw(badges.Shadow(2.4*d, int(0.7*d), 0.75), 1)
 	page.Draw(badges, 1)
-	// The logo ends where its space does, right above the first row.
-	bottom := edge + left(n)
-	if err := logo.draw(page, place(lw), (bottom-lh)*d, lh*d, d); err != nil {
+	if err := logo.draw(page, logoX, logoY, lh*d, d); err != nil {
 		return nil, nil, err
 	}
 	var buf bytes.Buffer

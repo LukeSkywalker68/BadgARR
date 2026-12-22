@@ -98,9 +98,9 @@ export function AppBadges({ ri, state, change }: Props) {
           {list("Scores", SCORES)}
           {list("Charts", RANKS)}
           <p className="muted small" style={{ margin: "12px 0 0" }}>
-            The first row has the facts, the second the first five scores, the third the other scores and the charts. A TV shows the first two rows, and so does
-            a tall logo, which needs the room. What doesn't fit is left out. Resolution to Studio or network use your profile's badge images: a value without an
-            image shows nothing. Icons follow <b>Ratings</b> below.
+            The first row has the facts, the second the first five scores, the third the other scores and the charts. A TV shows the first two rows. A tall logo
+            has them at its side instead, in up to four shorter rows. What doesn't fit is left out. Resolution to Studio or network use your profile's badge
+            images: a value without an image shows nothing. Icons follow <b>Ratings</b> below.
           </p>
         </>
       )}

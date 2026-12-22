@@ -208,7 +208,7 @@ func appRows(ri RatingIcons, t *siloTitle, doc *overlayDoc, charts map[string]ra
 	rows := []appRow{
 		{Badges: facts, Gap: 0.36, Last: len(facts) > 0 && facts[len(facts)-1].ID == "studio"},
 		{Badges: scores[:first], Gap: 0.5, Spill: true},
-		{Badges: append(slices.Clone(scores[first:]), appRankBadges(ri, t, charts)...), Gap: 0.5},
+		{Badges: append(slices.Clone(scores[first:]), appRankBadges(ri, t, charts)...), Gap: 0.5, Spill: true},
 	}
 	return slices.DeleteFunc(rows, func(r appRow) bool { return len(r.Badges) == 0 })
 }
