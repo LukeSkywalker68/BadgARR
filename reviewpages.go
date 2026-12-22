@@ -14,12 +14,14 @@ import (
 	"time"
 )
 
-// Review pages: a title's own pages on Rotten Tomatoes and Metacritic, for
-// the links on the web player's Reception look. Neither site has an address
-// by IMDb ID, and guessed page names open the wrong title for remakes, so
-// they come from Wikidata, which lists both by IMDb ID (public domain data,
-// no key). BadgARR asks once per title and keeps the answer in memory. A
-// title Wikidata does not have keeps the link to the site's search.
+// Review pages: a title's own pages on Rotten Tomatoes, Metacritic and
+// RogerEbert.com, for the links on the web player's Reception look. None of
+// them has an address by IMDb ID, and guessed page names open the wrong
+// title for remakes, so they come from Wikidata, which lists them by IMDb ID
+// (public domain data, no key). BadgARR asks once per title and keeps the
+// answer in memory. Wikidata has few of Roger Ebert's reviews; MDBList names
+// the others (ebertreviews.go). A title without a page keeps the link to the
+// site's search.
 
 const (
 	pagesFor     = 30 * 24 * time.Hour
@@ -31,7 +33,8 @@ const (
 // wikidataAPI is Wikidata's query service (a var for tests).
 var wikidataAPI = "https://query.wikidata.org/sparql"
 
-// The page names Wikidata has (P1258 and P1712): only these shapes go in a link.
+// The page names Wikidata has (P1258 and P1712; P6932 is ebertReview): only
+// these shapes go in a link.
 var (
 	rtPage         = regexp.MustCompile(`^(?:m|tv)/[A-Za-z0-9_-]{1,150}$`)
 	metacriticPage = regexp.MustCompile(`^(?:movie|tv)/[a-z0-9!+_-]{1,150}$`)
@@ -41,6 +44,7 @@ var (
 type reviewPages struct {
 	RT         string `json:"rt,omitempty"`
 	Metacritic string `json:"metacritic,omitempty"`
+	Ebert      string `json:"ebert,omitempty"`
 }
 
 type keptPages struct {
@@ -105,7 +109,7 @@ func (p *pageLookup) lookup(ctx context.Context, imdb string) reviewPages {
 // ask gets a title's pages from Wikidata; wait is how long it asks to be
 // left alone. imdb is an ID imdbIDPattern takes, so it is safe in the query.
 func (p *pageLookup) ask(ctx context.Context, imdb string) (pages reviewPages, wait time.Duration, err error) {
-	query := `SELECT ?rt ?mc WHERE { ?t wdt:P345 "` + imdb + `" . OPTIONAL { ?t wdt:P1258 ?rt } OPTIONAL { ?t wdt:P1712 ?mc } } LIMIT 20`
+	query := `SELECT ?rt ?mc ?re WHERE { ?t wdt:P345 "` + imdb + `" . OPTIONAL { ?t wdt:P1258 ?rt } OPTIONAL { ?t wdt:P1712 ?mc } OPTIONAL { ?t wdt:P6932 ?re } } LIMIT 20`
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, wikidataAPI+"?query="+url.QueryEscape(query), nil)
 	if err != nil {
 		return pages, 0, err
@@ -126,7 +130,7 @@ func (p *pageLookup) ask(ctx context.Context, imdb string) (pages reviewPages, w
 	var out struct {
 		Results struct {
 			Bindings []struct {
-				RT, MC struct{ Value string }
+				RT, MC, RE struct{ Value string }
 			} `json:"bindings"`
 		} `json:"results"`
 	}
@@ -140,12 +144,16 @@ func (p *pageLookup) ask(ctx context.Context, imdb string) (pages reviewPages, w
 		if pages.Metacritic == "" && metacriticPage.MatchString(b.MC.Value) {
 			pages.Metacritic = "https://www.metacritic.com/" + b.MC.Value + "/"
 		}
+		if pages.Ebert == "" {
+			pages.Ebert = ebertURL(b.RE.Value)
+		}
 	}
 	return pages, 0, nil
 }
 
-// GET /__badgarr/pages.json?imdb=tt… (proxy): a title's review pages, for
-// the Reception look.
+// GET /__badgarr/pages.json?imdb=tt…&ebert=movie (proxy): a title's review
+// pages, for the Reception look. ebert is the title's kind, movie or show,
+// when it has a Roger Ebert score.
 func (a *App) proxyPages(w http.ResponseWriter, r *http.Request) {
 	imdb := r.URL.Query().Get("imdb")
 	if !imdbIDPattern.MatchString(imdb) {
@@ -161,8 +169,20 @@ func (a *App) proxyPages(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, reviewPages{})
 		return
 	}
-	pages, keep := a.pages.lookup(r.Context(), imdb), "no-store"
-	if pages != (reviewPages{}) {
+	pages, sure := a.pages.lookup(r.Context(), imdb), true
+	if kind := r.URL.Query().Get("ebert"); kind == "movie" || kind == "show" {
+		if x := a.ratingsLookup(r.Context()); x != nil {
+			page, ok := x.keptReview(r.Context(), kind, imdb)
+			if !ok && pages.Ebert == "" {
+				page, sure = x.askReview(r.Context(), kind, imdb)
+			}
+			if page != "" {
+				pages.Ebert = page
+			}
+		}
+	}
+	keep := "no-store"
+	if sure && pages != (reviewPages{}) {
 		keep = "private, max-age=86400"
 	}
 	writeKeptJSON(w, pages, keep)

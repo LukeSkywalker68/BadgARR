@@ -95,8 +95,10 @@ func webPlayerCall(ri RatingIcons, settings, onSilo, marksBase string, proxied b
 	}
 	if proxied && look == "reception" {
 		opts["pages"] = proxyPagesPath
-		if len(ri.rankNames()) > 0 {
-			opts["ranks"] = proxyRanksPath
+		// The browser keeps the charts for an hour; naming them in the
+		// address makes a newly chosen one show at once.
+		if names := ri.rankNames(); len(names) > 0 {
+			opts["ranks"] = proxyRanksPath + "?show=" + strings.Join(names, ",")
 		}
 	}
 	b, _ := json.Marshal(opts)

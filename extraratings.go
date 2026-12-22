@@ -95,6 +95,10 @@ type extraRatings struct {
 
 	chartsMu sync.Mutex
 	charts   map[string]*chartCache // rankcharts.go
+
+	reviewMu   sync.Mutex // ebertreviews.go
+	reviewDay  string     // the day (UTC) reviewAsks counts
+	reviewAsks int
 }
 
 func newExtraRatings(cfg *Config, store *Store) *extraRatings {
@@ -274,6 +278,8 @@ type mdblistItem struct {
 		Value  *float64 `json:"value"`
 		Score  *float64 `json:"score"`
 		Votes  *float64 `json:"votes"`
+		// The title's page there: a name, a path or, for some, a number.
+		URL json.RawMessage `json:"url"`
 	} `json:"ratings"`
 }
 
@@ -328,6 +334,9 @@ func (x *extraRatings) mdblist(ctx context.Context, kind, provider string, ids [
 					rs.Votes = int64(*r.Votes)
 				}
 				src[id] = rs
+			}
+			if id == "rogerebert" {
+				x.noteReview(ctx, kind, it.IDs.IMDb, r.URL)
 			}
 		}
 		out[id] = src

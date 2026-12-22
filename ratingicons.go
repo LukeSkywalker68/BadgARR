@@ -69,10 +69,12 @@ type RatingIcons struct {
 	MustSeeAt        int                `json:"mustSeeAt"`
 	Top250           bool               `json:"top250"`
 	Top250Style      string             `json:"top250Style"` // icon or badge
-	// PopularRank and VotedRank show a title's place on IMDb's popularity
-	// chart and among MDBList's most voted, in the Reception look (rankcharts.go).
-	PopularRank bool `json:"popularRank"`
-	VotedRank   bool `json:"votedRank"`
+	// PopularRank, StreamingRank and VotedRank show a title's place on IMDb's
+	// popularity chart, on JustWatch's streaming charts and among MDBList's
+	// most voted, in the Reception look (rankcharts.go).
+	PopularRank   bool `json:"popularRank"`
+	StreamingRank bool `json:"streamingRank"`
+	VotedRank     bool `json:"votedRank"`
 	// MetaColors puts the Metascore in Metacritic's green, yellow or red box
 	// in the Reception look.
 	MetaColors bool `json:"metaColors"`
@@ -138,7 +140,7 @@ func defaultRatingIcons() RatingIcons {
 	return RatingIcons{
 		Scale: 1.5, Modes: modes, Scales: map[string]float64{},
 		CertifiedFreshAt: 75, VerifiedHotAt: 90, MustSeeAt: 81, Top250Style: "icon", Look: "row", TitleBadges: "on", BadgeSize: 1, ChipSize: 1,
-		PopularRank: true, VotedRank: true, MetaColors: true,
+		PopularRank: true, StreamingRank: true, VotedRank: true, MetaColors: true,
 		AgeBoard:  defaultAgeBoard,
 		Positions: map[string]string{}, Drawn: map[string]string{},
 	}

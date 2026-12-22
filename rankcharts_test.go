@@ -55,10 +55,12 @@ func (f *fakeCharts) serve(t *testing.T) {
 			return
 		}
 		_, _ = io.WriteString(w, map[string]string{
-			"/lists/official/moviemeter/items movie": `{"movies":[{"id":949,"imdb_id":"tt0113277","rank":13,"rank_change":-4},{"id":278,"imdb_id":"tt0111161","rank":1,"rank_change":23},{"id":5,"imdb_id":"tt0000005","rank":101}],"shows":[]}`,
-			"/lists/official/moviemeter/items show":  `{"movies":[],"shows":[{"id":1398,"imdb_id":"tt0141842","rank":2,"rank_change":null}]}`,
-			"/lists/official/popular/items movie":    `{"movies":[{"id":278,"imdb_id":"tt0111161","rank":0,"rank_change":0},{"id":949,"imdb_id":"<b>","rank":5,"rank_change":2}],"shows":[]}`,
-			"/lists/official/popular/items show":     `{"movies":[],"shows":[{"id":1399,"imdb_id":"tt0944947"}]}`,
+			"/lists/official/moviemeter/items movie":                 `{"movies":[{"id":949,"imdb_id":"tt0113277","rank":13,"rank_change":-4},{"id":278,"imdb_id":"tt0111161","rank":1,"rank_change":23},{"id":5,"imdb_id":"tt0000005","rank":101}],"shows":[]}`,
+			"/lists/official/moviemeter/items show":                  `{"movies":[],"shows":[{"id":1398,"imdb_id":"tt0141842","rank":2,"rank_change":null}]}`,
+			"/lists/official/justwatch-streaming-charts/items movie": `{"movies":[{"id":949,"imdb_id":"tt0113277","rank":28,"rank_change":-2}],"shows":[]}`,
+			"/lists/official/justwatch-streaming-charts/items show":  `{"movies":[],"shows":[]}`,
+			"/lists/official/popular/items movie":                    `{"movies":[{"id":278,"imdb_id":"tt0111161","rank":0,"rank_change":0},{"id":949,"imdb_id":"<b>","rank":5,"rank_change":2}],"shows":[]}`,
+			"/lists/official/popular/items show":                     `{"movies":[],"shows":[{"id":1399,"imdb_id":"tt0944947"}]}`,
 		}[r.URL.Path+" "+q.Get("mediatype")])
 	}))
 	t.Cleanup(srv.Close)
@@ -71,7 +73,7 @@ func TestRankCharts(t *testing.T) {
 	f := &fakeCharts{}
 	f.serve(t)
 	x := newExtraRatings(&Config{MDBListKey: "mdb-key"}, nil)
-	both := []string{"popular", "voted", "no such chart"}
+	both := []string{"popular", "voted", "streaming", "no such chart"}
 	// Several pages at once: MDBList is asked once for each list.
 	var wg sync.WaitGroup
 	for range 8 {
@@ -79,7 +81,7 @@ func TestRankCharts(t *testing.T) {
 	}
 	wg.Wait()
 	got := x.rankCharts(t.Context(), both)
-	if n := f.count(); n != 4 || len(got) != 2 {
+	if n := f.count(); n != 6 || len(got) != 3 {
 		t.Fatalf("asked %d times (%v), got %v", n, f.asked, got)
 	}
 	for _, c := range []struct {
@@ -91,6 +93,7 @@ func TestRankCharts(t *testing.T) {
 		{"popular", "movie", "tt0111161", titleRank{1, 23}},
 		{"popular", "show", "tt0141842", titleRank{2, 0}},
 		{"popular", "movie", "tt0000005", titleRank{}}, // beyond the top 100
+		{"streaming", "movie", "tt0113277", titleRank{28, -2}},
 		{"voted", "movie", "tt0111161", titleRank{1, 0}},
 		{"voted", "movie", "949", titleRank{6, 2}},
 		{"voted", "movie", "<b>", titleRank{}},
@@ -186,9 +189,13 @@ func TestProxyRanksAndPages(t *testing.T) {
 		t.Errorf("both charts: %v %s", err, body)
 	}
 	_, js = getPage(t, proxy.URL+proxySettingsPath, false)
-	if resp.Header.Get("Cache-Control") != "private, max-age=3600" || !strings.Contains(js, `"ranks":"`+proxyRanksPath+`"`) || !strings.Contains(js, `"pages":"`+proxyPagesPath+`"`) ||
+	if resp.Header.Get("Cache-Control") != "private, max-age=3600" || !strings.Contains(js, `"ranks":"`+proxyRanksPath+`?show=popular,voted"`) || !strings.Contains(js, `"pages":"`+proxyPagesPath+`"`) ||
 		strings.Contains(js+body, "mdb-key") {
 		t.Errorf("headers or script: %v", resp.Header)
+	}
+	save(`{"look":"reception","streamingRank":true}`)
+	if _, body = getPage(t, proxy.URL+proxyRanksPath, false); strings.TrimSpace(body) != `{"streaming":{"movie":{"949":[28,-2],"tt0113277":[28,-2]},"show":{}}}` {
+		t.Errorf("streaming only: %s", body)
 	}
 	save(`{"look":"reception","votedRank":true}`)
 	if _, body = getPage(t, proxy.URL+proxyRanksPath, false); strings.Contains(body, `"popular"`) || !strings.Contains(body, `"voted"`) {

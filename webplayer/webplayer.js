@@ -11,9 +11,9 @@
 //   icon being its own Must-See badge (Must-Watch for TV) on a title that
 //   earns it, and its score in Metacritic's green, yellow or red box
 //   (unless turned off). The title's ranks are on a line below: IMDb's Top 250, its
-//   place on IMDb's popularity chart with the places it moved, and among
-//   MDBList's most voted (BadgARR's rankcharts.go). Each opens the title on
-//   its site in a new tab (reviewLink). Its size follows the overall icon
+//   place on IMDb's popularity chart and JustWatch's streaming charts with
+//   the places it moved, and among MDBList's most voted (BadgARR's
+//   rankcharts.go). Each opens the title on its site in a new tab (reviewLink). Its size follows the overall icon
 //   size. Silo's row stays in the page, hidden, so Silo Rating Icons keeps
 //   working on it; the icons are painted by that script's stylesheet (any
 //   element with data-silo-ri), so they follow the choices made on BadgARR.
@@ -93,13 +93,14 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   // not asked for again on this page (picture).
   var MUST = "https://www.metacritic.com/a/neutron/nodev4/images/logos/badge/";
   var MDBLIST_ICON = "https://mdblist.com/static/mdblist.png";
+  var JUSTWATCH_ICON = "https://mdblist.com/static/justwatch.png";
   var failed = {};
   var META_COLORS = !!(OPTS && OPTS.metaColors);
-  // The rank charts: {popular, voted} -> {movie, show} -> ID -> [rank, places climbed].
+  // The rank charts: {popular, streaming, voted} -> {movie, show} -> ID -> [rank, places climbed].
   var RANKS = (RECEPTION && OPTS && typeof OPTS.ranks === "string" && OPTS.ranks) || "";
   var charts = null;
   var chartsAt = 0;
-  // Titles' own pages on Rotten Tomatoes and Metacritic, by IMDb ID.
+  // Titles' own pages on Rotten Tomatoes, Metacritic and RogerEbert.com, by IMDb ID.
   var PAGES = (RECEPTION && OPTS && typeof OPTS.pages === "string" && OPTS.pages) || "";
   var pages = {};
   var items = new Map();
@@ -299,6 +300,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         "[data-badgarr-reception] .bgr-tall .bgr-top{min-height:calc(var(--silo-ri-scale,1.5) * 24px);}",
         // MDBList's icon has an empty border of its own, a sixth on each side.
         "[data-badgarr-reception] .bgr-mdb{height:calc(var(--silo-ri-scale,1.5) * 10px);transform:scale(1.45);margin-right:2px;}",
+        "[data-badgarr-reception] .bgr-jw{height:calc(var(--silo-ri-scale,1.5) * 10px);}",
         "[data-badgarr-reception] .bgr-award span{opacity:.75;}"
       );
     }
@@ -1034,6 +1036,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       if (Array.isArray(r) && r[0] > 0) out.push({ source: source, name: name, rank: +r[0], up: +r[1] || 0, words: words });
     };
     if (modeOf(s, "imdb") !== "hide") add("popular", "imdb", "IMDb", "Popular");
+    add("streaming", "justwatch", "JustWatch", "Streaming");
     add("voted", "mdblist", "MDBList", "Most voted");
     return out;
   }
@@ -1057,11 +1060,14 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   }
 
   // askPages gets the title's review pages from BadgARR, once per visit.
-  function askPages(data) {
+  function askPages(data, tv, list) {
     var id = data.imdbId;
     if (!PAGES || pages[id] || !/^tt\d{5,10}$/.test(id) || /season|episode/.test(data.kind)) return;
     pages[id] = {};
-    fetch(PAGES + "?imdb=" + id)
+    var ebert = list.some(function (e) {
+      return e.source === "rogerebert";
+    });
+    fetch(PAGES + "?imdb=" + id + (ebert ? "&ebert=" + (tv ? "show" : "movie") : ""))
       .then(function (res) {
         return res.ok ? res.json() : null;
       })
@@ -1069,6 +1075,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         if (!body) return;
         if (/^https:\/\/www\.rottentomatoes\.com\/(m|tv)\//.test(body.rt)) pages[id].rt = body.rt;
         if (/^https:\/\/www\.metacritic\.com\/(movie|tv)\//.test(body.metacritic)) pages[id].metacritic = body.metacritic;
+        if (/^https:\/\/www\.rogerebert\.com\/reviews\//.test(body.ebert)) pages[id].ebert = body.ebert;
         schedule();
       })
       .catch(function () {});
@@ -1151,6 +1158,8 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
           ? "https://www.thetvdb.com/dereferrer/" + (tv ? "series/" : "movie/") + tvdb
           : find("https://www.thetvdb.com/search?query=" + q);
       case "trakt":
+        // Its app takes an IMDb ID in the place of the page's name.
+        if (imdb && whole) return "https://app.trakt.tv/" + (tv ? "shows/" : "movies/") + imdb + "?mode=" + (tv ? "show" : "movie");
         if (tmdb) return "https://trakt.tv/search/tmdb/" + tmdb + "?id_type=" + (tv ? "show" : "movie");
         return imdb ? "https://trakt.tv/search/imdb/" + imdb : find("https://trakt.tv/search?query=" + q);
       case "letterboxd":
@@ -1163,7 +1172,9 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       case "metacritic":
         return own.metacritic || find("https://www.metacritic.com/search/" + q + "/?page=1&category=" + (tv ? "1" : "2"));
       case "rogerebert":
-        return find("https://www.rogerebert.com/search?q=" + q);
+        return own.ebert || find("https://www.rogerebert.com/search?q=" + q);
+      case "justwatch":
+        return find("https://www.justwatch.com/us/search?q=" + q);
       case "mdblist":
         return imdb && whole ? "https://mdblist.com/" + (tv ? "show/" : "movie/") + imdb : "";
     }
@@ -1215,6 +1226,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         return el("span", "bgr-mark", r.name);
       };
       if (r.source === "mdblist") a.appendChild(picture(MDBLIST_ICON, "bgr-mdb", r.name, mark));
+      else if (r.source === "justwatch") a.appendChild(picture(JUSTWATCH_ICON, "bgr-jw", r.name, mark));
       else a.appendChild(painted && mode !== "text" ? icon("data-silo-ri", r.source, mode === "mdblist" ? "mdblist" : "official", 1, r.name) : mark());
       a.appendChild(el("b", null, "#" + r.rank));
       a.appendChild(el("span", null, r.words));
@@ -1238,7 +1250,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     var list = data && row ? entries(data, s) : [];
     if (data) {
       askCharts();
-      askPages(data);
+      if (list.length) askPages(data, tv, list);
     }
     var ranks = data ? titleRanks(data, s, tv) : [];
     var top = data ? top250Rank(data, s, tv) : 0;

@@ -14,15 +14,17 @@ import (
 )
 
 // Rank charts: a title's place on IMDb's popularity chart ("#13 Popular",
-// with the places it moved) and among MDBList's most voted, for the web
-// player's Reception look. Both are official MDBList lists, asked with the
-// MDBList key the extra ratings use and kept in memory; the web player gets
-// the ranks only, from the Silo proxy, never the key.
+// with the places it moved), on JustWatch's streaming charts ("#28
+// Streaming") and among MDBList's most voted, for the web player's Reception
+// look. All are official MDBList lists, asked with the MDBList key the extra
+// ratings use and kept in memory; the web player gets the ranks only, from
+// the Silo proxy, never the key.
 
 // rankLists are the charts by the name the web player knows them by, and
 // MDBList's name for the list. "popular" is the one MDBList describes as
-// "powered by recent vote movement".
-var rankLists = map[string]string{"popular": "moviemeter", "voted": "popular"}
+// "powered by recent vote movement". (MDBList's /justwatch/streaming-charts
+// is the live chart of one country, but ends at 20 titles.)
+var rankLists = map[string]string{"popular": "moviemeter", "streaming": "justwatch-streaming-charts", "voted": "popular"}
 
 const (
 	rankChartSize  = 100            // MDBList's charts are about this long
@@ -205,6 +207,9 @@ func (ri RatingIcons) rankNames() []string {
 	if ri.Look == "reception" {
 		if ri.PopularRank {
 			out = append(out, "popular")
+		}
+		if ri.StreamingRank {
+			out = append(out, "streaming")
 		}
 		if ri.VotedRank {
 			out = append(out, "voted")

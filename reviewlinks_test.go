@@ -96,7 +96,8 @@ func TestReviewLinks(t *testing.T) {
 		{"imdb", film, "https://www.imdb.com/title/tt0113277/"},
 		{"tmdb", film, "https://www.themoviedb.org/movie/949"},
 		{"tvdb", film, "https://www.thetvdb.com/dereferrer/movie/329"},
-		{"trakt", film, "https://trakt.tv/search/tmdb/949?id_type=movie"},
+		{"trakt", film, "https://app.trakt.tv/movies/tt0113277?mode=movie"},
+		{"trakt", title{Kind: "movie", TMDB: "949"}, "https://trakt.tv/search/tmdb/949?id_type=movie"},
 		{"letterboxd", film, "https://letterboxd.com/imdb/tt0113277/"},
 		{"letterboxd", title{Kind: "movie", TMDB: "949"}, "https://letterboxd.com/tmdb/949/"},
 		{"rt_critic", film, "https://www.rottentomatoes.com/search?search=Heat"},
@@ -105,7 +106,7 @@ func TestReviewLinks(t *testing.T) {
 		{"rogerebert", film, "https://www.rogerebert.com/search?q=Heat"},
 		{"tmdb", show, "https://www.themoviedb.org/tv/1398"},
 		{"tvdb", show, "https://www.thetvdb.com/dereferrer/series/75299"},
-		{"trakt", show, "https://trakt.tv/search/tmdb/1398?id_type=show"},
+		{"trakt", show, "https://app.trakt.tv/shows/tt0141842?mode=show"},
 		{"metacritic", show, "https://www.metacritic.com/search/The%20Family/?page=1&category=1"},
 		// A series' TMDB number is another film's on Letterboxd.
 		{"letterboxd", title{Kind: "series", Title: "The Family", TMDB: "1398"}, "https://letterboxd.com/search/The%20Family/"},
@@ -116,7 +117,8 @@ func TestReviewLinks(t *testing.T) {
 		{"imdb", episode, "https://www.imdb.com/title/tt0705282/"},
 		{"trakt", episode, "https://trakt.tv/search/imdb/tt0705282"},
 		{"tmdb", episode, "https://www.themoviedb.org/search/tv?query=The%20Family"},
-		// MDBList, beside its rank.
+		// JustWatch and MDBList, beside their ranks.
+		{"justwatch", film, "https://www.justwatch.com/us/search?q=Heat"},
 		{"mdblist", film, "https://mdblist.com/movie/tt0113277"},
 		{"mdblist", show, "https://mdblist.com/show/tt0141842"},
 		{"mdblist", episode, ""},
@@ -125,7 +127,7 @@ func TestReviewLinks(t *testing.T) {
 		{"elsewhere", film, ""},
 		{"rt_critic", title{Title: "\ufffd"}, "https://www.rottentomatoes.com/search?search=%EF%BF%BD"},
 	}
-	own := `{rt: "https://www.rottentomatoes.com/m/heat_1995", metacritic: "https://www.metacritic.com/movie/heat/"}`
+	own := `{rt: "https://www.rottentomatoes.com/m/heat_1995", metacritic: "https://www.metacritic.com/movie/heat/", ebert: "https://www.rogerebert.com/reviews/heat-1995"}`
 	in, err := json.Marshal(cases)
 	if err != nil {
 		t.Fatal(err)
@@ -134,7 +136,7 @@ func TestReviewLinks(t *testing.T) {
 		// The title's own pages, where BadgARR found them.
 		var film = { kind: "movie", title: "Heat", imdbId: "tt0113277", tmdbId: "", tvdbId: "" }, own = `+own+`;
 		if (reviewLink("rt_critic", film, false, own) !== own.rt || reviewLink("rt_audience", film, false, own) !== own.rt ||
-			reviewLink("metacritic", film, false, own) !== own.metacritic || !/search/.test(reviewLink("rt_critic", film, false, {}))) process.exit(3);
+			reviewLink("metacritic", film, false, own) !== own.metacritic || reviewLink("rogerebert", film, false, own) !== own.ebert || !/search/.test(reviewLink("rt_critic", film, false, {}))) process.exit(3);
 		console.log(JSON.stringify(JSON.parse(require("fs").readFileSync(0, "utf8")).map(function (c) {
 			return reviewLink(c.source, c.title, /series|episode/.test(c.title.kind));
 		})));`)

@@ -9,7 +9,7 @@ import { svgToPng } from "../svg";
 import { artSrc, fallback, useArtRedraw } from "../art";
 import type { Assignment, Kit, Look, Profile, ProfileSummary, RatingIcons, RatingIconsState, Server } from "../types";
 import { AGE_BOARDS, AGE_CREDITS, AGE_KIT_URL, ageBoard, ageBoardMarks, ageSampleMark, type AgeMarkPic } from "../ageRatings";
-import { ageMarkStyle, badgeScales, modeOf, MODES, MDBLIST_ICON, MUST_SEE, PlayerPage, scaleKey, scaleOf, scoreText, SOURCES, TitleBadges, votesText, type Mode, type PlayerTitle } from "../../shared/player";
+import { ageMarkStyle, badgeScales, JUSTWATCH_ICON, modeOf, MODES, MDBLIST_ICON, MUST_SEE, PlayerPage, scaleKey, scaleOf, scoreText, SOURCES, TitleBadges, votesText, type Mode, type PlayerTitle } from "../../shared/player";
 
 // One set of rating icons for all the user's Silo servers: Silo's poster
 // rating badges (every Silo app, set by the plug-in) and the settings of
@@ -23,7 +23,7 @@ const EXTRA_RATINGS = "https://github.com/jonatronnn/silo-extra-ratings";
 /** Two made-up titles for the preview: one well liked, one not, each score on its site's own scale. */
 const SAMPLES: PlayerTitle[] = [
   {
-    title: "Northern Lights (2025)", rank: 43, popular: [13, -4], voted: [6, 2],
+    title: "Northern Lights (2025)", rank: 43, popular: [13, -4], streaming: [28, -2], voted: [6, 2],
     scores: { imdb: 8.5, tmdb: 82, rt_critic: 93, rt_audience: 95, metacritic: 84, letterboxd: 4.2, trakt: 86, tvdb: 8.4, rogerebert: 3.5 },
     votes: { imdb: 412000, tmdb: 3900, rt_critic: 286, rt_audience: 2500, metacritic: 52, letterboxd: 304400, trakt: 1800 },
   },
@@ -347,11 +347,13 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
                   </div>
                   <RankRow label="IMDb popularity" sub="Place on IMDb's popularity chart (top 100), with the places it moved" on={ri.popularRank !== false} img={dir + "imdb.svg"}
                     onToggle={(v) => change({ popularRank: v })} />
+                  <RankRow label="JustWatch streaming" sub="Place on JustWatch's streaming charts (top 100), with the places it moved" on={ri.streamingRank !== false} img={JUSTWATCH_ICON}
+                    onToggle={(v) => change({ streamingRank: v })} />
                   <RankRow label="MDBList most voted" sub="Place among the titles getting the most votes on MDBList lately (top 100)" on={ri.votedRank !== false} img={MDBLIST_ICON}
                     onToggle={(v) => change({ votedRank: v })} />
                   {!state.scores?.on && (
                     <p className="muted small" style={{ margin: "6px 0 0" }}>
-                      The two ranks come from MDBList: they show once it is connected (<a href="#/settings/connections">Settings › Connections</a>).
+                      These three ranks come from MDBList: they show once it is connected (<a href="#/settings/connections">Settings › Connections</a>).
                     </p>
                   )}
                 </>

@@ -443,13 +443,15 @@ top shows your choices on two made-up titles, in the web player and on a poster.
 - **Metascore colors**, with Reception: Metacritic's score sits in its own green (61 and up), yellow
   (40 to 60) or red box.
 - **Ranks**, with Reception: a title's place on IMDb's popularity chart ("#13 Popular ▼4", with the
-  places it moved) and among the titles getting the most votes on MDBList ("#6 Most voted"), each
-  for the top 100 movies and the top 100 series. Both come from MDBList, so they need its key
-  (**Settings › Connections**) and Silo opened through BadgARR's Silo proxy. BadgARR asks for the
-  charts twice a day (8 of MDBList's 1,000 free requests).
+  places it moved), on JustWatch's streaming charts ("#28 Streaming ▼2") and among the titles
+  getting the most votes on MDBList ("#6 Most voted"), each for the top 100 movies and the top 100
+  series. All three come from MDBList, so they need its key (**Settings › Connections**) and Silo
+  opened through BadgARR's Silo proxy. BadgARR asks for the charts twice a day (12 of MDBList's
+  1,000 free requests).
 - **Links**: with Reception, clicking a score opens the title on that review site in a new tab.
   Through BadgARR's Silo proxy, Rotten Tomatoes and Metacritic open the title's own page too, when
-  Wikidata lists it. Without one, and for Roger Ebert, the link opens the site's search.
+  Wikidata lists it, and Roger Ebert opens the review itself, as MDBList or Wikidata names it.
+  Without a page, and for JustWatch, the link opens the site's search.
 
 ![A movie in Silo with the Reception look](images/silo-movie.jpg)
 

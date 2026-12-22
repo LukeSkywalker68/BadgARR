@@ -10,7 +10,7 @@ import ebertAltDown from "../assets/ratings/rogerebert-mdblist-down.png";
 // plug-in's page in Silo.
 
 /** PlayerTitle is a title on the preview: its scores on each site's own scale, by source. */
-export type PlayerTitle = { title: string; scores: Record<string, number>; votes: Record<string, number>; rank?: number; /** places on the rank charts: [rank, places climbed] */ popular?: [number, number]; voted?: [number, number]; /** a series */ tv?: boolean };
+export type PlayerTitle = { title: string; scores: Record<string, number>; votes: Record<string, number>; rank?: number; /** places on the rank charts: [rank, places climbed] */ popular?: [number, number]; streaming?: [number, number]; voted?: [number, number]; /** a series */ tv?: boolean };
 
 /** ageMarkStyle crops an age rating mark to itself, at the height h (a CSS length). */
 export type AgeMark = { src: string; label: string; title: string; ratio?: number; plate?: boolean };
@@ -121,10 +121,11 @@ export function votesText(n: number) {
   return `${n} ${n === 1 ? "vote" : "votes"}`;
 }
 
-/** Metacritic's own award badges and MDBList's icon, from their sites (webplayer.js has them too). */
+/** Metacritic's own award badges, MDBList's icon and the one it has for JustWatch, from their sites (webplayer.js has them too). */
 const mustBadge = (tv?: boolean) => `https://www.metacritic.com/a/neutron/nodev4/images/logos/badge/must-${tv ? "watch" : "see"}.svg`;
 export const MUST_SEE = mustBadge();
 export const MDBLIST_ICON = "https://mdblist.com/static/mdblist.png";
+export const JUSTWATCH_ICON = "https://mdblist.com/static/justwatch.png";
 
 /** Picture is an image from its own site, or plain when it does not load. */
 function Picture({ src, alt, style, plain }: { src: string; alt: string; style: React.CSSProperties; plain: ReactNode }) {
@@ -149,6 +150,11 @@ function ReceptionPreview({ ri, dir, sample, top }: { ri: RatingIcons; dir: stri
   const ranks: { key: string; mark: ReactNode; rank: number; up: number; words: string }[] = [];
   if (ri.top250 && sample.rank && imdb !== "hide") ranks.push({ key: "top", mark: imdbMark, rank: sample.rank, up: 0, words: "Top 250" });
   if (ri.popularRank !== false && sample.popular && imdb !== "hide") ranks.push({ key: "popular", mark: imdbMark, rank: sample.popular[0], up: sample.popular[1], words: "Popular" });
+  if (ri.streamingRank !== false && sample.streaming)
+    ranks.push({
+      key: "streaming", rank: sample.streaming[0], up: sample.streaming[1], words: "Streaming",
+      mark: <Picture src={JUSTWATCH_ICON} alt="JustWatch" style={{ height: small }} plain={<span className="rcp-mark">JustWatch</span>} />,
+    });
   if (ri.votedRank !== false && sample.voted)
     ranks.push({
       key: "voted", rank: sample.voted[0], up: sample.voted[1], words: "Most voted",
