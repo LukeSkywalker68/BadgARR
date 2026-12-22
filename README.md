@@ -84,8 +84,8 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
   several share; a rating with no mark uses your profile's Age rating badge image when that badge
   is on), and right above the ratings
   sit the badge images your profile gives the title's values (4K DV, Atmos, its studio or
-  network), the same ones your posters use; Silo's 2160P and DD+ ATMOS chips step aside for
-  them. Show or hide them, and size the year, rating and runtime and the badge row each on its own
+  network), the same ones your posters use, for the edition or version picked on the page; Silo's
+  2160P and DD+ ATMOS chips step aside for them. Show or hide them, and size the year, rating and runtime and the badge row each on its own
   (1x is as tall as Silo's chips), on **Rating Icons**, whose preview shows them with your badges.
   Studio and Network can be shown on title pages only: off on posters, so Silo never shows their
   text, with their logos in the badge row.

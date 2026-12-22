@@ -420,8 +420,11 @@ top shows your choices on two made-up titles, in the web player and on a poster.
     stays. Rating Icons is the one place that sets the title page's age rating; the profile's Age
     rating badge is for posters.
   - Silo's resolution, HDR and audio chips (2160P, DD+ ATMOS) step aside while the row above the
-    ratings shows them. They come back when you pick another version of the title, as the row
-    describes the title's main file.
+    ratings shows them. A value with no badge image keeps Silo's chip.
+  - The row follows the **Edition** or **Version** you pick on the page: a 1080p IMAX edition shows
+    its own resolution, HDR, audio, container and release badges, not the 4K file's. The release
+    (BluRay, WEB-DL) comes from the file's name, which Silo gives only to people who may see file
+    paths. Posters show Silo's pick, the best file.
   - **Year, rating, time** and **Badge row** set the heights of the two lines, each from 0.8x to
     2x; 1.00x is as tall as Silo's chips. The preview's first title shows both with the badges of
     the profile on your Silo server.

@@ -37,7 +37,8 @@
 //   else the image of the profile's Age rating badge when that badge is on,
 //   else Silo's own chip stays, and Silo's
 //   resolution, HDR and audio chips step aside for the badges that show
-//   them (while the version picked is the badges' file).
+//   them. The badges are those of the edition or version picked on the page
+//   (pickVersion), at first the one Silo picks.
 //   All are as tall as Silo's chips, times the size chosen for the row or
 //   for the year, rating and runtime.
 //
@@ -169,7 +170,8 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         title: String(body.series_title || body.title || ""),
         ratings: Array.isArray(body.ratings) ? body.ratings : [],
         sources: Array.isArray(body.rating_sources) ? body.rating_sources : [],
-        values: badgeValues(body),
+        values: badgeValues(body, body.overlay_summary),
+        versions: versionList(body),
         // What picks between age rating boards (ageMark).
         countries: Array.isArray(body.countries) ? body.countries.filter(function (c) {
           return typeof c === "string";
@@ -470,9 +472,9 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   }
 
   // The value key each badge matches, as Silo's own badges build it
-  // (card-overlays.md, "Value keys").
-  function badgeValues(body) {
-    var o = body.overlay_summary && typeof body.overlay_summary === "object" ? body.overlay_summary : {};
+  // (card-overlays.md, "Value keys"). o is the file's overlay summary.
+  function badgeValues(body, o) {
+    if (!o || typeof o !== "object") o = {};
     var res = text(o.resolution), hdr = text(o.hdr), audio = text(o.audio);
     var langs = Array.isArray(body.original_languages) && body.original_languages.length === 1 ? body.original_languages : null;
     return {
@@ -487,6 +489,239 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       network: firstText(body.networks) || text(body.network),
       show_status: showStatusKey(text(body.show_status)),
     };
+  }
+
+  // -------------------------------------------------------------- Versions --
+  // Silo's overlay summary is its best file's. A title with several files
+  // (editions, or versions of one) lists them all in "versions"; the badges
+  // of the one picked on the page are worked out here the way Silo's
+  // internal/overlays/summary.go does it for the best one.
+  function tracksOf(v) {
+    return Array.isArray(v) ? v.filter(function (t) {
+      return t && typeof t === "object";
+    }) : [];
+  }
+
+  function hdrOf(v) {
+    var dv = false, type = "";
+    tracksOf(v.video_tracks).forEach(function (t) {
+      var range = text(t.video_range_type), transfer = text(t.color_transfer).toLowerCase();
+      if (text(t.dolby_vision) || t.dv_profile > 0 || /^DOVI/.test(range)) dv = true;
+      if (type) return;
+      if (t.hdr10_plus === true || range.indexOf("HDR10Plus") >= 0) type = "HDR10+";
+      else if (/^HDR10$|WithHDR10$/.test(range)) type = "HDR10";
+      else if (/^HLG$|WithHLG$/.test(range)) type = "HLG";
+      else if (transfer.indexOf("smpte2084") >= 0) type = "HDR10";
+      else if (transfer.indexOf("arib-std-b67") >= 0) type = "HLG";
+    });
+    if (dv) return type ? "DV " + type : "DV";
+    return type || (v.hdr === true ? "HDR" : "");
+  }
+
+  // The audio format the first of these texts names.
+  function audioName() {
+    for (var i = 0; i < arguments.length; i++) {
+      var t = text(arguments[i]).toLowerCase();
+      if (/atmos/.test(t)) return "Atmos";
+      if (/truehd/.test(t)) return "TrueHD";
+      if (/dts-hd|dts:x|dtsx/.test(t)) return "DTS-HD";
+      if (/dts/.test(t)) return "DTS";
+      if (/eac3|e-ac-3|dd\+/.test(t)) return "EAC3";
+      if (/ac3|ac-3/.test(t)) return "AC3";
+      if (/aac/.test(t)) return "AAC";
+      if (/flac/.test(t)) return "FLAC";
+    }
+    return "";
+  }
+
+  // A track's format; its title only refines a codec it can belong to.
+  function trackAudio(t) {
+    if (/atmos/i.test(text(t.profile))) return "Atmos";
+    var codec = audioName(t.codec), title = audioName(t.title, t.embedded_title);
+    if (!codec) return title;
+    if (codec === "DTS" && title === "DTS-HD") return title;
+    return (codec === "EAC3" || codec === "TrueHD") && title === "Atmos" ? title : codec;
+  }
+
+  function audioOf(v) {
+    var tracks = tracksOf(v.audio_tracks);
+    var first = function (list) {
+      return list.map(trackAudio).filter(Boolean)[0] || "";
+    };
+    var chosen = tracks.filter(function (t) {
+      return t.default === true;
+    });
+    return first(chosen) || (chosen.length && audioName(v.codec_audio)) || first(tracks) || audioName(v.codec_audio);
+  }
+
+  function channelsOf(v) {
+    var tracks = tracksOf(v.audio_tracks).filter(function (t) {
+      return t.channels > 0;
+    });
+    var chosen = tracks.filter(function (t) {
+      return t.default === true;
+    })[0];
+    var n = chosen ? chosen.channels : tracks.reduce(function (most, t) {
+      return Math.max(most, t.channels);
+    }, 0);
+    return n > 0 ? { 1: "Mono", 2: "Stereo", 6: "5.1", 7: "6.1", 8: "7.1" }[n] || n + "ch" : "";
+  }
+
+  var CODECS = {
+    hevc: "H.265", h265: "H.265", "h.265": "H.265", x265: "H.265", h264: "H.264", "h.264": "H.264", avc: "H.264", x264: "H.264",
+    mpeg4: "MPEG-4", xvid: "MPEG-4", mpeg2video: "MPEG-2", vc1: "VC-1",
+  };
+  function codecOf(v) {
+    var c = tracksOf(v.video_tracks).map(function (t) {
+      return text(t.codec);
+    }).filter(Boolean)[0] || text(v.codec_video);
+    return CODECS[c.toLowerCase()] || c.toUpperCase();
+  }
+
+  var RATIOS = [[4 / 3, "4:3"], [16 / 9, "16:9"], [1.6, "16:10"], [1.85, "1.85:1"], [2, "2:1"], [2.2, "2.20:1"], [2.35, "2.35:1"],
+    [2.39, "2.39:1"], [2.4, "2.39:1"], [2.76, "2.76:1"]];
+  function ratioOf(v) {
+    var tracks = tracksOf(v.video_tracks);
+    for (var i = 0; i < tracks.length; i++) {
+      var m = /^([\d.]+):([\d.]+)$/.exec(text(tracks[i].aspect_ratio));
+      var r = m && m[2] > 0 ? m[1] / m[2] : 0;
+      if (!(r > 0)) r = tracks[i].width > 0 && tracks[i].height > 0 ? tracks[i].width / tracks[i].height : 0;
+      if (!(r > 0)) continue;
+      for (var k = 0; k < RATIOS.length; k++) if (Math.abs(r - RATIOS[k][0]) <= 0.02) return RATIOS[k][1];
+      return r.toFixed(2) + ":1";
+    }
+    return "";
+  }
+
+  // Where the file came from, by its name, which Silo gives only to those
+  // who may see file paths.
+  var SOURCES = { bluray: "BluRay", bdrip: "BluRay", brrip: "BluRay", "web-dl": "WEB-DL", webrip: "WEBRip", hdtv: "HDTV", dvdrip: "DVD", remux: "REMUX" };
+  function releaseOf(v) {
+    var name = (text(v.file_name) || text(v.file_path)).split(/[\\/]/).pop().replace(/\.[^.]*$/, "");
+    var m = /\b(?:BluRay|BDRip|WEB-DL|WEBRip|HDTV|DVDRip|BRRip|REMUX)\b/i.exec(name);
+    return m ? SOURCES[m[0].toLowerCase()] : "";
+  }
+
+  // An edition's name from its key ("director_cut", "imax"), as Silo's badge
+  // writes it.
+  var EDITIONS = {
+    director_cut: "Director's Cut", editor_cut: "Editor's Cut", collectors_edition: "Collector's Edition", black_and_white: "Black and White",
+    extended_director_cut: "Extended Directors Cut", extended_director_cut_fan_edit: "Extended Directors Cut Fan Edit",
+  };
+  function words(key) {
+    return key.split(/[\s_-]+/).filter(Boolean).map(function (w) {
+      return w.toLowerCase() === "imax" ? "IMAX" : w.charAt(0).toUpperCase() + w.slice(1);
+    }).join(" ");
+  }
+
+  // The label of Silo's audio chip: the best format among the file's tracks.
+  function chipAudio(codec, track) {
+    var c = text(codec).toLowerCase();
+    var about = track ? [track.profile, track.title, track.embedded_title].map(text).join(" ") : "";
+    var hd = /truehd/.test(c), dd = /eac3|e-ac-3/.test(c);
+    if (/atmos/.test(c) || (/atmos/i.test(about) && (hd || dd))) return hd ? "TrueHD Atmos" : dd ? "DD+ Atmos" : "Atmos";
+    var name = audioName(c);
+    return name && name !== "AC3" ? name : c.toUpperCase();
+  }
+  var AUDIO_RANK = { Atmos: 6, "TrueHD Atmos": 5.5, TrueHD: 5, "DTS-HD": 4, DTS: 3, FLAC: 2, "DD+ Atmos": 1.5, EAC3: 1, AAC: 0 };
+  function bestAudio(v) {
+    var best = "", top = -1;
+    var tracks = tracksOf(v.audio_tracks);
+    [fileAudio(v)].concat(tracks.map(function (t) {
+      return chipAudio(t.codec, t);
+    })).forEach(function (label) {
+      if (AUDIO_RANK[label] > top) {
+        top = AUDIO_RANK[label];
+        best = label;
+      }
+    });
+    return best;
+  }
+  // The file's own codec is its first track's.
+  function fileAudio(v) {
+    var t = tracksOf(v.audio_tracks)[0];
+    return chipAudio(v.codec_audio, t && text(t.codec).toLowerCase() === text(v.codec_audio).toLowerCase() ? t : null);
+  }
+
+  // versionList: a title's files when it has several, in Silo's order, each
+  // with its badges' values and what the page shows while it is picked:
+  // Silo's chips, the edition's name and the version button's words.
+  function versionList(body) {
+    var list = tracksOf(body.versions);
+    if (list.length < 2) return [];
+    var own = badgeValues(body, body.overlay_summary), found = false;
+    return list.map(function (v) {
+      var res = text(v.resolution).toLowerCase(), key = text(v.edition_key).toLowerCase();
+      var values = badgeValues(body, {
+        resolution: res === "4k" || res === "uhd" ? "2160p" : res, hdr: hdrOf(v), audio: audioOf(v), audio_channels: channelsOf(v),
+        video_codec: codecOf(v), container: text(v.container).toUpperCase(), aspect_ratio: ratioOf(v), release_type: releaseOf(v),
+        edition: EDITIONS[key] || words(key),
+      });
+      // Silo's own values for its best file, whose name may not be given.
+      if (!found && !text(v.file_name) && !text(v.file_path)) {
+        found = Object.keys(own).every(function (k) {
+          return k === "release_type" || own[k] === values[k];
+        });
+        if (found) values = own;
+      }
+      return {
+        res: res, hdr: hdrOf(v), audio: bestAudio(v), edition: text(v.edition_raw) || words(key),
+        summary: [text(v.resolution), text(v.codec_video).toUpperCase(), hdrOf(v), text(v.codec_audio) && fileAudio(v)].filter(Boolean).join(" \u00b7 "),
+        values: values,
+      };
+    });
+  }
+
+  // pickVersion is the file of these the page has picked, by Silo's chips
+  // ({res, hdr, audio}) and the words on its edition and version buttons;
+  // null when none has the chips' resolution. Files alike in all of it: the
+  // first, which is the one Silo prefers.
+  function pickVersion(versions, chips, labels) {
+    var says = function (t) {
+      return !!t && labels.some(function (l) {
+        return l === t || l.slice(-t.length - 3) === " \u00b7 " + t;
+      });
+    };
+    var named = versions.some(function (v) {
+      return says(v.edition);
+    });
+    var best = null, top = -1;
+    versions.forEach(function (v) {
+      if (resKey(v.res) !== resKey(chips.res)) return;
+      var score = (v.hdr === chips.hdr ? 2 : 0) + (v.audio.toLowerCase() === chips.audio.toLowerCase() ? 2 : 0)
+        + (says(v.summary) ? 2 : 0) + ((v.edition ? says(v.edition) : !named) ? 1 : 0);
+      if (score > top) {
+        top = score;
+        best = v;
+      }
+    });
+    return best;
+  }
+
+  // qualityChips are Silo's resolution, HDR and audio chips on its chip line.
+  function qualityChips(facts) {
+    return Array.prototype.map.call(facts.querySelectorAll('span[class*="border-primary"]:not(.metadata-badge)'), function (q) {
+      var t = q.textContent.trim();
+      return { node: q, text: t, kind: RES_CHIP.test(t) ? "res" : HDR_CHIP.test(t) ? "hdr" : "audio" };
+    });
+  }
+
+  // pageValues: the badge values of the file picked on the title page, or
+  // the title's own when it has one file or the page does not say.
+  function pageValues(data) {
+    if (!data || !data.versions || !data.versions.length) return data && data.values;
+    var facts = document.querySelector(".detail-hero-facts");
+    var chips = { res: "", hdr: "", audio: "" };
+    var list = facts ? qualityChips(facts) : [];
+    list.forEach(function (c) {
+      chips[c.kind] = chips[c.kind] || c.text;
+    });
+    if (!list.length) return data.values;
+    var labels = Array.prototype.map.call(document.querySelectorAll("button > span.truncate"), function (n) {
+      return n.textContent.trim();
+    });
+    var v = pickVersion(data.versions, chips, labels);
+    return v ? v.values : data.values;
   }
 
   function imageFor(entry, key) {
@@ -534,7 +769,8 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     var id = currentId();
     var data = id && items.get(id);
     var doc = posterBadges.profile || posterBadges.server;
-    var list = data && data.values && doc ? badgeList(data.values, doc, posterBadges.refs) : [];
+    var values = pageValues(data);
+    var list = values && doc ? badgeList(values, doc, posterBadges.refs) : [];
     var row = list.length ? scoreRow() : null;
     var facts = list.length && !row ? document.querySelector(".detail-hero-facts") : null;
     var sig = JSON.stringify([id, list]);
@@ -548,7 +784,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       if (!keep && placed && o.getAttribute("data-sig") === sig) keep = o;
       else o.remove();
     }
-    if (keep || (!row && !facts)) return renderChips(data, doc);
+    if (keep || (!row && !facts)) return renderChips(data, doc, values);
     var block = el("div");
     block.setAttribute("data-badgarr-badges", "");
     block.setAttribute("data-sig", sig);
@@ -579,7 +815,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     });
     if (row) row.parentNode.insertBefore(block, row);
     else facts.appendChild(block);
-    renderChips(data, doc);
+    renderChips(data, doc, values);
   }
 
   // ------------------------------------------------------------------ Chips --
@@ -820,7 +1056,8 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     return { "4k": "2160p", uhd: "2160p", "8k": "4320p", fhd: "1080p", hd: "720p" }[t] || t;
   }
 
-  function renderChips(data, doc) {
+  // values are those of the badge row (pageValues).
+  function renderChips(data, doc, values) {
     // Put back what the last pass hid, then hide again: both before the page
     // is painted, so nothing flickers.
     var swapped = document.querySelectorAll("[data-badgarr-swapped]");
@@ -839,7 +1076,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
           break;
         }
       }
-      var rating = data && data.values ? data.values.content_rating : "";
+      var rating = values ? values.content_rating : "";
       var ratings = doc && doc.items.content_rating;
       Array.prototype.forEach.call(metas, function (chip) {
         var text = chip.textContent.trim();
@@ -875,22 +1112,17 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         hdr: shown.hdr || shown.resolution_hdr || shown.resolution_hdr_audio,
         audio: shown.audio || shown.resolution_hdr_audio,
       };
-      var quality = facts.querySelectorAll('span[class*="border-primary"]:not(.metadata-badge)');
-      var kinds = [];
+      var quality = qualityChips(facts);
       var res = "";
-      Array.prototype.forEach.call(quality, function (q) {
-        var t = q.textContent.trim();
-        var k = RES_CHIP.test(t) ? "res" : HDR_CHIP.test(t) ? "hdr" : "audio";
-        if (k === "res" && !res) res = t;
-        kinds.push(k);
+      quality.forEach(function (q) {
+        if (q.kind === "res" && !res) res = q.text;
       });
-      // Silo's chips follow the version picked, the badges the title's file:
-      // another resolution means another version, whose chips stay.
-      var want = data && data.values ? data.values.resolution : "";
-      var same = !res || !want || resKey(res) === resKey(want);
-      if (same) {
-        Array.prototype.forEach.call(quality, function (q, n) {
-          if (cover[kinds[n]]) q.setAttribute("data-badgarr-swapped", "");
+      // Silo's chips follow the version picked. Another resolution than the
+      // badges' means a file the badges do not know: its chips stay.
+      var want = values ? values.resolution : "";
+      if (!res || !want || resKey(res) === resKey(want)) {
+        quality.forEach(function (q) {
+          if (cover[q.kind]) q.node.setAttribute("data-badgarr-swapped", "");
         });
       }
     }
