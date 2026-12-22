@@ -3,7 +3,7 @@
 //
 // The apps fit a logo into a box of their own (Layout), so the picture has
 // that box's proportions: the more rows, the smaller the logo. Compose keeps
-// the title readable: a tall logo gets the rows at its side.
+// the title readable: a tall logo gets fewer rows, or has them at its side.
 package titlelogo
 
 import (
@@ -154,15 +154,19 @@ type Layout struct {
 	RowH    float64
 	Space   float64 // between rows
 	Left    bool    // lined up at the left, else in the middle
-	Logo    float64 // how wide a logo must stay, else the rows go beside it
-	Beside  int     // at most this many rows there
+	Logo    float64 // how wide a logo must stay, else it is a tall one
+	// A tall logo has at most Beside rows, at its side. Where that is 0 it has
+	// them below as well: at most Below, with only Close between them.
+	Beside, Below int
+	Close         float64
 }
 
 // The apps' layouts: phones and tablets, Macs, and TVs. A Mac gives a logo
 // less space than a phone, so it has fewer rows, not smaller ones. Taller ones
-// would leave out the last of the five main scores.
+// would leave out the last of the five main scores. Below a phone's tall logo
+// are the facts and those five.
 var (
-	Phone = Layout{W: 337, H: 120, Density: 3, Rows: 3, RowH: 18, Space: 8, Logo: 100, Beside: 4}
+	Phone = Layout{W: 337, H: 120, Density: 3, Rows: 3, RowH: 18, Space: 8, Logo: 100, Below: 2, Close: 6}
 	Mac   = Layout{W: 320, H: 110, Density: 3, Rows: 2, RowH: 18, Space: 8, Left: true, Logo: 100, Beside: 3}
 	TV    = Layout{W: 325, H: 80, Density: 4, Rows: 2, RowH: 14.5, Space: 6.5, Left: true, Logo: 88, Beside: 4}
 )
@@ -385,8 +389,8 @@ const (
 )
 
 // Compose draws the logo with the rows below it, as a PNG, and says which
-// badges it drew. Below a tall logo there is no room: it would get too small.
-// It takes the whole height instead, with the rows to its right.
+// badges it drew. Below a tall logo there is less room, or it would get too
+// small: it has fewer rows, or takes the whole height with the rows to its right.
 func Compose(logo *Pic, rows []Row, l Layout) (data []byte, drawn []string, err error) {
 	fits := fitRows(rows, l.W, l.RowH, min(l.Rows, len(rows)))
 	if logo == nil || logo.aspect <= 0 || len(fits) == 0 {
@@ -395,10 +399,18 @@ func Compose(logo *Pic, rows []Row, l Layout) (data []byte, drawn []string, err 
 	step := l.RowH + l.Space
 	left := l.H - float64(len(fits))*step // for the logo
 	lw, lh := within(logo.aspect, l.W, left)
-	beside := len(fits) > 1 && lw < l.Logo
-	if beside {
+	tall := len(fits) > 1 && lw < l.Logo
+	beside := tall && l.Beside > 0
+	switch {
+	case beside:
 		lw, lh = within(logo.aspect, besideLogo*l.W, l.H)
 		fits = fitRows(rows, l.W-lw-besideGap, l.RowH, l.Beside)
+	case tall:
+		fits = fits[:min(l.Below, len(fits))]
+		l.Space = l.Close
+		step = l.RowH + l.Space
+		left = l.H - float64(len(fits))*step
+		lw, lh = within(logo.aspect, l.W, left)
 	}
 	wide := 0.0
 	for _, f := range fits {

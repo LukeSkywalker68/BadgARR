@@ -100,10 +100,11 @@ export function AppBadges({ ri, state, change }: Props) {
           {list("Scores", SCORES)}
           {list("Charts", RANKS)}
           <p className="muted small" style={{ margin: "12px 0 0" }}>
-            The first row has the facts, the second the first five scores, the third the other scores and the charts. A Mac and a TV show the first two rows. A
-            tall logo has them at its side instead, in up to four shorter rows (three on a Mac). What doesn't fit is left out. Resolution to Studio or network use
-            your profile's badge images: a value without an image shows nothing. The apps don't tell BadgARR which version you pick, so a title with several shows
-            each resolution, and HDR, audio and the like only when all versions have the same. Icons follow <b>Ratings</b> below.
+            The first row has the facts, the second the first five scores, the third the other scores and the charts. A Mac and a TV show the first two rows. When
+            the logo is tall, a phone shows the first two rows as well, and a Mac and a TV have the badges at its side, in up to four shorter rows (three on a
+            Mac). What doesn't fit is left out. Resolution to Studio or network use your profile's badge images: a value without an image shows nothing. The apps
+            don't tell BadgARR which version you pick, so a title with several shows each resolution, and HDR, audio and the like only when all versions have the
+            same. Icons follow <b>Ratings</b> below.
           </p>
         </>
       )}

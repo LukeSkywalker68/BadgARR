@@ -141,10 +141,10 @@ Silo app (`X-Silo-Client-Family` `mobile`, `tablet`, `desktop` or `tv`, or the m
 `X-Silo-Device-Platform`; a browser sends `web` and is left alone).
 
 - `logo_url` becomes `/__badgarr/title-logo/<hash>.png`: Silo's logo with the badges below it, or
-  beside it when it is tall. An app never says which of a title's `versions` is picked, so with
-  several the badges are what is right for all of them (`appversions.go`). The hash is the
-  picture's, so a changed picture has a new address and apps keep each one for good. A picture
-  BadgARR no longer has answers 503, not 404, which the apps would remember.
+  on a Mac or TV beside it when it is tall. An app never says which of a title's `versions` is
+  picked, so with several the badges are what is right for all of them (`appversions.go`). The hash
+  is the picture's, so a changed picture has a new address and apps keep each one for good. A
+  picture BadgARR no longer has answers 503, not 404, which the apps would remember.
 - `year` and `content_rating` are left out, and `ratings` is an empty list, each only when the
   picture shows it. Silo's `ETag` goes with them. Nothing else changes.
 - The badge images come from `/api/v2/settings/values/effective` (the profile's own poster badges)

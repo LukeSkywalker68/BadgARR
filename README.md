@@ -576,8 +576,9 @@ the title's logo picture, which every Silo app shows, so nothing changes in the 
   then the IMDb, TMDB, Rotten Tomatoes and Metacritic scores; then Letterboxd, Trakt, Roger Ebert
   and the title's places on IMDb's popularity and JustWatch's streaming charts.
 - **Macs, Apple TV, Android TV and Roku** show the first two rows.
-- **A tall logo** leaves no room below it, so there the badges stand at its right, in up to four
-  shorter rows (three on a Mac).
+- **A tall logo** leaves less room. A phone or tablet then shows the first two rows below it, a
+  little closer together. On a Mac or TV the badges stand at its right, in up to four shorter rows
+  (three on a Mac).
 - **A title with several versions** shows every resolution it has, and HDR and audio only when all
   versions have the same: the apps don't say which one you pick.
 

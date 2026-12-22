@@ -482,8 +482,9 @@ top shows your choices on two made-up titles, in the web player and on a poster.
      Silo's own address the app looks as before. For an https address, or to keep the one your
      apps already use, see [Behind Nginx Proxy Manager](#behind-nginx-proxy-manager).
 
-  A phone shows three rows, a Mac and a TV two. A tall logo has the badges at its side instead, in
-  up to four shorter rows (three on a Mac), so it stays readable and keeps its scores. The apps
+  A phone shows three rows, a Mac and a TV two. Below a tall logo, a phone or tablet shows only
+  the first two (the facts and the first five scores), so the logo stays readable. A Mac and a TV
+  put the badges at a tall logo's side instead, in up to four shorter rows (three on a Mac). The apps
   don't tell BadgARR which version you pick on the page, so a title with several shows what is
   right for all of them: every resolution (4K and 1080p), and HDR, audio and the like only when
   all versions have the same. When one of the resolutions has no badge image, none is shown. The

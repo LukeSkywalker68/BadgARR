@@ -249,7 +249,7 @@ func TestAppLogo(t *testing.T) {
 	}
 }
 
-// A tall logo keeps its scores: they stand beside it.
+// A tall logo keeps its scores: they stand below it on a phone, else beside it.
 func TestAppLogoTall(t *testing.T) {
 	h := newAppHarness(t)
 	h.save(appIcons)
