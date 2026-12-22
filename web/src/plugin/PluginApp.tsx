@@ -441,7 +441,7 @@ const hideBlank = (e: React.SyntheticEvent<HTMLImageElement>) => {
 /** PlayerPreview is the title's page in Silo's web player, as BadgARR dresses it. */
 function PlayerPreview({ cur, title, label }: { cur: Current; title: Title; label: string }) {
   const ri = { ...PLAIN, ...title.player?.icons, modes: title.player?.icons.modes || {}, scales: title.player?.icons.scales || {} };
-  const sample: PlayerTitle = { title: label, scores: {}, votes: {} };
+  const sample: PlayerTitle = { title: label, scores: {}, votes: {}, tv: title.kind !== "movie" };
   for (const [id, r] of Object.entries(title.scores || {})) {
     sample.scores[id] = (r.score * (OUT_OF[id] || 100)) / 100;
     if (r.votes) sample.votes[id] = r.votes;

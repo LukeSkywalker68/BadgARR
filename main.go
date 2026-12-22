@@ -59,6 +59,9 @@ type App struct {
 	// MDBList key.
 	ratings      *extraRatings
 	ratingsLimit *rateLimiter
+	// pagesLimit counts the web player's review page lookups per address (reviewpages.go).
+	pagesLimit *rateLimiter
+	pages      *pageLookup
 	// keyedLookups: extra ratings for the keys entered on Connections;
 	// providerStatus: each service's last test there.
 	keyedLookups
@@ -228,6 +231,8 @@ func NewApp(cfg *Config, store *Store) *App {
 		// Silo's bulk pass asks for 100 titles at a time, and matches and
 		// refreshes one at a time.
 		ratingsLimit: newRateLimiter(1200, 10*time.Minute),
+		pagesLimit:   newRateLimiter(300, 10*time.Minute),
+		pages:        newPageLookup(),
 	}
 	a.loadSite(context.Background())
 	return a

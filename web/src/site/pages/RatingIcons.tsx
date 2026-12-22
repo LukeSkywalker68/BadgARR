@@ -9,7 +9,7 @@ import { svgToPng } from "../svg";
 import { artSrc, fallback, useArtRedraw } from "../art";
 import type { Assignment, Kit, Look, Profile, ProfileSummary, RatingIcons, RatingIconsState, Server } from "../types";
 import { AGE_BOARDS, AGE_CREDITS, AGE_KIT_URL, ageBoard, ageBoardMarks, ageSampleMark, type AgeMarkPic } from "../ageRatings";
-import { ageMarkStyle, badgeScales, modeOf, MODES, PlayerPage, scaleKey, scaleOf, scoreText, SOURCES, TitleBadges, votesText, type Mode, type PlayerTitle } from "../../shared/player";
+import { ageMarkStyle, badgeScales, modeOf, MODES, MDBLIST_ICON, MUST_SEE, PlayerPage, scaleKey, scaleOf, scoreText, SOURCES, TitleBadges, votesText, type Mode, type PlayerTitle } from "../../shared/player";
 
 // One set of rating icons for all the user's Silo servers: Silo's poster
 // rating badges (every Silo app, set by the plug-in) and the settings of
@@ -23,7 +23,7 @@ const EXTRA_RATINGS = "https://github.com/jonatronnn/silo-extra-ratings";
 /** Two made-up titles for the preview: one well liked, one not, each score on its site's own scale. */
 const SAMPLES: PlayerTitle[] = [
   {
-    title: "Northern Lights (2025)", rank: 43,
+    title: "Northern Lights (2025)", rank: 43, popular: [13, -4], voted: [6, 2],
     scores: { imdb: 8.5, tmdb: 82, rt_critic: 93, rt_audience: 95, metacritic: 84, letterboxd: 4.2, trakt: 86, tvdb: 8.4, rogerebert: 3.5 },
     votes: { imdb: 412000, tmdb: 3900, rt_critic: 286, rt_audience: 2500, metacritic: 52, letterboxd: 304400, trakt: 1800 },
   },
@@ -254,7 +254,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
                 })}
                 <p className="muted small" style={{ margin: 0 }}>
                   {look === "reception"
-                    ? "Like MDBList's Reception: each score with its scale and the votes behind it, in place of Silo's row. Overall icon size sets its size; the icons need Silo Rating Icons."
+                    ? "Like MDBList's Reception: each score with its scale and the votes behind it, in place of Silo's row. In the web player each one opens the title on its review site. Overall icon size sets its size; the icons need Silo Rating Icons."
                     : "The web player's title pages, with Silo Rating Icons and this add-on."}
                   {titleBadges &&
                     " Title page badges: the year and runtime with a calendar and a clock, the age rating's official mark, and above the ratings your profile's badge images for the title (4K, DV, Atmos, its studio...), the ones your posters use. Silo's 2160P-style chips step aside for them. 1.00x is as tall as Silo's chips."}
@@ -311,14 +311,16 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
           <section className="panel">
             <div className="phd"><h2>Badges</h2><span className="tag">Web player</span></div>
             <p className="muted small" style={{ margin: "0 0 10px" }}>
-              Silo doesn't know review counts or whether a site certified a title, so these show from a score only: close to the real rules, not the same.
+              {ri.look === "reception"
+                ? "Rotten Tomatoes' two badges also need enough reviews. BadgARR can't see Top Critics, wide or limited release, or verified ratings, so they come close to the real rules, not the same."
+                : "Silo's row doesn't know review counts or whether a site certified a title, so these show from a score only: close to the real rules, not the same."}
             </p>
             <div className="ri-badges">
-              <BadgeRow label="Certified Fresh" sub="Rotten Tomatoes critics at or above" on={ri.certifiedFresh} at={ri.certifiedFreshAt} unit="%" img={dir + "rt_certified.svg"}
+              <BadgeRow label="Certified Fresh" sub={"Rotten Tomatoes critics at or above" + (ri.look === "reception" ? ", with 80 reviews for a film or 20 for a series" : "")} on={ri.certifiedFresh} at={ri.certifiedFreshAt} unit="%" img={dir + "rt_certified.svg"}
                 onToggle={(v) => change({ certifiedFresh: v })} onAt={(v) => change({ certifiedFreshAt: v })} />
-              <BadgeRow label="Verified Hot" sub="Rotten Tomatoes audience at or above" on={ri.verifiedHot} at={ri.verifiedHotAt} unit="%" img={dir + "rt_verified_hot.svg"}
+              <BadgeRow label="Verified Hot" sub={"Rotten Tomatoes audience at or above" + (ri.look === "reception" ? ", films only, with 500 ratings" : "")} on={ri.verifiedHot} at={ri.verifiedHotAt} unit="%" img={dir + "rt_verified_hot.svg"}
                 onToggle={(v) => change({ verifiedHot: v })} onAt={(v) => change({ verifiedHotAt: v })} />
-              <BadgeRow label="Metacritic Must-See" sub="Metascore at or above (Must-Watch for TV)" on={ri.mustSee} at={ri.mustSeeAt} unit="" img={dir + "metacritic_must_see.png"}
+              <BadgeRow label="Metacritic Must-See" sub="Metascore at or above (Must-Watch for TV)" on={ri.mustSee} at={ri.mustSeeAt} unit="" img={MUST_SEE}
                 onToggle={(v) => change({ mustSee: v })} onAt={(v) => change({ mustSeeAt: v })} />
               <div className="ri-badge">
                 <label className="toggle"><input type="checkbox" checked={ri.top250} onChange={(e) => change({ top250: e.target.checked })} /> <b>IMDb Top 250</b></label>
@@ -334,6 +336,26 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
                   </div>
                 </div>
               </div>
+              {look === "reception" && (
+                <>
+                  <div className="ri-badge">
+                    <label className="toggle"><input type="checkbox" checked={ri.metaColors !== false} onChange={(e) => change({ metaColors: e.target.checked })} /> <b>Metascore colors</b></label>
+                    <span className="muted small">Metacritic's green (61 and up), yellow (40 to 60) or red box around its score</span>
+                    <div className="ri-badge-ctl rcp-score" aria-hidden="true">
+                      <span className="rcp-meta">90</span><span className="rcp-meta mixed">52</span><span className="rcp-meta low">24</span>
+                    </div>
+                  </div>
+                  <RankRow label="IMDb popularity" sub="Place on IMDb's popularity chart (top 100), with the places it moved" on={ri.popularRank !== false} img={dir + "imdb.svg"}
+                    onToggle={(v) => change({ popularRank: v })} />
+                  <RankRow label="MDBList most voted" sub="Place among the titles getting the most votes on MDBList lately (top 100)" on={ri.votedRank !== false} img={MDBLIST_ICON}
+                    onToggle={(v) => change({ votedRank: v })} />
+                  {!state.scores?.on && (
+                    <p className="muted small" style={{ margin: "6px 0 0" }}>
+                      The two ranks come from MDBList: they show once it is connected (<a href="#/settings/connections">Settings › Connections</a>).
+                    </p>
+                  )}
+                </>
+              )}
             </div>
           </section>
         </div>
@@ -454,6 +476,17 @@ function BadgeRow({ label, sub, on, at, unit, img, onToggle, onAt }: {
           onChange={(e) => onAt(Math.max(0, Math.min(100, Math.round(+e.target.value || 0))))} />
         <span className="muted small">{unit}</span>
       </div>
+    </div>
+  );
+}
+
+/** RankRow turns one of the rank charts on or off. */
+function RankRow({ label, sub, on, img, onToggle }: { label: string; sub: string; on: boolean; img: string; onToggle: (v: boolean) => void }) {
+  return (
+    <div className="ri-badge">
+      <label className="toggle"><input type="checkbox" checked={on} onChange={(e) => onToggle(e.target.checked)} /> <b>{label}</b></label>
+      <span className="muted small">{sub}</span>
+      <div className="ri-badge-ctl"><img className="ri-bimg" src={img} alt="" referrerPolicy="no-referrer" /></div>
     </div>
   );
 }

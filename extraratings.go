@@ -92,6 +92,9 @@ type extraRatings struct {
 	traktProblem string    // Trakt's last failure, for the Rating Icons page
 	traktAt      time.Time // when it happened
 	traktWarned  time.Time // when a Trakt failure was last logged
+
+	chartsMu sync.Mutex
+	charts   map[string]*chartCache // rankcharts.go
 }
 
 func newExtraRatings(cfg *Config, store *Store) *extraRatings {
@@ -277,9 +280,6 @@ type mdblistItem struct {
 // mdblist looks titles up in one batch, by ID: the sources each one has.
 // A title MDBList does not know is missing from the map.
 func (x *extraRatings) mdblist(ctx context.Context, kind, provider string, ids []string) (map[string]map[string]badgekit.RatingScore, error) {
-	if until := x.blocked(); !until.IsZero() {
-		return nil, &ratingsError{badgekit.RatingsQuota, "MDBList's limit is spent until " + until.UTC().Format(time.RFC3339)}
-	}
 	list := make([]any, 0, len(ids))
 	for _, id := range ids {
 		if provider == "tmdb" {
@@ -296,27 +296,9 @@ func (x *extraRatings) mdblist(ctx context.Context, kind, provider string, ids [
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "BadgARR/"+version)
-	resp, err := x.http.Do(req)
+	data, err := x.askMDBList(req)
 	if err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		return nil, &ratingsError{badgekit.RatingsDown, "MDBList did not answer"} // without the address, which holds the key
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxMDBListAnswer+1))
-	if err != nil || len(data) > maxMDBListAnswer {
-		return nil, &ratingsError{badgekit.RatingsDown, "MDBList's answer could not be read"}
-	}
-	switch {
-	case resp.StatusCode == http.StatusTooManyRequests:
-		x.block(resp.Header, data)
-		return nil, &ratingsError{badgekit.RatingsQuota, "MDBList's limit is spent"}
-	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return nil, &ratingsError{badgekit.RatingsKey, "MDBList refused the API key (Settings › Connections, or MDBLIST_API_KEY in Docker)"}
-	case resp.StatusCode != http.StatusOK:
-		return nil, &ratingsError{badgekit.RatingsDown, "MDBList answered " + resp.Status}
+		return nil, err
 	}
 	var items []mdblistItem
 	if err := json.Unmarshal(data, &items); err != nil {
@@ -351,6 +333,37 @@ func (x *extraRatings) mdblist(ctx context.Context, kind, provider string, ids [
 		out[id] = src
 	}
 	return out, nil
+}
+
+// askMDBList sends a request to MDBList, unless its limit is spent, and
+// answers the body of a 200.
+func (x *extraRatings) askMDBList(req *http.Request) ([]byte, error) {
+	if until := x.blocked(); !until.IsZero() {
+		return nil, &ratingsError{badgekit.RatingsQuota, "MDBList's limit is spent until " + until.UTC().Format(time.RFC3339)}
+	}
+	req.Header.Set("User-Agent", "BadgARR/"+version)
+	resp, err := x.http.Do(req)
+	if err != nil {
+		if ctx := req.Context(); ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, &ratingsError{badgekit.RatingsDown, "MDBList did not answer"} // without the address, which holds the key
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxMDBListAnswer+1))
+	if err != nil || len(data) > maxMDBListAnswer {
+		return nil, &ratingsError{badgekit.RatingsDown, "MDBList's answer could not be read"}
+	}
+	switch {
+	case resp.StatusCode == http.StatusTooManyRequests:
+		x.block(resp.Header, data)
+		return nil, &ratingsError{badgekit.RatingsQuota, "MDBList's limit is spent"}
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+		return nil, &ratingsError{badgekit.RatingsKey, "MDBList refused the API key (Settings › Connections, or MDBLIST_API_KEY in Docker)"}
+	case resp.StatusCode != http.StatusOK:
+		return nil, &ratingsError{badgekit.RatingsDown, "MDBList answered " + resp.Status}
+	}
+	return data, nil
 }
 
 // hundredScore is a source's score (by Silo's ID) on the 0-100 scale:

@@ -90,6 +90,10 @@ export type RatingIcons = {
   scale: number; modes: Record<string, string>; scales: Record<string, number>;
   certifiedFresh: boolean; certifiedFreshAt: number; verifiedHot: boolean; verifiedHotAt: number;
   mustSee: boolean; mustSeeAt: number; top250: boolean; top250Style: "icon" | "badge";
+  /** The title's place on IMDb's popularity chart and among MDBList's most voted, with Reception; on unless false. */
+  popularRank?: boolean; votedRank?: boolean;
+  /** The Metascore in Metacritic's green, yellow or red box, with Reception; on unless false. */
+  metaColors?: boolean;
   /** look: the web player's title pages: Silo's own row, or a Reception block like MDBList's. */
   look?: "row" | "reception";
   /** titleBadges: on title pages in the web player, the poster badge images above the ratings, and year, age rating, runtime, seasons and episodes as badges. */

@@ -42,6 +42,10 @@ const (
 	proxyUserscriptPath = proxyPrefix + "silo-rating-icons.js"
 	// proxyMarksPath is where the age rating marks' files are (serveAgeMark).
 	proxyMarksPath = proxyPrefix + "age-marks/"
+	// proxyRanksPath is where the web player asks for the rank charts (proxyRanks).
+	proxyRanksPath = proxyPrefix + "ranks.json"
+	// proxyPagesPath is where it asks for a title's review pages (proxyPages).
+	proxyPagesPath = proxyPrefix + "pages.json"
 	maxProxyPage   = 4 << 20 // a page larger than this passes through without the scripts
 	maxUserscript  = 2 << 20
 	// proxyLoopHeader marks requests the proxy sends on. One that comes back
@@ -148,6 +152,8 @@ func (a *App) SiloProxy() http.Handler {
 	mux.HandleFunc("GET "+proxySettingsPath, a.proxySettings)
 	mux.HandleFunc("GET "+proxyUserscriptPath, a.proxyUserscript)
 	mux.HandleFunc("GET "+proxyMarksPath+"{system}/{file}", serveAgeMark)
+	mux.HandleFunc("GET "+proxyRanksPath, a.proxyRanks)
+	mux.HandleFunc("GET "+proxyPagesPath, a.proxyPages)
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get(proxyLoopHeader) != "" {
 			http.Error(w, "Silo's address in BadgARR (Settings › Connections, or BADGARR_SILO_URL in Docker) points at BadgARR's own Silo proxy. Set it to Silo's own address, such as http://host.docker.internal:8090 (Silo's port, not 7980).", http.StatusLoopDetected)
@@ -448,7 +454,7 @@ func settingsScript(saved *savedIcons) (string, error) {
   } catch (e) {
     /* storage blocked */
   }
-` + webPlayerCall(saved.Icons, "SETTINGS", "true", proxyMarksPath) + `})();
+` + webPlayerCall(saved.Icons, "SETTINGS", "true", proxyMarksPath, true) + `})();
 `, nil
 }
 

@@ -118,20 +118,20 @@ func TestWebPlayerScripts(t *testing.T) {
 	if err := off.check(); err != nil {
 		t.Fatal(err)
 	}
-	if js := webPlayerCall(off, "SETTINGS", "true", proxyMarksPath); !strings.Contains(js, `"titleBadges":false`) || !strings.Contains(js, "/api/v2/settings/overlay-config") {
+	if js := webPlayerCall(off, "SETTINGS", "true", proxyMarksPath, true); !strings.Contains(js, `"titleBadges":false`) || !strings.Contains(js, "/api/v2/settings/overlay-config") {
 		t.Errorf("title page badges turned off: %s", js[len(js)-300:])
 	}
 	if err := (&RatingIcons{TitleBadges: "maybe"}).check(); err == nil {
 		t.Error("an unknown title badges value was accepted")
 	}
 	big := RatingIcons{BadgeSize: 1.42}
-	if err := big.check(); err != nil || big.BadgeSize != 1.4 || !strings.Contains(webPlayerCall(big, "S", "true", proxyMarksPath), `"badgeSize":1.4`) {
+	if err := big.check(); err != nil || big.BadgeSize != 1.4 || !strings.Contains(webPlayerCall(big, "S", "true", proxyMarksPath, true), `"badgeSize":1.4`) {
 		t.Errorf("badge size 1.42: %v %v", err, big.BadgeSize)
 	}
 	if err := (&RatingIcons{BadgeSize: 2.5}).check(); err == nil {
 		t.Error("a badge size of 2.5x was accepted")
 	}
-	if js := webPlayerCall(RatingIcons{}, "S", "true", proxyMarksPath); !strings.Contains(js, `"badgeSize":1`) || !strings.Contains(js, `"chipSize":1`) {
+	if js := webPlayerCall(RatingIcons{}, "S", "true", proxyMarksPath, true); !strings.Contains(js, `"badgeSize":1`) || !strings.Contains(js, `"chipSize":1`) {
 		t.Error("settings saved before the badge sizes do not get 1x")
 	}
 	// The year, rating and runtime size: the row's when never set apart.
@@ -140,10 +140,10 @@ func TestWebPlayerScripts(t *testing.T) {
 		t.Errorf("chip size from the row's: %v %v", err, shared.ChipSize)
 	}
 	apart := RatingIcons{BadgeSize: 1.3, ChipSize: 0.9}
-	if err := apart.check(); err != nil || !strings.Contains(webPlayerCall(apart, "S", "true", proxyMarksPath), `"chipSize":0.9`) {
+	if err := apart.check(); err != nil || !strings.Contains(webPlayerCall(apart, "S", "true", proxyMarksPath, true), `"chipSize":0.9`) {
 		t.Errorf("chip size apart: %v", err)
 	}
-	if js := webPlayerCall(RatingIcons{BadgeSize: 1.2}, "S", "true", proxyMarksPath); !strings.Contains(js, `"chipSize":1.2`) {
+	if js := webPlayerCall(RatingIcons{BadgeSize: 1.2}, "S", "true", proxyMarksPath, true); !strings.Contains(js, `"chipSize":1.2`) {
 		t.Error("an unset chip size does not follow the row's")
 	}
 	if err := (&RatingIcons{ChipSize: 2.5}).check(); err == nil {
@@ -153,11 +153,11 @@ func TestWebPlayerScripts(t *testing.T) {
 		t.Errorf("Roger Ebert as text: %v", err)
 	}
 	// Studio and Network on title pages only reach the web player.
-	if js := webPlayerCall(RatingIcons{}, "S", "true", proxyMarksPath); !strings.Contains(js, `"pageOnly":[]`) {
+	if js := webPlayerCall(RatingIcons{}, "S", "true", proxyMarksPath, true); !strings.Contains(js, `"pageOnly":[]`) {
 		t.Error("no title-page-only badges is not an empty list")
 	}
 	po := RatingIcons{PageOnly: []string{"network", "studio", "network"}}
-	if err := po.check(); err != nil || fmt.Sprint(po.PageOnly) != "[network studio]" || !strings.Contains(webPlayerCall(po, "S", "true", proxyMarksPath), `"pageOnly":["network","studio"]`) {
+	if err := po.check(); err != nil || fmt.Sprint(po.PageOnly) != "[network studio]" || !strings.Contains(webPlayerCall(po, "S", "true", proxyMarksPath, true), `"pageOnly":["network","studio"]`) {
 		t.Errorf("title pages only: %v %v", err, po.PageOnly)
 	}
 	if err := (&RatingIcons{PageOnly: []string{"hdr"}}).check(); err == nil {

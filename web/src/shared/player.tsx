@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { RatingIcons } from "../site/types";
 import ebertUp from "../assets/ratings/rogerebert-up.svg";
 import ebertDown from "../assets/ratings/rogerebert-down.svg";
@@ -10,7 +10,7 @@ import ebertAltDown from "../assets/ratings/rogerebert-mdblist-down.png";
 // plug-in's page in Silo.
 
 /** PlayerTitle is a title on the preview: its scores on each site's own scale, by source. */
-export type PlayerTitle = { title: string; scores: Record<string, number>; votes: Record<string, number>; rank?: number };
+export type PlayerTitle = { title: string; scores: Record<string, number>; votes: Record<string, number>; rank?: number; /** places on the rank charts: [rank, places climbed] */ popular?: [number, number]; voted?: [number, number]; /** a series */ tv?: boolean };
 
 /** ageMarkStyle crops an age rating mark to itself, at the height h (a CSS length). */
 export type AgeMark = { src: string; label: string; title: string; ratio?: number; plate?: boolean };
@@ -56,21 +56,24 @@ export function scaleOf(ri: RatingIcons, id: string, mode: Mode) {
 }
 
 /** iconURL is the picture a source shows for a score: Roger Ebert's thumb is up from 3 stars of 4. */
-export function iconURL(ri: RatingIcons, dir: string, id: string, mode: Mode, score: number) {
+export function iconURL(ri: RatingIcons, dir: string, id: string, mode: Mode, score: number, counted?: Counted) {
   if (id === "rogerebert") return mode === "mdblist" ? (score >= 3 ? ebertAltUp : ebertAltDown) : score >= 3 ? ebertUp : ebertDown;
-  return dir + iconFile(ri, id, mode, score);
+  return dir + iconFile(ri, id, mode, score, counted);
 }
 
-/** iconFile is the picture a source shows for a score, the way the userscript picks it. */
-export function iconFile(ri: RatingIcons, id: string, mode: Mode, score: number) {
+/** Counted is the reviews behind a score, which Reception asks of Rotten Tomatoes' awards. */
+type Counted = { votes: number; tv?: boolean };
+
+/** iconFile is the picture a source shows for a score, the way the userscript picks it; with counted, the way Reception does (iconFor in webplayer.js). */
+export function iconFile(ri: RatingIcons, id: string, mode: Mode, score: number, counted?: Counted) {
   const s = SOURCES.find((x) => x.id === id)!;
   const alt = mode === "mdblist";
   if (id === "rt_critic") {
-    if (ri.certifiedFresh && score >= ri.certifiedFreshAt) return alt ? "mdblist/certified-fresh.svg" : "rt_certified.svg";
+    if (ri.certifiedFresh && score >= ri.certifiedFreshAt && (!counted || counted.votes >= (counted.tv ? 20 : 80))) return alt ? "mdblist/certified-fresh.svg" : "rt_certified.svg";
     if (score < FRESH_AT) return alt ? "mdblist/rotten.svg" : "rt_rotten.png";
   }
   if (id === "rt_audience") {
-    if (ri.verifiedHot && score >= ri.verifiedHotAt) return alt ? "mdblist/popcorn-hot.svg" : "rt_verified_hot.svg";
+    if (ri.verifiedHot && score >= ri.verifiedHotAt && (!counted || (!counted.tv && counted.votes >= 500))) return alt ? "mdblist/popcorn-hot.svg" : "rt_verified_hot.svg";
     if (score < FRESH_AT) return "rt_audience_rotten.svg"; // the alternatives have no spilled popcorn
   }
   return alt ? s.alt : s.logo;
@@ -118,18 +121,39 @@ export function votesText(n: number) {
   return `${n} ${n === 1 ? "vote" : "votes"}`;
 }
 
-/** ReceptionPreview is a title page with the Reception look (webplayer/reception.js draws the real one). */
+/** Metacritic's own award badges and MDBList's icon, from their sites (webplayer.js has them too). */
+const mustBadge = (tv?: boolean) => `https://www.metacritic.com/a/neutron/nodev4/images/logos/badge/must-${tv ? "watch" : "see"}.svg`;
+export const MUST_SEE = mustBadge();
+export const MDBLIST_ICON = "https://mdblist.com/static/mdblist.png";
+
+/** Picture is an image from its own site, or plain when it does not load. */
+function Picture({ src, alt, style, plain }: { src: string; alt: string; style: React.CSSProperties; plain: ReactNode }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <>{plain}</>;
+  return <img src={src} alt={alt} referrerPolicy="no-referrer" style={style} onError={() => setFailed(true)} />;
+}
+
+/** metaColor is Metacritic's colour for a movie's or series' Metascore (metaClass in webplayer.js). */
+const metaColor = (v: number) => (Math.round(v) >= 61 ? "" : Math.round(v) >= 40 ? " mixed" : " low");
+
+/** ReceptionPreview is a title page with the Reception look (webplayer/webplayer.js draws the real one). */
 function ReceptionPreview({ ri, dir, sample, top }: { ri: RatingIcons; dir: string; sample: PlayerTitle; top?: ReactNode }) {
   const base = 14; // as the web player: icons and scores 14px times the overall size
-  // The awards line: the IMDb Top 250 rank and Metacritic's Must-See, each with its source's mark.
-  const rank = !!(ri.top250 && sample.rank && modeOf(ri, "imdb") !== "hide");
+  const imdb = modeOf(ri, "imdb");
   const meta = modeOf(ri, "metacritic");
   const mustSee = ri.mustSee && meta !== "hide" && sample.scores.metacritic != null && sample.scores.metacritic >= ri.mustSeeAt;
-  const award = (id: string, name: string) => {
-    const mode = modeOf(ri, id);
-    const src = SOURCES.find((x) => x.id === id)!;
-    return mode === "text" ? <span className="rcp-mark">{name}</span> : <img src={dir + (mode === "mdblist" ? src.alt : src.logo)} alt={name} style={{ height: Math.round(10 * ri.scale) }} />;
-  };
+  const must = sample.tv ? "Must-Watch" : "Must-See";
+  const small = Math.round(10 * ri.scale);
+  const imdbMark = imdb === "text" ? <span className="rcp-mark">IMDb</span> : <img src={dir + (imdb === "mdblist" ? "mdblist/imdb.svg" : "imdb.svg")} alt="IMDb" style={{ height: small }} />;
+  // The title's ranks, on a line of their own.
+  const ranks: { key: string; mark: ReactNode; rank: number; up: number; words: string }[] = [];
+  if (ri.top250 && sample.rank && imdb !== "hide") ranks.push({ key: "top", mark: imdbMark, rank: sample.rank, up: 0, words: "Top 250" });
+  if (ri.popularRank !== false && sample.popular && imdb !== "hide") ranks.push({ key: "popular", mark: imdbMark, rank: sample.popular[0], up: sample.popular[1], words: "Popular" });
+  if (ri.votedRank !== false && sample.voted)
+    ranks.push({
+      key: "voted", rank: sample.voted[0], up: sample.voted[1], words: "Most voted",
+      mark: <Picture src={MDBLIST_ICON} alt="MDBList" style={{ height: small, transform: "scale(1.45)", marginRight: 2 }} plain={<span className="rcp-mark">MDBList</span>} />,
+    });
   return (
     <div className="ri-row rcp">
       <b>{sample.title}</b>
@@ -145,30 +169,36 @@ function ReceptionPreview({ ri, dir, sample, top }: { ri: RatingIcons; dir: stri
           const votes = sample.votes[s.id];
           return (
             <div className="rcp-r" key={s.id} title={s.name}>
-              <div className="rcp-top">
-                {mode === "text" ? <span className="rcp-mark">{s.mark}</span> : <img src={iconURL(ri, dir, s.id, mode, v)} alt={s.name} style={{ height: h }} />}
-                <span className="rcp-score" style={{ fontSize: base * ri.scale }}>{num}<small style={{ fontSize: 7.5 * ri.scale }}>{unit}</small></span>
+              <div className="rcp-top" style={mustSee && meta !== "text" ? { minHeight: 24 * ri.scale } : undefined}>
+                {s.id === "metacritic" && mustSee ? (
+                  mode === "text" ? (
+                    <span className="rcp-mark">{s.mark} {must}</span>
+                  ) : (
+                    <Picture src={mustBadge(sample.tv)} alt={`${s.name} ${must}`} style={{ height: Math.round(24 * ri.scale * scaleOf(ri, s.id, mode)) }}
+                      plain={<img src={dir + (sample.tv ? "metacritic_must_watch.png" : "metacritic_must_see.png")} alt={`${s.name} ${must}`} style={{ height: Math.round(h * 1.7) }} />} />
+                  )
+                ) : mode === "text" ? (
+                  <span className="rcp-mark">{s.mark}</span>
+                ) : (
+                  <img src={iconURL(ri, dir, s.id, mode, v, { votes: votes || 0, tv: sample.tv })} alt={s.name} style={{ height: h }} />
+                )}
+                <span className="rcp-score" style={{ fontSize: base * ri.scale }}>{s.id === "metacritic" && ri.metaColors !== false ? <span className={"rcp-meta" + metaColor(v)}>{num}</span> : num}<small style={{ fontSize: 7.5 * ri.scale }}>{unit}</small></span>
               </div>
               {votes ? <span className="rcp-votes">{votesText(votes)}</span> : null}
             </div>
           );
         })}
       </div>
-      {(rank || mustSee) && (
+      {ranks.length > 0 && (
         <div className="rcp-awards">
-          {rank && (
-            <div className="rcp-rank">
-              {award("imdb", "IMDb")}
-              <b>#{sample.rank}</b>
-              <span>Top 250</span>
+          {ranks.map((r) => (
+            <div className="rcp-rank" key={r.key}>
+              {r.mark}
+              <b>#{r.rank}</b>
+              <span>{r.words}</span>
+              {r.up !== 0 && <span className={r.up > 0 ? "up" : "down"}>{r.up > 0 ? "▲" : "▼"}{Math.abs(r.up)}</span>}
             </div>
-          )}
-          {mustSee && (
-            <div className="rcp-rank">
-              {award("metacritic", "Metacritic")}
-              <b>Must-See</b>
-            </div>
-          )}
+          ))}
         </div>
       )}
     </div>

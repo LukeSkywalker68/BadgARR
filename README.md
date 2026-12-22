@@ -554,8 +554,11 @@ Silo's Android, Apple and Roku apps show the poster rating badges either way.
 
 **Look:** the page's **Title pages in the web player** choice is either **Silo's row** (Silo's own
 ratings row with the icons) or **Reception**, a block like MDBList's: each source's icon, its score
-with its scale (74%, 67/100, 3.0/5, 1.5/4), the votes behind it, and the IMDb Top 250 rank on a line
-of its own. Reception takes the place of Silo's row, which stays in the page hidden; **Overall icon
+with its scale (74%, 67/100, 3.0/5, 1.5/4), the votes behind it, Metacritic's Must-See badge on
+a title that earns it and its score in green, yellow or red, and a line of ranks: the IMDb Top 250,
+IMDb's popularity chart with the places moved, and MDBList's most voted (the last two need an MDBList
+key). Certified Fresh and Verified Hot also need enough reviews there. Clicking a score opens the
+title on that review site in a new tab. Reception takes the place of Silo's row, which stays in the page hidden; **Overall icon
 size** sets its size. On movie pages the poster's top then lines up with the top of the title logo,
 as on MDBList (Silo lines up its bottom with the buttons', so a taller block moved it down). Series pages keep Silo's layout,
 which has no poster.
@@ -615,7 +618,13 @@ BadgARR sends nothing to its developers. What it does contact:
 - **Your Silo**, only if BadgARR has its address: the proxy passes your Silo web traffic
   through and keeps none of it.
 - **MDBList**, only if you connect it: the IMDb or TMDB IDs of titles your Silo asks
-  scores for. **Trakt**, only if you also connect it: the same IDs.
+  scores for, and its popularity and most voted charts for the Reception look. **Trakt**, only if you
+  also connect it: the same IDs.
+- **Wikidata**, only with the Reception look and BadgARR's Silo proxy: the IMDb ID of a title whose
+  page is opened, once, for its page on Rotten Tomatoes and Metacritic.
+- **Metacritic and MDBList**, from your browser: the Must-See and Must-Watch badges and MDBList's
+  icon, where the Reception look or a preview shows them. The request does not say which page asked.
+  The review sites learn of a title only when you click its score.
 
 The Silo plug-in talks only to your Silo, your BadgARR and the hosts of the badge images your
 profile uses; for extra ratings it sends your BadgARR the IMDb and TMDB IDs Silo asks about. For the live preview it sends your BadgARR up to 12 of your newest titles: name,
@@ -648,7 +657,8 @@ and does not re-host them.
   network and studio logos: FR Badges' "Logo Only" set and Kometa's
   [Default-Images](https://github.com/Kometa-Team/Default-Images) (which states no licence: BadgARR
   keeps only their names, in `web/src/site/maker/kometaNames.ts`, and loads each logo from GitHub
-  when it is used). The logos are trademarks of their owners. The Silo icon on Connections is Silo's official project icon
+  when it is used). Metacritic's Must-See and Must-Watch badges and MDBList's icon load from their own sites, unchanged.
+  The logos are trademarks of their owners. The Silo icon on Connections is Silo's official project icon
   (© 2026 Silo Media L.L.C., a trademark of Silo Media L.L.C.), included unmodified as
   [Silo's brand guidelines](https://siloserver.org/brand#usage) allow for projects that work with
   Silo; it is not under BadgARR's MIT licence.

@@ -433,8 +433,23 @@ top shows your choices on two made-up titles, in the web player and on a poster.
     places can hold logos. Silo's TV and phone apps show neither badge then. With **Title page
     badges** on **Hide**, this changes nothing.
 - **Badges**: Certified Fresh, Verified Hot and Metacritic Must-See from a score you choose, and
-  the IMDb Top 250 rank. With Reception, the Top 250 rank and Must-See (Must-Watch on a series)
-  sit on a line of their own, named.
+  the IMDb Top 250 rank. With Reception, Metacritic's own Must-See badge (Must-Watch on a series)
+  takes the place of its icon, and the ranks sit on a line of their own.
+- **Review minimums**, with Reception: Certified Fresh also needs 80 reviews for a film or 20 for a
+  series, and Verified Hot needs 500 ratings and is for films only, as on Rotten Tomatoes. A title
+  with fewer, or whose score came without a count, keeps the plain tomato or popcorn. BadgARR can't
+  see Top Critics, verified ratings or a limited release (where Rotten Tomatoes asks for fewer
+  reviews), so the badges come close to its rules but are not the same.
+- **Metascore colors**, with Reception: Metacritic's score sits in its own green (61 and up), yellow
+  (40 to 60) or red box.
+- **Ranks**, with Reception: a title's place on IMDb's popularity chart ("#13 Popular ▼4", with the
+  places it moved) and among the titles getting the most votes on MDBList ("#6 Most voted"), each
+  for the top 100 movies and the top 100 series. Both come from MDBList, so they need its key
+  (**Settings › Connections**) and Silo opened through BadgARR's Silo proxy. BadgARR asks for the
+  charts twice a day (8 of MDBList's 1,000 free requests).
+- **Links**: with Reception, clicking a score opens the title on that review site in a new tab.
+  Through BadgARR's Silo proxy, Rotten Tomatoes and Metacritic open the title's own page too, when
+  Wikidata lists it. Without one, and for Roger Ebert, the link opens the site's search.
 
 ![A movie in Silo with the Reception look](images/silo-movie.jpg)
 

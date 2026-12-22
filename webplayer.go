@@ -67,8 +67,10 @@ func pageOnly(ri RatingIcons) []string {
 
 // webPlayerCall runs the web player script with the saved settings. settings
 // and onSilo are JavaScript expressions; marksBase is where the age rating
-// marks' files are (ageMarks).
-func webPlayerCall(ri RatingIcons, settings, onSilo, marksBase string) string {
+// marks' files are (ageMarks), and proxied says
+// the page comes through BadgARR's Silo proxy, where the script can ask for
+// the rank charts and a title's review pages.
+func webPlayerCall(ri RatingIcons, settings, onSilo, marksBase string, proxied bool) string {
 	look := "row"
 	if ri.Look == "reception" {
 		look = "reception"
@@ -79,6 +81,7 @@ func webPlayerCall(ri RatingIcons, settings, onSilo, marksBase string) string {
 		"badgeSize":   badgeSize(ri.BadgeSize),
 		"chipSize":    chipSize(ri),
 		"pageOnly":    pageOnly(ri),
+		"metaColors":  ri.MetaColors,
 		"icons": map[string]string{
 			"rogerebert_up": dataURI("image/svg+xml", ebertUp), "rogerebert_down": dataURI("image/svg+xml", ebertDown),
 			"rogerebert_mdblist_up": dataURI("image/png", ebertAltUp), "rogerebert_mdblist_down": dataURI("image/png", ebertAltDown),
@@ -88,6 +91,12 @@ func webPlayerCall(ri RatingIcons, settings, onSilo, marksBase string) string {
 	if ri.TitleBadges != "off" {
 		if marks := ageMarks(ri.AgeBoard, marksBase); marks != nil {
 			opts["ageMarks"] = marks
+		}
+	}
+	if proxied && look == "reception" {
+		opts["pages"] = proxyPagesPath
+		if len(ri.rankNames()) > 0 {
+			opts["ranks"] = proxyRanksPath
 		}
 	}
 	b, _ := json.Marshal(opts)

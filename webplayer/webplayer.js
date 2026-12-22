@@ -7,9 +7,14 @@
 //   gold ring (Official) or MDBList's thumbs (Alternative).
 // - The Reception look (when chosen): on a title page, a block like MDBList's
 //   Reception in place of Silo's row: each source's icon, its score with its
-//   scale (74%, 67/100, 3.0/5, 1.5/4) and the votes behind it, with the
-//   awards on a line of their own: the IMDb Top 250 rank and Metacritic's
-//   Must-See (Must-Watch for TV). Its size follows the overall icon size. Silo's row stays in the page, hidden, so Silo Rating Icons keeps
+//   scale (74%, 67/100, 3.0/5, 1.5/4) and the votes behind it, Metacritic's
+//   icon being its own Must-See badge (Must-Watch for TV) on a title that
+//   earns it, and its score in Metacritic's green, yellow or red box
+//   (unless turned off). The title's ranks are on a line below: IMDb's Top 250, its
+//   place on IMDb's popularity chart with the places it moved, and among
+//   MDBList's most voted (BadgARR's rankcharts.go). Each opens the title on
+//   its site in a new tab (reviewLink). Its size follows the overall icon
+//   size. Silo's row stays in the page, hidden, so Silo Rating Icons keeps
 //   working on it; the icons are painted by that script's stylesheet (any
 //   element with data-silo-ri), so they follow the choices made on BadgARR.
 //   Without Silo Rating Icons the sources show as text marks. On a movie
@@ -44,8 +49,9 @@
 // pageOnly (the badges, studio or network, shown here though off on posters),
 // badgeSize and chipSize (the badge row's and the year, rating and runtime
 // badges' heights in Silo's chip heights), BadgARR's own icons as data: URIs
-// and ageMarks (the chosen age rating boards' marks, as agerating.go writes
-// them).
+// ageMarks (the chosen age rating boards' marks, as agerating.go writes
+// them), metaColors (the Metascore in its colour), and, through BadgARR's Silo proxy, ranks (the address of the rank
+// charts, when they are shown) and pages (of a title's review pages).
 function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   "use strict";
   var KEY = "silo-rating-icons:settings";
@@ -82,6 +88,20 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   var MORE = ["rt_critic", "rt_audience", "metacritic", "letterboxd", "trakt", "tvdb", "rogerebert"];
   var DEFAULT_SCALES = { imdb: 0.9, tmdb: 0.9, letterboxd: 0.8 };
   var FRESH_AT = 60;
+  // Pictures shown from their own sites (player.tsx has them too):
+  // Metacritic's award badges and MDBList's icon. One that does not load is
+  // not asked for again on this page (picture).
+  var MUST = "https://www.metacritic.com/a/neutron/nodev4/images/logos/badge/";
+  var MDBLIST_ICON = "https://mdblist.com/static/mdblist.png";
+  var failed = {};
+  var META_COLORS = !!(OPTS && OPTS.metaColors);
+  // The rank charts: {popular, voted} -> {movie, show} -> ID -> [rank, places climbed].
+  var RANKS = (RECEPTION && OPTS && typeof OPTS.ranks === "string" && OPTS.ranks) || "";
+  var charts = null;
+  var chartsAt = 0;
+  // Titles' own pages on Rotten Tomatoes and Metacritic, by IMDb ID.
+  var PAGES = (RECEPTION && OPTS && typeof OPTS.pages === "string" && OPTS.pages) || "";
+  var pages = {};
   var items = new Map();
   // Silo's poster badge settings: the server's (overlay-config's defaults),
   // the profile's own when it has chosen, and the image library's refs. Kept
@@ -142,6 +162,10 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       items.set(what.item, {
         kind: String(body.type || body.item_type || body.kind || "").toLowerCase(),
         imdbId: typeof body.imdb_id === "string" ? body.imdb_id : "",
+        // What the links to the review sites need (reviewLink).
+        tmdbId: String(body.tmdb_id || ""),
+        tvdbId: String(body.tvdb_id || ""),
+        title: String(body.series_title || body.title || ""),
         ratings: Array.isArray(body.ratings) ? body.ratings : [],
         sources: Array.isArray(body.rating_sources) ? body.rating_sources : [],
         values: badgeValues(body),
@@ -245,10 +269,19 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         "[data-badgarr-reception] .bgr-h::after{content:'';flex:1;height:1px;background:currentColor;opacity:.3;}",
         "[data-badgarr-reception] .bgr-list{display:flex;flex-wrap:wrap;gap:10px 26px;align-items:flex-start;}",
         "[data-badgarr-reception] .bgr-r{display:flex;flex-direction:column;gap:3px;}",
+        "[data-badgarr-reception] a{color:inherit;text-decoration:none;cursor:pointer;}",
+        "[data-badgarr-reception] a:hover .bgr-score,[data-badgarr-reception] a:hover b{text-decoration:underline;text-underline-offset:3px;" +
+          "text-decoration-thickness:1px;}",
+        "[data-badgarr-reception] a:focus-visible{outline:2px solid currentColor;outline-offset:4px;border-radius:4px;}",
         "[data-badgarr-reception] .bgr-top{display:flex;align-items:center;gap:7px;white-space:nowrap;}",
         "[data-badgarr-reception] i[data-silo-ri],[data-badgarr-reception] i[data-badgarr-icon]{--silo-ri-px:14px;font-style:normal;}",
         "[data-badgarr-reception] .bgr-award i[data-silo-ri]{--silo-ri-px:10px;}",
         "[data-badgarr-reception] .bgr-score{font-size:calc(var(--silo-ri-scale,1.5) * 14px);font-weight:700;line-height:1;letter-spacing:-.01em;}",
+        // Metacritic's own colours for a Metascore.
+        "[data-badgarr-reception] .bgr-meta{display:inline-block;box-sizing:border-box;min-width:1.5em;padding:.2em .26em;border-radius:.2em;" +
+          "background:#00ce7a;color:#262626;text-align:center;}",
+        "[data-badgarr-reception] .bgr-meta-mixed{background:#ffbd3f;}",
+        "[data-badgarr-reception] .bgr-meta-low{background:#ff6874;}",
         "[data-badgarr-reception] .bgr-score small{margin-left:2px;font-size:calc(var(--silo-ri-scale,1.5) * 7.5px);font-weight:500;" +
           "opacity:.65;letter-spacing:0;}",
         "[data-badgarr-reception] .bgr-votes{font-size:12px;opacity:.6;}",
@@ -257,6 +290,15 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         "[data-badgarr-reception] .bgr-awards{display:flex;flex-wrap:wrap;align-items:center;gap:6px 22px;margin-top:10px;}",
         "[data-badgarr-reception] .bgr-award{display:flex;align-items:center;gap:6px;font-size:14px;}",
         "[data-badgarr-reception] .bgr-award b{font-weight:700;}",
+        "[data-badgarr-reception] .bgr-award .bgr-up{color:#4ade80;font-weight:700;opacity:1;}",
+        "[data-badgarr-reception] .bgr-award .bgr-down{color:#f87171;font-weight:700;opacity:1;}",
+        "[data-badgarr-reception] img{display:block;flex:none;width:auto;}",
+        // Taller than the icons, as its words are small; the other scores
+        // then sit on its middle line.
+        "[data-badgarr-reception] .bgr-must{height:calc(var(--silo-ri-scale,1.5) * var(--silo-ri-k,1) * 24px);}",
+        "[data-badgarr-reception] .bgr-tall .bgr-top{min-height:calc(var(--silo-ri-scale,1.5) * 24px);}",
+        // MDBList's icon has an empty border of its own, a sixth on each side.
+        "[data-badgarr-reception] .bgr-mdb{height:calc(var(--silo-ri-scale,1.5) * 10px);transform:scale(1.45);margin-right:2px;}",
         "[data-badgarr-reception] .bgr-award span{opacity:.75;}"
       );
     }
@@ -895,6 +937,13 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     }
   }
 
+  // metaClass is the colour of a movie's or series' Metascore: green from
+  // 61, yellow from 40, red below (games, which Silo has none of, differ).
+  function metaClass(score) {
+    var v = Math.round(score);
+    return "bgr-meta" + (v >= 61 ? "" : v >= 40 ? " bgr-meta-mixed" : " bgr-meta-low");
+  }
+
   function votesText(n) {
     if (!(n > 0)) return "";
     var short = function (v) {
@@ -905,13 +954,18 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     return n + (n === 1 ? " vote" : " votes");
   }
 
-  function iconFor(s, source, score) {
+  // iconFor is the icon of a score. Rotten Tomatoes' two awards also need
+  // enough reviews, as on its site: 80 for a film (its rule for a wide
+  // release, which BadgARR cannot tell from a limited one) and 20 for TV,
+  // or 500 audience ratings, and Verified Hot is for films only. A score
+  // that came without a count stays a plain one.
+  function iconFor(s, source, score, votes, tv) {
     if (source === "rt_critic") {
-      if (s.certifiedFresh && score >= s.certifiedFreshAt) return "rt_certified";
+      if (s.certifiedFresh && score >= s.certifiedFreshAt && votes >= (tv ? 20 : 80)) return "rt_certified";
       return score >= FRESH_AT ? "rt_fresh" : "rt_rotten";
     }
     if (source === "rt_audience") {
-      if (s.verifiedHot && score >= s.verifiedHotAt) return "rt_verified_hot";
+      if (s.verifiedHot && score >= s.verifiedHotAt && !tv && votes >= 500) return "rt_verified_hot";
       return score >= FRESH_AT ? "rt_audience_fresh" : "rt_audience_rotten";
     }
     return source;
@@ -969,30 +1023,182 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     }
   }
 
-  function markFor(s, e, painted) {
+  // titleRanks are the title's places on the rank charts, as {source, name,
+  // rank, up, words}. A season or an episode has none.
+  function titleRanks(data, s, tv) {
+    if (!charts || /season|episode/.test(data.kind)) return [];
+    var out = [];
+    var add = function (chart, source, name, words) {
+      var ids = charts[chart] && charts[chart][tv ? "show" : "movie"];
+      var r = ids && (ids[data.imdbId] || ids[data.tmdbId]);
+      if (Array.isArray(r) && r[0] > 0) out.push({ source: source, name: name, rank: +r[0], up: +r[1] || 0, words: words });
+    };
+    if (modeOf(s, "imdb") !== "hide") add("popular", "imdb", "IMDb", "Popular");
+    add("voted", "mdblist", "MDBList", "Most voted");
+    return out;
+  }
+
+  // askCharts gets the rank charts from BadgARR, again each hour; a minute
+  // after an answer without all of them.
+  function askCharts() {
+    if (!RANKS || Date.now() < chartsAt) return;
+    chartsAt = Date.now() + 60000;
+    fetch(RANKS)
+      .then(function (res) {
+        if (!res.ok) return null;
+        if (/max-age/.test(res.headers.get("Cache-Control") || "")) chartsAt = Date.now() + 3600000;
+        return res.json();
+      })
+      .then(function (body) {
+        if (body && typeof body === "object") charts = body;
+        schedule();
+      })
+      .catch(function () {});
+  }
+
+  // askPages gets the title's review pages from BadgARR, once per visit.
+  function askPages(data) {
+    var id = data.imdbId;
+    if (!PAGES || pages[id] || !/^tt\d{5,10}$/.test(id) || /season|episode/.test(data.kind)) return;
+    pages[id] = {};
+    fetch(PAGES + "?imdb=" + id)
+      .then(function (res) {
+        return res.ok ? res.json() : null;
+      })
+      .then(function (body) {
+        if (!body) return;
+        if (/^https:\/\/www\.rottentomatoes\.com\/(m|tv)\//.test(body.rt)) pages[id].rt = body.rt;
+        if (/^https:\/\/www\.metacritic\.com\/(movie|tv)\//.test(body.metacritic)) pages[id].metacritic = body.metacritic;
+        schedule();
+      })
+      .catch(function () {});
+  }
+
+  // mustSee says whether the title earns Metacritic's badge, by its score.
+  function mustSee(s, e) {
+    return e.source === "metacritic" && !!s.mustSee && e.score >= s.mustSeeAt;
+  }
+
+  // picture is an image from its own site; it turns into plain() when it
+  // does not load.
+  function picture(src, cls, name, plain) {
+    if (failed[src]) return plain();
+    var img = el("img", cls);
+    img.alt = name;
+    img.referrerPolicy = "no-referrer";
+    img.onerror = function () {
+      failed[src] = true;
+      if (img.parentNode) img.parentNode.replaceChild(plain(), img);
+    };
+    img.src = src;
+    return img;
+  }
+
+  function markFor(s, e, tv, painted) {
     var title = TITLES[e.source] || e.name;
     var iconMode = e.mode === "logo" || e.mode === "mdblist";
+    if (mustSee(s, e)) {
+      var words = tv ? "Must-Watch" : "Must-See";
+      var text = function () {
+        return el("span", "bgr-mark", e.name + " " + words);
+      };
+      if (!iconMode) return text();
+      var k = scaleOf(s, e.source, e.mode);
+      var badge = picture(MUST + (tv ? "must-watch.svg" : "must-see.svg"), "bgr-must", title + " " + words, function () {
+        // Silo Rating Icons has the badge too, as a small picture.
+        return painted ? icon("data-silo-ri", tv ? "metacritic_must_watch" : "metacritic_must_see", "official", k * 1.7, title + " " + words) : text();
+      });
+      badge.style.setProperty("--silo-ri-k", String(badge.tagName === "IMG" ? k : k * 1.7));
+      return badge;
+    }
     if (e.source === "rogerebert" && iconMode && ebertIcon(e.score, e.mode)) {
       return icon("data-badgarr-icon", ebertIcon(e.score, e.mode), "", scaleOf(s, e.source, e.mode), title);
     }
     if (painted && ICONS[e.source] && iconMode) {
-      return icon("data-silo-ri", iconFor(s, e.source, e.score), e.mode === "mdblist" ? "mdblist" : "official", scaleOf(s, e.source, e.mode), title);
+      return icon("data-silo-ri", iconFor(s, e.source, e.score, e.votes, tv), e.mode === "mdblist" ? "mdblist" : "official", scaleOf(s, e.source, e.mode), title);
     }
     return el("span", "bgr-mark", e.name);
   }
 
-  function build(list, s, tv, rank, painted) {
+  // reviewLink is where a source has the title: its own page there, by ID
+  // or as BadgARR found it (own), else the site's search for the title (no
+  // guessed page names, which open the wrong title for remakes). A season's
+  // or an episode's TMDB and TVDB IDs are not a page of their own.
+  function reviewLink(source, d, tv, own) {
+    own = own || {};
+    var imdb = /^tt\d{5,12}$/.test(d.imdbId) ? d.imdbId : "";
+    var whole = !/season|episode/.test(d.kind);
+    var tmdb = whole && /^\d{1,12}$/.test(d.tmdbId) ? d.tmdbId : "";
+    var tvdb = whole && /^\d{1,12}$/.test(d.tvdbId) ? d.tvdbId : "";
+    var q = "";
+    try {
+      q = encodeURIComponent(d.title.replace(/[\/\\\s]+/g, " ").trim());
+    } catch (e) {
+      /* half a character: no search */
+    }
+    var find = function (url) {
+      return q ? url : "";
+    };
+    switch (source) {
+      case "imdb":
+        return imdb ? "https://www.imdb.com/title/" + imdb + "/" : find("https://www.imdb.com/find/?s=tt&q=" + q);
+      case "tmdb":
+        return tmdb
+          ? "https://www.themoviedb.org/" + (tv ? "tv/" : "movie/") + tmdb
+          : find("https://www.themoviedb.org/search/" + (tv ? "tv" : "movie") + "?query=" + q);
+      case "tvdb":
+        return tvdb
+          ? "https://www.thetvdb.com/dereferrer/" + (tv ? "series/" : "movie/") + tvdb
+          : find("https://www.thetvdb.com/search?query=" + q);
+      case "trakt":
+        if (tmdb) return "https://trakt.tv/search/tmdb/" + tmdb + "?id_type=" + (tv ? "show" : "movie");
+        return imdb ? "https://trakt.tv/search/imdb/" + imdb : find("https://trakt.tv/search?query=" + q);
+      case "letterboxd":
+        // Its TMDB links are for films only: a series' number is another film's there.
+        if (imdb && whole) return "https://letterboxd.com/imdb/" + imdb + "/";
+        return tmdb && !tv ? "https://letterboxd.com/tmdb/" + tmdb + "/" : find("https://letterboxd.com/search/" + q + "/");
+      case "rt_critic":
+      case "rt_audience":
+        return own.rt || find("https://www.rottentomatoes.com/search?search=" + q);
+      case "metacritic":
+        return own.metacritic || find("https://www.metacritic.com/search/" + q + "/?page=1&category=" + (tv ? "1" : "2"));
+      case "rogerebert":
+        return find("https://www.rogerebert.com/search?q=" + q);
+      case "mdblist":
+        return imdb && whole ? "https://mdblist.com/" + (tv ? "show/" : "movie/") + imdb : "";
+    }
+    return "";
+  }
+
+  // linked is a link to the title on a review site, or a plain box without one.
+  function linked(url, cls, name) {
+    var n = el(url ? "a" : "div", cls);
+    n.title = name;
+    if (url) {
+      n.href = url;
+      n.target = "_blank";
+      n.rel = "noopener noreferrer";
+      n.title = name + " (opens in a new tab)";
+    }
+    return n;
+  }
+
+  function build(list, s, data, tv, ranks, painted) {
     var block = el("div");
     block.setAttribute("data-badgarr-reception", "");
     block.appendChild(el("div", "bgr-h", "Reception"));
-    var row = el("div", "bgr-list");
+    var tall = list.some(function (e) {
+      return mustSee(s, e) && e.mode !== "text";
+    });
+    var row = el("div", tall ? "bgr-list bgr-tall" : "bgr-list");
     list.forEach(function (e) {
-      var r = el("div", "bgr-r");
-      r.title = TITLES[e.source] || e.name;
+      var r = linked(reviewLink(e.source, data, tv, pages[data.imdbId]), "bgr-r", TITLES[e.source] || e.name);
       var top = el("div", "bgr-top");
-      top.appendChild(markFor(s, e, painted));
+      top.appendChild(markFor(s, e, tv, painted));
       var d = display(e.source, e.score);
-      var sc = el("span", "bgr-score", d[0]);
+      var boxed = META_COLORS && e.source === "metacritic";
+      var sc = el("span", "bgr-score", boxed ? "" : d[0]);
+      if (boxed) sc.appendChild(el("span", metaClass(e.score), d[0]));
       sc.appendChild(el("small", null, d[1]));
       top.appendChild(sc);
       r.appendChild(top);
@@ -1000,25 +1206,26 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       row.appendChild(r);
     });
     block.appendChild(row);
-    // The awards, named, on a line of their own: the IMDb Top 250 rank, and
-    // Metacritic's Must-See (Must-Watch for TV), which at icon size beside
-    // the score read like a logo without a score.
+    // The ranks, named, on a line of their own.
     var awards = el("div", "bgr-awards");
-    var award = function (source, name, words) {
-      var a = el("div", "bgr-award");
-      var mode = modeOf(s, source);
-      if (painted && ICONS[source] && mode !== "text") a.appendChild(icon("data-silo-ri", source, mode === "mdblist" ? "mdblist" : "official", 1, name));
-      else a.appendChild(el("span", "bgr-mark", name));
-      words.forEach(function (w) {
-        a.appendChild(w);
-      });
+    ranks.forEach(function (r) {
+      var a = linked(reviewLink(r.source, data, tv), "bgr-award", r.name);
+      var mode = modeOf(s, r.source);
+      var mark = function () {
+        return el("span", "bgr-mark", r.name);
+      };
+      if (r.source === "mdblist") a.appendChild(picture(MDBLIST_ICON, "bgr-mdb", r.name, mark));
+      else a.appendChild(painted && mode !== "text" ? icon("data-silo-ri", r.source, mode === "mdblist" ? "mdblist" : "official", 1, r.name) : mark());
+      a.appendChild(el("b", null, "#" + r.rank));
+      a.appendChild(el("span", null, r.words));
+      if (r.up) {
+        var places = Math.abs(r.up);
+        var move = el("span", r.up > 0 ? "bgr-up" : "bgr-down", (r.up > 0 ? "\u25b2" : "\u25bc") + places);
+        move.title = (r.up > 0 ? "Up " : "Down ") + places + (places === 1 ? " place" : " places");
+        a.appendChild(move);
+      }
       awards.appendChild(a);
-    };
-    if (rank) award("imdb", "IMDb", [el("b", null, "#" + rank), el("span", null, "Top 250")]);
-    var meta = list.filter(function (e) {
-      return e.source === "metacritic";
-    })[0];
-    if (meta && s.mustSee && meta.score >= s.mustSeeAt) award("metacritic", "Metacritic", [el("b", null, tv ? "Must-Watch" : "Must-See")]);
+    });
     if (awards.firstChild) block.appendChild(awards);
     return block;
   }
@@ -1029,9 +1236,15 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     var row = data ? scoreRow() : null;
     var tv = data ? /series|show|season|episode|tv/.test(data.kind) : false;
     var list = data && row ? entries(data, s) : [];
-    var rank = data ? top250Rank(data, s, tv) : 0;
+    if (data) {
+      askCharts();
+      askPages(data);
+    }
+    var ranks = data ? titleRanks(data, s, tv) : [];
+    var top = data ? top250Rank(data, s, tv) : 0;
+    if (top) ranks.unshift({ source: "imdb", name: "IMDb", rank: top, up: 0, words: "Top 250" });
     var painted = !!document.getElementById("silo-rating-icons");
-    var sig = JSON.stringify([id, list, rank, painted, s.scale, s.scales, s.mustSee, s.mustSeeAt, s.certifiedFresh, s.certifiedFreshAt, s.verifiedHot, s.verifiedHotAt]);
+    var sig = JSON.stringify([id, list, ranks, painted, data && [data.title, data.imdbId, data.tmdbId, data.tvdbId, pages[data.imdbId]], s.scale, s.scales, s.mustSee, s.mustSeeAt, s.certifiedFresh, s.certifiedFreshAt, s.verifiedHot, s.verifiedHotAt]);
     var old = document.querySelectorAll("[data-badgarr-reception]");
     var keep = null;
     for (var i = 0; i < old.length; i++) {
@@ -1046,7 +1259,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     row.setAttribute("data-badgarr-row", "");
     var block = keep;
     if (!block) {
-      block = build(list, s, tv, rank, painted);
+      block = build(list, s, data, tv, ranks, painted);
       block.setAttribute("data-sig", sig);
       row.parentNode.insertBefore(block, row.nextSibling);
     }

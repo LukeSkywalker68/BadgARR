@@ -69,7 +69,7 @@ func TestAgeRatingSettings(t *testing.T) {
 		t.Error("an unknown board was accepted")
 	}
 	opts := func(ri RatingIcons) map[string]any {
-		js := webPlayerCall(ri, "S", "true", proxyMarksPath)
+		js := webPlayerCall(ri, "S", "true", proxyMarksPath, true)
 		i := strings.LastIndex(js, ", {")
 		var o map[string]any
 		if err := json.Unmarshal([]byte(strings.TrimSuffix(js[i+2:], ");\n")), &o); err != nil {
@@ -198,7 +198,7 @@ func TestAgeRatingSettings(t *testing.T) {
 		t.Errorf("NR: %v", m)
 	}
 	// The script holds the marks' index only, not their files.
-	if js := webPlayerCall(RatingIcons{TitleBadges: "on"}, "S", "true", proxyMarksPath); len(js) > 300<<10 || strings.Contains(js, "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAH") {
+	if js := webPlayerCall(RatingIcons{TitleBadges: "on"}, "S", "true", proxyMarksPath, true); len(js) > 300<<10 || strings.Contains(js, "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAH") {
 		t.Errorf("the web player script is %d KB", len(js)>>10)
 	}
 }
