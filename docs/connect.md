@@ -133,6 +133,27 @@ preview picks from them.
 Without them, the preview offers sample releases (with them, only samples that have a picture). With `TMDB_API_KEY` set, the website also finds
 posters for the samples and for typed file names (`GET /api/poster-lookup?q=`).
 
+## 5. Badges in Silo's apps (the Silo proxy)
+
+With `app` on in the admin's Rating Icons, the Silo proxy changes one answer: `GET
+/api/v2/catalog/items/{id}` for a movie or series with a `logo_url`, when the request comes from a
+Silo app (`X-Silo-Client-Family` `mobile`, `tablet`, `desktop` or `tv`, or the matching
+`X-Silo-Device-Platform`; a browser sends `web` and is left alone).
+
+- `logo_url` becomes `/__badgarr/title-logo/<hash>.png`: Silo's logo with the badges below it. The
+  hash is the picture's, so a changed picture has a new address and apps keep each one for good. A
+  picture BadgARR no longer has answers 503, not 404, which the apps would remember.
+- `year` and `content_rating` are left out, and `ratings` is an empty list, each only when the
+  picture shows it. Silo's `ETag` goes with them. Nothing else changes.
+- The badge images come from `/api/v2/settings/values/effective` (the profile's own poster badges)
+  or `/api/v2/settings/overlay-config`, asked for with the app's own request headers and kept 2
+  minutes. The logo is loaded from Silo, or from its file storage, without a sign-in.
+- The app waits at most 2 seconds. After that, or on any error, it gets Silo's answer unchanged; a
+  drawing that needed longer is there for the next visit.
+
+`POST /api/rating-icons/app-preview {"icons", "screen", "series"}` (signed in) draws a made-up title
+the same way for the page's preview.
+
 ## The plug-in page's API
 
 All routes are `access: admin` and relative to the plug-in's page.

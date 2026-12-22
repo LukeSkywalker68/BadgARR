@@ -133,14 +133,26 @@ func (a *App) SiloProxy() http.Handler {
 			// Silo sees the address people opened, so the links it makes
 			// and its origin checks stay on the proxy.
 			pr.Out.Host = pr.In.Host
-			if isPageRequest(pr.In) {
+			if isPageRequest(pr.In) || appTitleOf(pr.In.Context()) != nil {
 				// Without the browser's Accept-Encoding, Go's transport asks
 				// for gzip itself and unpacks the page, so the scripts can be added.
 				pr.Out.Header.Del("Accept-Encoding")
 			}
+			if appTitleOf(pr.In.Context()) != nil {
+				// The answer is made anew each time, never "not modified".
+				pr.Out.Header.Del("If-None-Match")
+				pr.Out.Header.Del("If-Modified-Since")
+			}
 		},
-		ModifyResponse: a.addScripts,
-		FlushInterval:  -1, // live updates and video go out as they arrive
+		ModifyResponse: func(resp *http.Response) error {
+			if resp.Request != nil {
+				if t := appTitleOf(resp.Request.Context()); t != nil {
+					return a.addAppLogo(resp, t)
+				}
+			}
+			return a.addScripts(resp)
+		},
+		FlushInterval: -1, // live updates and video go out as they arrive
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			if !errors.Is(err, context.Canceled) {
 				slog.Warn("silo proxy: Silo did not answer", "err", err)
@@ -154,6 +166,7 @@ func (a *App) SiloProxy() http.Handler {
 	mux.HandleFunc("GET "+proxyMarksPath+"{system}/{file}", serveAgeMark)
 	mux.HandleFunc("GET "+proxyRanksPath, a.proxyRanks)
 	mux.HandleFunc("GET "+proxyPagesPath, a.proxyPages)
+	mux.HandleFunc("GET "+proxyLogoPath+"{file}", a.proxyLogo)
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get(proxyLoopHeader) != "" {
 			http.Error(w, "Silo's address in BadgARR (Settings › Connections, or BADGARR_SILO_URL in Docker) points at BadgARR's own Silo proxy. Set it to Silo's own address, such as http://host.docker.internal:8090 (Silo's port, not 7980).", http.StatusLoopDetected)
@@ -162,6 +175,9 @@ func (a *App) SiloProxy() http.Handler {
 		if a.conf().SiloURL == nil { // removed a moment ago (followSiloProxy)
 			http.Error(w, "BadgARR has no address for Silo.", http.StatusServiceUnavailable)
 			return
+		}
+		if t := a.appRequest(r); t != nil {
+			r = r.WithContext(context.WithValue(r.Context(), appTitleKey{}, t))
 		}
 		rp.ServeHTTP(w, r)
 	}))

@@ -603,6 +603,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 --------------------------------------------------------------------------------
 
 @fontsource/inter 5.3.2 (web pages)
+Inter font, Medium and Bold (github.com/rsms/inter) (website)
 
 Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) Inter-Italic[opsz,wght].ttf: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
 

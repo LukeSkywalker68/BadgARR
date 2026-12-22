@@ -55,6 +55,8 @@ type App struct {
 	userscript *userscriptCache
 	// scripts are the web player scripts as built last (siloproxy.go).
 	scripts scriptCache
+	// appLogos are the title logos with badges for Silo's apps (applogo.go).
+	appLogos *appLogos
 	// ratings looks up extra ratings (extraratings.go); nil without an
 	// MDBList key.
 	ratings      *extraRatings
@@ -235,6 +237,7 @@ func NewApp(cfg *Config, store *Store) *App {
 		pages:        newPageLookup(),
 	}
 	a.loadSite(context.Background())
+	a.appLogos = newAppLogos(f.Get, func() bool { return a.siteSaved("silo") })
 	return a
 }
 
@@ -338,6 +341,7 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/rating-icons", requireUser(a.saveRatingIcons))
 	mux.HandleFunc("POST /api/rating-icons/addon", requireUser(a.newRatingIconsAddon))
 	mux.HandleFunc("POST /api/rating-icons/check", requireUser(a.checkRatings))
+	mux.HandleFunc("POST /api/rating-icons/app-preview", requireUser(a.appPreview))
 	mux.HandleFunc("GET /api/poster-lookup", requireUser(a.posterLookup))
 	mux.HandleFunc("GET /api/posters/{server}/{index}", requireUser(a.posterImage))
 	mux.HandleFunc("POST /api/profiles/{id}/apply", requireUser(a.applyProfile))

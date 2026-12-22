@@ -1,8 +1,8 @@
 // Command notices writes BadgARR's third-party notices
 // (internal/badgekit/THIRD_PARTY_NOTICES.txt): the licence files of every Go
 // module built into the website and the Silo plug-in, of Go itself, of the
-// JavaScript packages in their web pages, and of the userscript the Silo
-// proxy serves. Run it from the repository's root after changing
+// JavaScript packages in their web pages, of the font the website draws with,
+// and of the userscript the Silo proxy serves. Run it from the repository's root after changing
 // dependencies, with web/node_modules installed (npm ci):
 //
 //	go run ./internal/notices -w
@@ -25,6 +25,7 @@ import (
 	"strings"
 
 	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
+	"github.com/LukeSkywalker68/BadgARR/internal/svgpic"
 )
 
 // noticesFile is where the notices live, so both binaries can embed them.
@@ -133,6 +134,9 @@ func generate(root string) (string, error) {
 	// The Silo Rating Icons userscript, which the Silo proxy serves.
 	add("Silo Rating Icons (github.com/jonatronnn/silo-rating-icons)", badgekit.SiloRatingIconsCommit(), inProxy, badgekit.SiloRatingIconsLicense())
 
+	// The font the website draws the badges for Silo's apps with.
+	add("Inter font, Medium and Bold (github.com/rsms/inter)", "", inWebsite, tidy(svgpic.FontLicense))
+
 	return render(comps), nil
 }
 
@@ -240,18 +244,22 @@ func licenceText(dir string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		text := strings.ReplaceAll(string(b), "\r\n", "\n")
-		var lines []string
-		for _, l := range strings.Split(strings.TrimSpace(text), "\n") {
-			lines = append(lines, strings.TrimRight(l, " \t"))
-		}
-		body := strings.Join(lines, "\n")
+		body := tidy(string(b))
 		if len(names) > 1 {
 			body = "[" + n + "]\n" + body
 		}
 		parts = append(parts, body)
 	}
 	return strings.Join(parts, "\n\n"), nil
+}
+
+// tidy evens out a licence text's line ends.
+func tidy(text string) string {
+	var lines []string
+	for _, l := range strings.Split(strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n")), "\n") {
+		lines = append(lines, strings.TrimRight(l, " \t"))
+	}
+	return strings.Join(lines, "\n")
 }
 
 // render groups the components that share a licence text, each text once.

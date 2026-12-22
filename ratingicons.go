@@ -111,6 +111,12 @@ type RatingIcons struct {
 	// a page shows itself to be Silo.
 	AddonSites []string `json:"addonSites,omitempty"`
 
+	// App puts badges and scores below the title's logo in Silo's own apps,
+	// through the Silo proxy (applogo.go); off by default. AppBadges are the
+	// ones to show (appbadges.go), in the order the apps show them.
+	App       bool     `json:"app"`
+	AppBadges []string `json:"appBadges"`
+
 	// Posters sets Silo's poster rating badges; off leaves them as they are.
 	Posters   bool              `json:"posters"`
 	Positions map[string]string `json:"positions"` // rating badge id -> position
@@ -142,6 +148,7 @@ func defaultRatingIcons() RatingIcons {
 		CertifiedFreshAt: 75, VerifiedHotAt: 90, MustSeeAt: 81, Top250Style: "icon", Look: "row", TitleBadges: "on", BadgeSize: 1, ChipSize: 1,
 		PopularRank: true, StreamingRank: true, VotedRank: true, MetaColors: true,
 		AgeBoard:  defaultAgeBoard,
+		AppBadges: defaultAppBadges(),
 		Positions: map[string]string{}, Drawn: map[string]string{},
 	}
 }
@@ -264,6 +271,12 @@ func (ri *RatingIcons) check() error {
 		return err
 	}
 	ri.AddonSites = sites
+	if ri.AppBadges, err = checkAppBadges(ri.AppBadges); err != nil {
+		return err
+	}
+	if ri.App && len(ri.AppBadges) == 0 {
+		return errors.New("pick at least one badge for Silo's apps, or turn them off there")
+	}
 	if ri.Positions == nil {
 		ri.Positions = map[string]string{}
 	}

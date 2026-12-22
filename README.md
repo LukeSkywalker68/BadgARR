@@ -75,7 +75,8 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
   the icon mdblist.com uses, text or nothing, each at its own size; Certified Fresh, Verified Hot,
   Metacritic Must-See and the IMDb Top 250 rank. IMDb, TMDB and Rotten Tomatoes go on Silo's
   posters in every Silo app; the rest is for Silo's web player, where a small BadgARR add-on loads
-  your choices into the Silo Rating Icons userscript. Metacritic, Letterboxd and Trakt scores come
+  your choices into the Silo Rating Icons userscript, and, turned on, for the title pages of
+  [Silo's own apps](#badges-and-scores-in-silos-apps). Metacritic, Letterboxd and Trakt scores come
   from the [Extra Ratings](https://github.com/jonatronnn/silo-extra-ratings) plug-in.
 - **Placement**: put each group of badges in a corner or on an edge of the poster.
 - **Badges on title pages**: in Silo's web player, the year (an episode's air date), runtime and a
@@ -550,7 +551,8 @@ player. Two ways to get them:
   Rating Icons page. Enter your Silo's address there too, so the add-on runs only on Silo and not
   on every website you open.
 
-Silo's Android, Apple and Roku apps show the poster rating badges either way.
+Silo's Android, Apple and Roku apps show the poster rating badges either way. They can also show
+[badges and scores on their title pages](#badges-and-scores-in-silos-apps).
 
 **Look:** the page's **Title pages in the web player** choice is either **Silo's row** (Silo's own
 ratings row with the icons) or **Reception**, a block like MDBList's: each source's icon, its score
@@ -562,6 +564,24 @@ title on that review site in a new tab. Reception takes the place of Silo's row,
 size** sets its size. On movie pages the poster's top then lines up with the top of the title logo,
 as on MDBList (Silo lines up its bottom with the buttons', so a taller block moved it down). Series pages keep Silo's layout,
 which has no poster.
+
+### Badges and scores in Silo's apps
+
+Off by default. Turn it on under **Rating Icons › Silo's apps** (an admin), and connect Silo's app
+to the same address (the Silo proxy, port 7980) as its server. BadgARR then draws the badges into
+the title's logo picture, which every Silo app shows, so nothing changes in the app or in Silo:
+
+- **Phones, tablets and Macs** show up to three rows: the year (a series' first and last), the
+  age rating's official mark, a series' episodes, 4K and HDR and the studio's or network's logo;
+  then the IMDb, TMDB, Rotten Tomatoes and Metacritic scores; then Letterboxd, Trakt, Roger Ebert
+  and the title's places on IMDb's popularity and JustWatch's streaming charts.
+- **Apple TV, Android TV and Roku** show the first two rows.
+
+You pick which badges show, with a preview. What the picture shows leaves the app's own text line,
+so nothing shows twice. Titles without a logo keep Silo's text. When drawing takes over 2 seconds
+or fails, the app gets Silo's own page as always, and the badges are there at a later visit. The images
+for 4K, HDR and the studio are the ones your profile gives Silo's poster badges. The scores need
+[extra ratings](#extra-ratings) and the charts an MDBList key.
 
 ### Extra ratings
 
@@ -615,8 +635,12 @@ BadgARR sends nothing to its developers. What it does contact:
   address.
 - **Your SMTP server**, to send sign-in codes.
 - **GitHub**, only if BadgARR has Silo's address: the Silo Rating Icons userscript, once per start.
+  With badges in Silo's apps on, the rating icons too, and from **Metacritic** and **MDBList**
+  the icons they host, each once per start. These requests name no title.
 - **Your Silo**, only if BadgARR has its address: the proxy passes your Silo web traffic
-  through and keeps none of it.
+  through and keeps none of it. With badges in Silo's apps on, it also asks Silo for the poster
+  badge settings of the app's profile, with that app's own sign-in, and for the title's logo; the
+  drawn logos and those settings stay in memory only, and the sign-in is not kept.
 - **MDBList**, only if you connect it: the IMDb or TMDB IDs of titles your Silo asks
   scores for, its popularity, streaming and most voted charts for the Reception look, and there the IMDb ID of
   an opened title with a Roger Ebert score, for the address of the review (at most 100 a day).
@@ -650,7 +674,7 @@ and does not re-host them.
 - Fonts: Inter, Poppins, Montserrat, Rubik, Space Grotesk, Oswald, Barlow Condensed, Bebas Neue,
   Anton, Playfair Display, Roboto Mono, Geist, Archivo, Noto Sans, Archivo Black, Orbitron,
   Press Start 2P and Rubik Mono One, under the SIL Open Font License 1.1, bundled from
-  [Fontsource](https://fontsource.org).
+  [Fontsource](https://fontsource.org). Inter also draws the text of the badges in Silo's apps.
 - Icons: [Phosphor](https://phosphoricons.com/) (MIT). Flags:
   [flag-icons](https://github.com/lipis/flag-icons) (MIT). Rating logos:
   [Silo Rating Icons](https://github.com/jonatronnn/silo-rating-icons) and

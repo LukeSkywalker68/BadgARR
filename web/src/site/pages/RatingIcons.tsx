@@ -5,6 +5,7 @@ import { errText } from "../../shared/api";
 import { Poster, type PosterBadge } from "../../shared/Poster";
 import { api, useApp, useLoad } from "../state";
 import { NeedUser } from "../App";
+import { AppBadges } from "./AppBadges";
 import { svgToPng } from "../svg";
 import { artSrc, fallback, useArtRedraw } from "../art";
 import type { Assignment, Kit, Look, Profile, ProfileSummary, RatingIcons, RatingIconsState, Server } from "../types";
@@ -100,7 +101,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
       setState(saved);
       setRi(withMaps(saved.icons));
       setDirty(false);
-      setMsg("Saved. Silo's posters change at the plug-in's next check; the web player at its next load.");
+      setMsg(`Saved. Silo's posters change at the plug-in's next check; the web player at its next load${saved.icons.app && saved.proxy ? "; Silo's apps when a title is opened again" : ""}.`);
       toast("Rating icons saved.");
     } catch (e) {
       setMsg(errText(e));
@@ -266,6 +267,8 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
               </div>
             </div>
           </section>
+
+          <AppBadges ri={ri} state={state} change={change} />
 
           <section className="panel">
             <div className="phd"><h2>Ratings</h2></div>
@@ -433,7 +436,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
               </div>
             )}
             <p className="muted small" style={{ margin: "10px 0 0" }}>
-              Works in browsers only: Silo's Android, Apple and Roku apps show the poster badges. Changes made in Silo Rating Icons' own panel stay until you save here again.
+              This part is for browsers; Silo's phone and TV apps have their own switch under <b>Silo's apps</b>. Changes made in Silo Rating Icons' own panel stay until you save here again.
             </p>
           </section>
         </aside>

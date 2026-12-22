@@ -35,8 +35,8 @@ func (a *App) syncPlayer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	// The posters' half and the add-on's sites are not the player's look.
-	icons.Drawn, icons.Positions, icons.AddonSites = nil, nil, nil
+	// The posters' half, the add-on's sites and the apps are not the player's look.
+	icons.Drawn, icons.Positions, icons.AddonSites, icons.AppBadges = nil, nil, nil, nil
 	if out.Icons, err = json.Marshal(icons); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return

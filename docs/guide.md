@@ -471,6 +471,20 @@ top shows your choices on two made-up titles, in the web player and on a poster.
   add-on then runs only there. Without it, it runs on every website and starts only where a page
   turns out to be Silo. The add-on loads the age rating marks from BadgARR's own address, so
   BadgARR must be reachable from that browser.
+- **Silo's apps** (off by default): badges and scores on title pages in Silo's own iPhone, iPad,
+  Mac, Android, Apple TV, Android TV and Roku apps. BadgARR draws them below the title's logo and
+  hands the app that picture; nothing in Silo changes.
+  1. An admin turns on **Show badges and scores on title pages in Silo's apps**, picks the badges
+     and saves. The preview shows a made-up movie and series on a phone and a TV.
+  2. In Silo's app, connect to the address the page shows (BadgARR's Silo proxy) as the server. On
+     Silo's own address the app looks as before.
+
+  A phone shows three rows, a TV two; a tall logo leaves room for fewer. The badges are drawn the
+  first time a title is opened: if that takes over 2 seconds, the app gets Silo's own page and the
+  badges are there the next time. A title without a logo picture keeps Silo's text, and so does an
+  app with title logos turned off. The year, age rating and scores on the picture are left out of
+  the app's own line. For that reason the app's **Edit metadata** screen opens with an empty year
+  and age rating there; saving it changes only what you type, so nothing is lost.
 - **Extra ratings**: IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt and Roger Ebert scores. When BadgARR's admin
   connects MDBList under **Settings › Connections** (with a free key from
   [MDBList](https://mdblist.com/preferences/)), the

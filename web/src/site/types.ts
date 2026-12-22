@@ -108,6 +108,8 @@ export type RatingIcons = {
   ageBoard?: string;
   /** addonSites: the Silo addresses BadgARR's add-on runs on; every site when empty. */
   addonSites?: string[];
+  /** app: badges and scores below the title's logo in Silo's own apps, through BadgARR's Silo proxy; appBadges: which ones. */
+  app?: boolean; appBadges?: string[];
   posters: boolean; positions: Record<string, string>; drawn: Record<string, string>;
 };
 /** GET /api/rating-icons: dir is where the icons are; addon is the add-on's address once saved. */
