@@ -22,6 +22,7 @@ You need:
 5. [Fill in the badges a pack lacks](#5-fill-in-the-badges-a-pack-lacks)
 6. [Install the plug-in in Silo](#6-install-the-plug-in-in-silo)
    - [Rating Icons](#rating-icons): rating logos, the Reception look and extra ratings
+   - [Behind Nginx Proxy Manager](#behind-nginx-proxy-manager): an https address with the badges in it
 7. [See it in Silo](#7-see-it-in-silo)
 8. [Studio: a set of your own](#8-studio-a-set-of-your-own)
 9. [If something is wrong](#if-something-is-wrong)
@@ -465,7 +466,8 @@ top shows your choices on two made-up titles, in the web player and on a poster.
 - **Silo's web player**: with Silo's address under **Settings › Connections** (Silo on the same
   machine or network), open
   Silo at the address the page shows: BadgARR passes everything to Silo and adds the icons, with
-  nothing to install. Otherwise install the Silo Rating Icons userscript, then **Install BadgARR's
+  nothing to install ([Behind Nginx Proxy Manager](#behind-nginx-proxy-manager) gives it an
+  https address). Otherwise install the Silo Rating Icons userscript, then **Install BadgARR's
   add-on**, which loads these settings into the userscript and picks up each change you save.
   Enter **Silo's address for the add-on** (such as `https://silo.example.com`) and save: the
   add-on then runs only there. Without it, it runs on every website and starts only where a page
@@ -477,7 +479,8 @@ top shows your choices on two made-up titles, in the web player and on a poster.
   1. An admin turns on **Show badges and scores on title pages in Silo's apps**, picks the badges
      and saves. The preview shows a made-up movie and series on a phone and a TV.
   2. In Silo's app, connect to the address the page shows (BadgARR's Silo proxy) as the server. On
-     Silo's own address the app looks as before.
+     Silo's own address the app looks as before. For an https address, or to keep the one your
+     apps already use, see [Behind Nginx Proxy Manager](#behind-nginx-proxy-manager).
 
   A phone shows three rows, a TV two; a tall logo leaves room for fewer. The badges are drawn the
   first time a title is opened: if that takes over 2 seconds, the app gets Silo's own page and the
@@ -505,6 +508,90 @@ top shows your choices on two made-up titles, in the web player and on a poster.
   with its own key; use one or the other.
 
 Until you save this page, each profile's own rating badges stay as they were.
+
+### Behind Nginx Proxy Manager
+
+BadgARR adds its badges to Silo's web player and apps on port 7980. These steps give that port an
+https address in [Nginx Proxy Manager](https://nginxproxymanager.com/) (NPM).
+
+**First, in BadgARR**
+
+1. Put BadgARR on NPM's Docker network: in its `.env`, set `BADGARR_NETWORK_MODE` to that network's
+   name (`docker network ls` lists them), then redeploy.
+2. Under **Settings › Connections › Silo's address**, enter Silo's own address, such as
+   `http://silo:8080`, and as **Web player address** the https address people will open.
+
+Then pick one of two ways.
+
+**A new address for Silo with badges**
+
+The simplest way. Silo's own address stays as it is; at the new one, everything goes through
+BadgARR, video too.
+
+1. In NPM, open **Hosts › Proxy Hosts › Add Proxy Host**.
+2. Enter the new name, such as `silo-badges.example.com`, the scheme `http`, the forward hostname
+   `badgarr` and the port `7980`. Turn on **Websockets Support**.
+3. On the **SSL** tab, pick or request a certificate and turn on **Force SSL**. Save.
+4. Open Silo at the new address, and enter it as the server in Silo's apps.
+
+**The address Silo already has**
+
+Nobody has to change anything, and video keeps going straight to Silo. NPM sends BadgARR only its
+own files and the details of each title someone opens.
+
+1. In NPM, edit Silo's proxy host. Leave its forward hostname and port on Silo.
+2. On the **Advanced** tab (a gear in newer versions), add this below what is there:
+
+   ```nginx
+   # Silo's web player: BadgARR's two scripts
+   sub_filter '</head>' '<script src="/__badgarr/rating-icons-settings.js"></script><script src="/__badgarr/silo-rating-icons.js"></script></head>';
+   sub_filter_once on;
+
+   location ^~ /__badgarr/ {
+       resolver 127.0.0.11 valid=30s;
+       set $badgarr http://badgarr:7980;
+       proxy_pass $badgarr;
+   }
+
+   # Silo's apps: the details of a title, so BadgARR can add the badges
+   location ~ ^/api/v2/catalog/items/[^/]+$ {
+       resolver 127.0.0.11 valid=30s;
+       set $badgarr http://badgarr:7980;
+       proxy_pass $badgarr;
+       proxy_http_version 1.1;
+       proxy_set_header Host $host;
+       proxy_set_header X-Real-IP $remote_addr;
+       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+       proxy_set_header X-Forwarded-Proto $scheme;
+   }
+   ```
+
+3. Save, and check that the host still says **Online**. If it doesn't, take the text out again and
+   save; Silo then works as before.
+4. If Silo has more than one address in NPM, do the same for each.
+
+Without the last `location`, the web player shows the badges but Silo's apps don't. If BadgARR is
+not on NPM's Docker network, write its address in both places instead of `badgarr`, such as
+`http://192.168.1.10:7980`. While BadgARR is stopped, title pages don't open at this address; the
+rest of Silo works.
+
+**Check it**
+
+This asks for a title in a way BadgARR's proxy refuses, so the answer shows how far it got. Put in
+your own address:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -H 'X-Badgarr-Silo-Proxy: 1' https://silo.example.com/api/v2/catalog/items/x
+```
+
+| Answer | What it means |
+| --- | --- |
+| `508` | Right: the request reaches BadgARR. |
+| `401` | It goes straight to Silo. The last `location` is missing, or it is on another proxy host. |
+| `502` | NPM can't reach BadgARR. Check that it runs, that Silo's address is set in it, and that both are on the same Docker network. |
+
+Then close Silo's app completely, open a title, go back and open it again: the first drawing can
+take longer than the app waits.
 
 ## 7. See it in Silo
 
@@ -542,6 +629,7 @@ are kept (**Keep lines for**, 30 days unless changed).
 | The sign-in code never arrives | Until email is set up (**Settings › Connections › Email**), the code is in `docker logs badgarr`. |
 | **Connect to Silo: Silo … did not answer in time** on the plug-in page | Silo was busy (a library scan, for example) or the plug-in reached Silo the long way round, through its public address. In **Set up once**, set **Silo address** to Silo's local address, such as `http://127.0.0.1:8090`. |
 | The server stays **Waiting for Silo** in BadgARR | The plug-in hasn't checked in. Check its key in **Set up once**, and that Silo can reach the BadgARR address in the link. |
+| Silo's web player shows the badges, but Silo's apps don't | Check the switch under **Rating Icons › Silo's apps**, and that the app is connected to the address shown there. With Nginx Proxy Manager, title details must go through BadgARR too: see [Behind Nginx Proxy Manager](#behind-nginx-proxy-manager). |
 | A pack hosted on your own network won't open | Set `BADGARR_ALLOW_PRIVATE_FETCH=1`. |
 | The plug-in says **Skipped …: that address is on a private network** | The badge image is hosted on your own network. Turn on **Allow badge images from private addresses** in **Set up once**. |
 | The plug-in says **The plug-in signed in to Silo at …, but Silo's address is now …** | The Silo address changed, so the old sign-in is not sent to it. Press **Connect to Silo** to sign in again. |
