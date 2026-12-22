@@ -497,6 +497,7 @@ func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPReque
 		if err != nil {
 			return errorResponse(http.StatusBadGateway, err), nil
 		}
+		p.dress(cctx, client, r.sync)
 		return jsonResponse(http.StatusOK, p), nil
 	case get && strings.HasPrefix(path, "/api/badge-image/"):
 		return r.badgeImage(ctx, strings.TrimPrefix(path, "/api/badge-image/")), nil

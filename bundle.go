@@ -156,13 +156,15 @@ func (a *App) supportBundle(w http.ResponseWriter, r *http.Request, u *User) {
 	if u.IsAdmin {
 		role = "admin"
 	}
+	c := a.conf()
+	hasKey := func(id string) bool { k, _ := a.providerKey(ctx, id); return k != "" }
 	about := map[string]any{
 		"badgarr": version, "go": runtime.Version(), "platform": runtime.GOOS + "/" + runtime.GOARCH, "made": now, "role": role,
 		"logKeepDays": a.logKeepDays(ctx), "servers": len(servers), "profiles": len(summaries),
 		// Which optional settings are on; never their values.
 		"settings": map[string]any{
-			"BADGARR_BASE_URL": a.cfg.BaseURL != nil, "BADGARR_SILO_URL": a.cfg.SiloURL != nil, "BADGARR_SIGNUPS": a.cfg.Signups,
-			"SMTP": a.cfg.SMTPHost != "", "MDBLIST_API_KEY": a.cfg.MDBListKey != "", "TRAKT_CLIENT_ID": a.cfg.TraktClientID != "", "TMDB_API_KEY": a.cfg.TMDBKey != "",
+			"BADGARR_BASE_URL": c.BaseURL != nil, "BADGARR_SILO_URL": c.SiloURL != nil, "BADGARR_SIGNUPS": c.Signups,
+			"SMTP": c.HasSMTP(), "google": c.HasGoogle(), "github": c.HasGitHub(), "oidc": c.HasOIDC(), "MDBLIST_API_KEY": hasKey("mdblist"), "TRAKT_CLIENT_ID": hasKey("trakt"), "TMDB_API_KEY": hasKey("tmdb"),
 		},
 	}
 

@@ -265,7 +265,7 @@ function Activity({ v }: { v: Server }) {
           ))}
         </div>
       )}
-      <a className="small" href="#/logs">All logs</a>
+      <a className="small" href="#/settings/logs">All logs</a>
     </>
   );
 }

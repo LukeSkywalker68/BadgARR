@@ -5,32 +5,47 @@ import { api, useApp, useLoad } from "../state";
 import { Avatar, NeedUser, useSignOut } from "../App";
 import { AlertsSection } from "./Alerts";
 import { BackupsSection } from "./Backups";
+import { ConnectionsSection } from "./Connections";
+import { LogsSection } from "./Logs";
 import { TwoStepPanel } from "./TwoStep";
 import { PasswordPanel } from "./Password";
 import { THEMES, useTheme } from "../theme";
 import type { ProfileSummary, Server } from "../types";
 
-export type SettingsSection = "account" | "security" | "alerts" | "backups";
+export type SettingsSection = "account" | "security" | "connections" | "alerts" | "logs" | "backups";
 
 const SECTIONS: { id: SettingsSection; label: string; admin?: boolean }[] = [
   { id: "account", label: "Account" },
   { id: "security", label: "Security" },
+  { id: "connections", label: "Connections" },
   { id: "alerts", label: "Alerts" },
+  { id: "logs", label: "Logs" },
   { id: "backups", label: "Backups", admin: true },
 ];
 
-/** Settings: the account with the setup checklist, the signed-in browsers,
- * and alerts. #/account opens it too; Silo servers are under Connections. */
+/** What each section is for, under the page's title. */
+const ABOUT: Record<SettingsSection, string> = {
+  account: "Your account, how BadgARR looks in this browser, and what is left to set up.",
+  security: "Your password, two-step sign-in and the browsers signed in to your account.",
+  connections: "Your Silo servers and the services BadgARR works with. Nothing here needs Docker's settings.",
+  alerts: "Where your Silo servers' troubles reach you, and which ones do.",
+  logs: "What your Silo servers' plug-ins and this browser ran into. Keys, sign-in codes, sync links and email names are hidden.",
+  backups: "Copies of BadgARR's data, and bringing one back.",
+};
+
+/** Settings: the account with the setup checklist, sign-in, connections,
+ * alerts, logs and backups. #/account, #/connections, #/servers and #/logs
+ * open their sections too. */
 export function Settings({ section = "account" }: { section?: SettingsSection }) {
   const { me } = useApp();
   const shown = section;
-  if (!me.user) return <NeedUser what="see your settings" />;
+  if (!me.user) return <NeedUser what={section === "connections" ? "connect Silo servers and services" : section === "logs" ? "see logs" : "see your settings"} />;
   return (
     <>
       <div className="phead">
         <div className="grow">
           <h1>Settings</h1>
-          <p>Your account, how you sign in, the alerts your Silo servers send{me.user.isAdmin ? ", and backups" : ""}.</p>
+          <p>{ABOUT[shown]}</p>
         </div>
       </div>
       <nav className="stabs" aria-label="Settings sections">
@@ -42,7 +57,9 @@ export function Settings({ section = "account" }: { section?: SettingsSection })
       </nav>
       {shown === "account" && <AccountSection />}
       {shown === "security" && <SecuritySection />}
+      {shown === "connections" && <ConnectionsSection />}
       {shown === "alerts" && <AlertsSection />}
+      {shown === "logs" && <LogsSection />}
       {shown === "backups" && <BackupsSection />}
     </>
   );
@@ -148,8 +165,8 @@ function SetupChecklist() {
   const steps = [
     { done: profiles.length > 0, label: "Pick a badge pack", note: first?.packName, href: "#/" },
     { done: profiles.length > 0, label: "Make a profile", note: first && `${first.name} · ${first.badges} badge values`, href: "#/profiles" },
-    { done: servers.length > 0, label: "Connect a Silo server", note: servers.map((s) => s.name).join(", "), href: "#/connections" },
-    { done: !!synced, label: "First sync", note: synced?.report?.at && ago(synced.report.at), href: "#/logs" },
+    { done: servers.length > 0, label: "Connect a Silo server", note: servers.map((s) => s.name).join(", "), href: "#/settings/connections" },
+    { done: !!synced, label: "First sync", note: synced?.report?.at && ago(synced.report.at), href: "#/settings/logs" },
   ];
   const done = steps.filter((s) => s.done).length;
   const behind = servers.filter((s) => s.report?.plugin && newer(me.version, s.report.plugin));

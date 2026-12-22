@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { makeApi, errText } from "../shared/api";
-import { ago, until, plural } from "../shared/format";
+import { ago, until } from "../shared/format";
 import { Wordmark } from "../shared/Logo";
 import { Icon } from "../shared/icons";
 import { Poster, type PosterBadge } from "../shared/Poster";
+import { PlayerPage, TitleBadges, type AgeMark, type PlayerTitle } from "../shared/player";
+import type { RatingIcons } from "../site/types";
 import type { Current, CurrentBadge, Job, Status } from "./types";
 
 // Paths are relative: the page lives under /api/v2/plugin-content/plugins/<id>/.
@@ -153,7 +155,7 @@ export function PluginApp() {
         <a className="btn ghost sm" href="licenses" target="_blank" rel="noopener">Licences</a>
       </header>
       <p className="pintro muted">
-        Packs, profiles, badge size and rating badges are chosen on your BadgARR website. This page connects Silo to it and shows what Silo's posters show now.
+        Packs, profiles, badge size and rating badges are chosen on your BadgARR website. This page connects Silo to it and previews how your titles look.
       </p>
       {error && <div className="msg bad">{error}</div>}
       {note && <div className={"msg " + (note.bad ? "bad" : "ok")}>{note.text}</div>}
@@ -267,7 +269,7 @@ function webAddress(s: string | null): string {
 function SetOnceHint() {
   return (
     <p className="muted small" style={{ margin: "12px 0 0" }}>
-      Or set it up once: paste a <b>BadgARR key</b> (BadgARR › Silo servers) and a <b>Silo API key</b> in this plug-in's settings, and the page never asks again.
+      Or set it up once: paste a <b>BadgARR key</b> (BadgARR › Settings › Connections) and a <b>Silo API key</b> in this plug-in's settings, and the page never asks again.
     </p>
   );
 }
@@ -278,6 +280,14 @@ function BadgarrCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
   const pending = !!p && p.state === "pending";
   const [url, setUrl] = useState(() => webAddress(localStorage.getItem(URL_KEY)));
   const job = useJob(b.running ? b.job : "");
+  // Once BadgARR says its own address, a later pairing starts from that one,
+  // not from the one typed at first (the host's IP address, say).
+  useEffect(() => {
+    const own = b.badgarrName ? webAddress(b.badgarrUrl || "") : "";
+    if (!own) return;
+    localStorage.setItem(URL_KEY, own);
+    setUrl(own);
+  }, [b.badgarrName, b.badgarrUrl]);
   const pair = (e: React.FormEvent) => {
     e.preventDefault();
     const typed = webAddress(url.trim());
@@ -307,7 +317,7 @@ function BadgarrCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
         </CodeBox>
       ) : b.linked ? (
         <>
-          {b.ok && <div className="pok"><Icon name="check" />{b.source === "settings" ? "Connected to BadgARR with the BadgARR key" : "Paired with BadgARR"}{b.badgarrUrl ? <> at <b>{b.badgarrUrl.replace(/^https?:\/\//, "")}</b></> : null}</div>}
+          {b.ok && <div className="pok"><Icon name="check" />{b.source === "settings" ? "Connected to BadgARR with the BadgARR key" : "Paired with BadgARR"}{b.badgarrName ? <> at <b>{b.badgarrName}</b></> : null}</div>}
           {b.warning && <div className="rmsg warn" role="alert">{b.warning}</div>}
           <div className="facts pfacts">
             <div className="stat"><b>{b.server || "—"}</b><span>server in BadgARR</span></div>
@@ -324,6 +334,9 @@ function BadgarrCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
               <button className="btn ghost sm" disabled={busy === "unlink"} onClick={() => confirm("Unpair from BadgARR? Silo keeps the badges it has but stops getting changes.") && act("unlink", () => api.post("api/badgarr/unlink"), "Unpaired from BadgARR.")}>Unpair</button>
             )}
           </div>
+          {!b.badgarrName && b.ok && (
+            <p className="muted small" style={{ margin: "12px 0 0" }}>To show and open BadgARR's own address here, set it on BadgARR under <b>Settings › Connections › BadgARR's address</b>.</p>
+          )}
         </>
       ) : (
         <>
@@ -371,7 +384,27 @@ const SCORES: Record<string, string> = { rating_imdb: "8.4", rating_tmdb: "79%",
 type Title = {
   title: string; year?: number; kind: string; series?: string; image: string;
   badges?: Record<string, string>; ratings?: Record<string, number>;
+  /** Its page in the web player: the age rating, minutes, a series' counts and its scores (of 100) by source. */
+  rating?: string; runtime?: number; seasons?: number; episodes?: number;
+  scores?: Record<string, { score: number; votes?: number }>;
+  player?: { saved: boolean; icons: RatingIcons; age?: AgeMark };
+  iconsDir: string;
 };
+
+/** The look before BadgARR's Rating Icons are saved, or when it did not say. */
+const PLAIN = {
+  scale: 1.5, modes: {}, scales: {}, look: "row", titleBadges: "on", certifiedFreshAt: 75, verifiedHotAt: 90, mustSeeAt: 81, top250Style: "icon",
+} as unknown as RatingIcons;
+
+/** What a source's score of 100 is on its own scale, for those that do not count to 100. */
+const OUT_OF: Record<string, number> = { imdb: 10, tvdb: 10, letterboxd: 5, rogerebert: 4 };
+
+// The badge row of a title's page in the web player (webplayer.js): Silo's
+// badges in its settings' order. A combined badge stands for its parts, on
+// posters too. The age rating is one of the chips above the row.
+const ROW = ["resolution_hdr_audio", "resolution_hdr", "resolution", "hdr", "audio", "audio_channels", "video_codec", "container", "aspect_ratio",
+  "release_type", "edition", "original_language", "studio", "network", "show_status"];
+const PARTS: Record<string, string[]> = { resolution_hdr_audio: ["resolution_hdr", "resolution", "hdr", "audio"], resolution_hdr: ["resolution", "hdr"] };
 
 // Silo's names for a file's values, as the badge value keys spell them.
 const ALIASES: Record<string, Record<string, string>> = {
@@ -387,6 +420,48 @@ const norm = (s: string) => s.toLowerCase().replace(/\+/g, "plus").replace(/[^a-
 function valueImage(b: CurrentBadge, value: string) {
   const n = norm(value), alias = ALIASES[b.id]?.[n];
   return b.values.find((v) => norm(v.key) === n || (alias && v.key === alias));
+}
+
+/** covered are the parts of the combined badges that have an image for the title. */
+function covered(cur: Current, title: Title): Set<string> {
+  const out = new Set<string>();
+  for (const b of cur.badges) {
+    const value = title.badges?.[b.id];
+    if (PARTS[b.id] && b.enabled && !out.has(b.id) && value && valueImage(b, value)) PARTS[b.id].forEach((p) => out.add(p));
+  }
+  return out;
+}
+
+/** BadgARR's invisible image (2 by 120 pixels) hides a value on posters; in a row it would leave a gap. */
+const hideBlank = (e: React.SyntheticEvent<HTMLImageElement>) => {
+  const i = e.currentTarget;
+  if (i.naturalWidth <= 4 && i.naturalHeight >= i.naturalWidth * 20) i.style.display = "none";
+};
+
+/** PlayerPreview is the title's page in Silo's web player, as BadgARR dresses it. */
+function PlayerPreview({ cur, title, label }: { cur: Current; title: Title; label: string }) {
+  const ri = { ...PLAIN, ...title.player?.icons, modes: title.player?.icons.modes || {}, scales: title.player?.icons.scales || {} };
+  const sample: PlayerTitle = { title: label, scores: {}, votes: {} };
+  for (const [id, r] of Object.entries(title.scores || {})) {
+    sample.scores[id] = (r.score * (OUT_OF[id] || 100)) / 100;
+    if (r.votes) sample.votes[id] = r.votes;
+  }
+  const skip = covered(cur, title);
+  const seen = new Set<string>();
+  const row = ROW.flatMap((id) => {
+    const b = cur.badges.find((x) => x.id === id), value = title.badges?.[id];
+    if (!b || !value || skip.has(id) || !(b.enabled || ri.pageOnly?.includes(id))) return [];
+    const v = valueImage(b, value);
+    if (!v || seen.has(v.image)) return [];
+    seen.add(v.image);
+    return [<img key={id} src={v.image} alt={value} title={`${b.label}: ${value}`} onLoad={hideBlank} onError={(e) => (e.currentTarget.style.display = "none")} />];
+  });
+  const top = ri.titleBadges === "off" ? null : (
+    <TitleBadges ri={ri} year={title.year} rating={title.rating} mark={title.player?.age} runtime={title.runtime} seasons={title.seasons} episodes={title.episodes}>
+      {row.length ? row : null}
+    </TitleBadges>
+  );
+  return <PlayerPage ri={ri} dir={title.iconsDir} sample={sample} top={top} />;
 }
 
 /** scoreOf formats a title's score: IMDb out of 10, the others as a
@@ -446,12 +521,15 @@ function CurrentCard({ s }: { s: Status }) {
   }, [s.silo.ok, shuffle]);
   const badges: PosterBadge[] = [];
   if (cur) {
-    for (const b of cur.badges.filter((b) => b.enabled)) {
+    const parts = title ? covered(cur, title) : new Set<string>();
+    for (const b of cur.badges.filter((b) => b.enabled && !parts.has(b.id))) {
       if (title) {
         // The title's own value: its image, or Silo's text badge.
         const value = title.badges?.[b.id];
         if (!value) continue;
         const v = valueImage(b, value);
+        // Without an image for the title a combined badge leaves its parts to show.
+        if (!v && PARTS[b.id]) continue;
         badges.push({ key: b.id, image: v?.image, text: v ? b.label : value, position: b.position });
       } else if (b.values.length) {
         badges.push({ key: b.id, image: b.values[0].image, text: b.label, position: b.position });
@@ -467,7 +545,7 @@ function CurrentCard({ s }: { s: Status }) {
   return (
     <section className="panel">
       <div className="phd">
-        <h2>On Silo's posters now</h2>
+        <h2>How your titles look</h2>
         {cur && <span className="sub">{cur.images} of {cur.imageLimit} badge images in Silo's library · size {Math.round((cur.level || 1) * 100)}%</span>}
       </div>
       {!s.silo.ok ? (
@@ -482,37 +560,24 @@ function CurrentCard({ s }: { s: Status }) {
       ) : (
         <div className="pnow">
           <div className="pposter">
+            <h3 className="pview">Poster</h3>
             <Poster badges={badges} level={cur.level} preset={cur.preset} width={200} title={label} image={title?.image} />
             <div className="pptitle">
-              <span title={label}>{label}</span>
+              {!title && <span>{label}</span>}
               <button className="btn ghost sm" onClick={() => shuffle(title?.title)} disabled={shuffling} title="Show another title from Silo"><Icon name="sync" />Shuffle</button>
             </div>
           </div>
-          <div className="plist">
-            {cur.badges.filter((b) => b.enabled || b.values.length).map((b) => (
-              <div className="pbadge" key={b.id}>
-                <div className="pbh"><b>{b.label}</b><span className={"pill-s " + (b.enabled ? "ok" : "")}>{b.enabled ? "On" : "Off"}</span><span className="muted small">{b.values.length ? plural(b.values.length, "image") : "Silo's own text badges"}</span></div>
-                {b.values.length > 0 && (
-                  <div className="ptiles">
-                    {b.values.map((v) => (
-                      <span className="ptile" key={v.key} title={v.key}><img src={v.image} alt={v.key} loading="lazy" /><i>{v.key}</i></span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-            {cur.ratings.some((r) => r.enabled) && (
-              <div className="pbadge">
-                <div className="pbh"><b>Rating badges</b></div>
-                <div className="ptiles">
-                  {cur.ratings.filter((r) => r.enabled).map((r) => (
-                    <span className="ptile" key={r.id} title={r.label}>{r.image ? <img src={r.image} alt={r.label} /> : <span className="ttag" style={{ background: "#2a2735" }}>{r.label}</span>}<i>{r.label.replace(/ \(.*\)$/, "")}</i></span>
-                  ))}
-                </div>
-              </div>
-            )}
-            {!cur.badges.some((b) => b.enabled || b.values.length) && !cur.ratings.some((r) => r.enabled) && <p className="muted">Silo shows no poster badges yet.</p>}
-          </div>
+          {title && (
+            <div className="pplayer">
+              <h3 className="pview">Web player</h3>
+              <PlayerPreview cur={cur} title={title} label={label} />
+              <p className="muted small" style={{ margin: 0 }}>
+                {!title.player
+                  ? "The usual look: BadgARR did not say which one you chose. It needs the BadgARR website of this plug-in's version."
+                  : <>The look you chose under <b>Rating Icons</b> on BadgARR{title.player.saved ? "" : " (not saved there yet: these are the defaults)"}. It shows in Silo's web player when you open it through BadgARR or with BadgARR's add-on.</>}
+              </p>
+            </div>
+          )}
         </div>
       )}
     </section>

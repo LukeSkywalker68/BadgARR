@@ -8,11 +8,8 @@ import { NeedUser } from "../App";
 import { svgToPng } from "../svg";
 import { artSrc, fallback, useArtRedraw } from "../art";
 import type { Assignment, Kit, Look, Profile, ProfileSummary, RatingIcons, RatingIconsState, Server } from "../types";
-import { AGE_BOARDS, AGE_CREDITS, AGE_KIT_URL, ageBoard, ageBoardMarks, ageMarkStyle, ageSampleMark, type AgeMarkPic } from "../ageRatings";
-import ebertUp from "../../assets/ratings/rogerebert-up.svg";
-import ebertDown from "../../assets/ratings/rogerebert-down.svg";
-import ebertAltUp from "../../assets/ratings/rogerebert-mdblist-up.png";
-import ebertAltDown from "../../assets/ratings/rogerebert-mdblist-down.png";
+import { AGE_BOARDS, AGE_CREDITS, AGE_KIT_URL, ageBoard, ageBoardMarks, ageSampleMark, type AgeMarkPic } from "../ageRatings";
+import { ageMarkStyle, badgeScales, modeOf, MODES, PlayerPage, scaleKey, scaleOf, scoreText, SOURCES, TitleBadges, votesText, type Mode, type PlayerTitle } from "../../shared/player";
 
 // One set of rating icons for all the user's Silo servers: Silo's poster
 // rating badges (every Silo app, set by the plug-in) and the settings of
@@ -23,29 +20,8 @@ const USERSCRIPT = "https://raw.githubusercontent.com/jonatronnn/silo-rating-ico
 const USERSCRIPT_HOME = "https://github.com/jonatronnn/silo-rating-icons";
 const EXTRA_RATINGS = "https://github.com/jonatronnn/silo-extra-ratings";
 
-type Mode = "logo" | "mdblist" | "text" | "hide";
-const MODES: [Mode, string][] = [["logo", "Official"], ["mdblist", "Alternative"], ["text", "Text"], ["hide", "Hidden"]];
-
-/** The sources, with Silo's text mark, the poster badge they set (if any) and their icon files.
- * local: not in Silo Rating Icons; BadgARR's own web player script draws its icons (Roger Ebert: a solid
- * gold thumb on a black badge with a gold ring, or MDBList's thumbs). */
-const SOURCES: { id: string; name: string; mark: string; badge?: string; logo: string; alt: string; local?: boolean }[] = [
-  { id: "imdb", name: "IMDb", mark: "IMDb", badge: "rating_imdb", logo: "imdb.svg", alt: "mdblist/imdb.svg" },
-  { id: "tmdb", name: "TMDB", mark: "TMDB", badge: "rating_tmdb", logo: "tmdb.svg", alt: "mdblist/tmdb.svg" },
-  { id: "rt_critic", name: "Rotten Tomatoes critics", mark: "RT", badge: "rating_rt", logo: "rt_fresh.png", alt: "mdblist/rotten-tomatoes.svg" },
-  { id: "rt_audience", name: "Rotten Tomatoes audience", mark: "RT Audience", badge: "rating_rt_audience", logo: "rt_audience_fresh.svg", alt: "mdblist/popcorn.svg" },
-  { id: "metacritic", name: "Metacritic", mark: "Metacritic", logo: "metacritic.svg", alt: "mdblist/metacritic.svg" },
-  { id: "letterboxd", name: "Letterboxd", mark: "Letterboxd", logo: "letterboxd.png", alt: "mdblist/letterboxd.svg" },
-  { id: "trakt", name: "Trakt", mark: "Trakt", logo: "trakt.svg", alt: "mdblist/trakt.svg" },
-  { id: "tvdb", name: "TheTVDB", mark: "TVDB", logo: "tvdb.svg", alt: "mdblist/tvdb.svg" },
-  { id: "rogerebert", name: "Roger Ebert", mark: "Roger Ebert", logo: ebertUp, alt: ebertAltUp, local: true },
-];
-// The userscript's own sizes for official logos that look large beside the round icons.
-const DEFAULT_SCALES: Record<string, number> = { imdb: 0.9, tmdb: 0.9, letterboxd: 0.8 };
-const FRESH_AT = 60;
-
 /** Two made-up titles for the preview: one well liked, one not, each score on its site's own scale. */
-const SAMPLES: { title: string; scores: Record<string, number>; votes: Record<string, number>; rank?: number }[] = [
+const SAMPLES: PlayerTitle[] = [
   {
     title: "Northern Lights (2025)", rank: 43,
     scores: { imdb: 8.5, tmdb: 82, rt_critic: 93, rt_audience: 95, metacritic: 84, letterboxd: 4.2, trakt: 86, tvdb: 8.4, rogerebert: 3.5 },
@@ -57,41 +33,6 @@ const SAMPLES: { title: string; scores: Record<string, number>; votes: Record<st
     votes: { imdb: 18300, tmdb: 392, rt_critic: 61, rt_audience: 1000, metacritic: 21, letterboxd: 9100, trakt: 240 },
   },
 ];
-
-function scoreText(id: string, v: number) {
-  if (id === "imdb" || id === "tvdb" || id === "letterboxd" || id === "rogerebert") return v.toFixed(1);
-  if (id === "metacritic") return String(Math.round(v));
-  return `${Math.round(v)}%`;
-}
-
-const modeOf = (ri: RatingIcons, id: string): Mode => (ri.modes[id] as Mode) || "logo";
-const scaleKey = (id: string, mode: Mode) => (id !== "top250" && mode === "mdblist" ? id + "@alt" : id);
-function scaleOf(ri: RatingIcons, id: string, mode: Mode) {
-  const k = ri.scales[scaleKey(id, mode)];
-  if (k > 0) return k;
-  return mode === "logo" ? DEFAULT_SCALES[id] || 1 : 1;
-}
-
-/** iconURL is the picture a source shows for a score: Roger Ebert's thumb is up from 3 stars of 4. */
-function iconURL(ri: RatingIcons, dir: string, id: string, mode: Mode, score: number) {
-  if (id === "rogerebert") return mode === "mdblist" ? (score >= 3 ? ebertAltUp : ebertAltDown) : score >= 3 ? ebertUp : ebertDown;
-  return dir + iconFile(ri, id, mode, score);
-}
-
-/** iconFile is the picture a source shows for a score, the way the userscript picks it. */
-function iconFile(ri: RatingIcons, id: string, mode: Mode, score: number) {
-  const s = SOURCES.find((x) => x.id === id)!;
-  const alt = mode === "mdblist";
-  if (id === "rt_critic") {
-    if (ri.certifiedFresh && score >= ri.certifiedFreshAt) return alt ? "mdblist/certified-fresh.svg" : "rt_certified.svg";
-    if (score < FRESH_AT) return alt ? "mdblist/rotten.svg" : "rt_rotten.png";
-  }
-  if (id === "rt_audience") {
-    if (ri.verifiedHot && score >= ri.verifiedHotAt) return alt ? "mdblist/popcorn-hot.svg" : "rt_verified_hot.svg";
-    if (score < FRESH_AT) return "rt_audience_rotten.svg"; // the alternatives have no spilled popcorn
-  }
-  return alt ? s.alt : s.logo;
-}
 
 export function RatingIconsPage() {
   const { me } = useApp();
@@ -179,8 +120,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
   const look = ri.look === "reception" ? "reception" : "row";
   const titleBadges = ri.titleBadges !== "off";
   const pageOnly = (ri.pageOnly || []).filter((b) => b === "studio" || b === "network");
-  const badgeSize = ri.badgeSize && ri.badgeSize >= 0.8 && ri.badgeSize <= 2 ? ri.badgeSize : 1;
-  const chipSize = ri.chipSize && ri.chipSize >= 0.8 && ri.chipSize <= 2 ? ri.chipSize : badgeSize;
+  const { badge: badgeSize, chip: chipSize } = badgeScales(ri);
   const board = ageBoard(ri.ageBoard);
   const fromCommons = AGE_BOARDS.filter((b) => b.from);
   const posterBadges = iconPosterBadges(ri, dir, kit, (badge) => {
@@ -253,7 +193,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
                     {[board, ...AGE_BOARDS.filter((b) => b.id !== board.id)].map((b) => (
                       <div key={b.id} className="ri-board">
                         <span className="ri-board-t"><b>{b.country}</b><span>{b.systems.map((s) => s.name).join(", ")}</span></span>
-                        <span className="ri-marks">
+                        <span className="ri-agemarks">
                           {ageBoardMarks(b).map((m) => <img key={m.key} src={m.src} alt={m.label} title={m.title} style={ageMarkStyle(m, "18px")} />)}
                         </span>
                       </div>
@@ -309,8 +249,8 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
               <div className="ri-rows">
                 {SAMPLES.map((t, i) => {
                   // The title page badges, on the first title, at the size chosen.
-                  const top = i === 0 && titleBadges ? <TitleBadgesPreview size={badgeSize} chipSize={chipSize} imgs={titleImgs} mark={ageSampleMark(board)} /> : null;
-                  return look === "reception" ? <ReceptionPreview key={t.title} ri={ri} dir={dir} sample={t} top={top} /> : <PreviewRow key={t.title} ri={ri} dir={dir} sample={t} top={top} />;
+                  const top = i === 0 && titleBadges ? <TitleBadgesPreview ri={ri} imgs={titleImgs} mark={ageSampleMark(board)} /> : null;
+                  return <PlayerPage key={t.title} ri={ri} dir={dir} sample={t} top={top} />;
                 })}
                 <p className="muted small" style={{ margin: 0 }}>
                   {look === "reception"
@@ -518,105 +458,6 @@ function BadgeRow({ label, sub, on, at, unit, img, onToggle, onAt }: {
   );
 }
 
-function PreviewRow({ ri, dir, sample, top }: { ri: RatingIcons; dir: string; sample: (typeof SAMPLES)[number]; top?: React.ReactNode }) {
-  const base = 14;
-  return (
-    <div className="ri-row">
-      <b>{sample.title}</b>
-      {top}
-      <div className="ri-marks">
-        {SOURCES.map((s) => {
-          const mode = modeOf(ri, s.id);
-          const v = sample.scores[s.id];
-          if (mode === "hide" || v == null) return null;
-          const h = Math.round(base * ri.scale * scaleOf(ri, s.id, mode));
-          return (
-            <span className="ri-m" key={s.id}>
-              {mode === "text" ? <span className="ri-mark">{s.mark}</span> : <img src={iconURL(ri, dir, s.id, mode, v)} alt={s.name} style={{ height: h }} />}
-              <span>{scoreText(s.id, v)}</span>
-              {s.id === "imdb" && ri.top250 && sample.rank && <Top250 ri={ri} rank={sample.rank} h={Math.round(base * ri.scale * 0.9 * (ri.scales.top250 || 1))} />}
-              {s.id === "metacritic" && ri.mustSee && v >= ri.mustSeeAt && <img src={dir + "metacritic_must_see.png"} alt="Must-See" style={{ height: h }} />}
-            </span>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-/** receptionText is a score the way the Reception look shows it: the number, then its scale. */
-function receptionText(id: string, v: number): [string, string] {
-  if (id === "imdb" || id === "tvdb") return [v.toFixed(1), "/10"];
-  if (id === "letterboxd") return [v.toFixed(1), "/5"];
-  if (id === "rogerebert") return [v.toFixed(1), "/4"];
-  if (id === "rt_critic" || id === "rt_audience" || id === "trakt") return [String(Math.round(v)), "%"];
-  return [String(Math.round(v)), "/100"];
-}
-
-function votesText(n: number) {
-  const short = (v: number) => v.toFixed(1).replace(/\.0$/, "");
-  if (n >= 1e6) return short(n / 1e6) + "M votes";
-  if (n >= 1e3) return short(n / 1e3) + "K votes";
-  return `${n} ${n === 1 ? "vote" : "votes"}`;
-}
-
-/** ReceptionPreview is a title page with the Reception look (webplayer/reception.js draws the real one). */
-function ReceptionPreview({ ri, dir, sample, top }: { ri: RatingIcons; dir: string; sample: (typeof SAMPLES)[number]; top?: React.ReactNode }) {
-  const base = 14; // as the web player: icons and scores 14px times the overall size
-  // The awards line: the IMDb Top 250 rank and Metacritic's Must-See, each with its source's mark.
-  const rank = !!(ri.top250 && sample.rank && modeOf(ri, "imdb") !== "hide");
-  const meta = modeOf(ri, "metacritic");
-  const mustSee = ri.mustSee && meta !== "hide" && sample.scores.metacritic != null && sample.scores.metacritic >= ri.mustSeeAt;
-  const award = (id: string, name: string) => {
-    const mode = modeOf(ri, id);
-    const src = SOURCES.find((x) => x.id === id)!;
-    return mode === "text" ? <span className="rcp-mark">{name}</span> : <img src={dir + (mode === "mdblist" ? src.alt : src.logo)} alt={name} style={{ height: Math.round(10 * ri.scale) }} />;
-  };
-  return (
-    <div className="ri-row rcp">
-      <b>{sample.title}</b>
-      {top}
-      <div className="rcp-h">Reception</div>
-      <div className="rcp-list">
-        {SOURCES.map((s) => {
-          const mode = modeOf(ri, s.id);
-          const v = sample.scores[s.id];
-          if (mode === "hide" || v == null) return null;
-          const [num, unit] = receptionText(s.id, v);
-          const h = Math.round(base * ri.scale * scaleOf(ri, s.id, mode));
-          const votes = sample.votes[s.id];
-          return (
-            <div className="rcp-r" key={s.id} title={s.name}>
-              <div className="rcp-top">
-                {mode === "text" ? <span className="rcp-mark">{s.mark}</span> : <img src={iconURL(ri, dir, s.id, mode, v)} alt={s.name} style={{ height: h }} />}
-                <span className="rcp-score" style={{ fontSize: base * ri.scale }}>{num}<small style={{ fontSize: 7.5 * ri.scale }}>{unit}</small></span>
-              </div>
-              {votes ? <span className="rcp-votes">{votesText(votes)}</span> : null}
-            </div>
-          );
-        })}
-      </div>
-      {(rank || mustSee) && (
-        <div className="rcp-awards">
-          {rank && (
-            <div className="rcp-rank">
-              {award("imdb", "IMDb")}
-              <b>#{sample.rank}</b>
-              <span>Top 250</span>
-            </div>
-          )}
-          {mustSee && (
-            <div className="rcp-rank">
-              {award("metacritic", "Metacritic")}
-              <b>Must-See</b>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
 /** ExtraRatings says whether this BadgARR looks up IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt and Roger Ebert scores. */
 function ExtraRatings({ scores }: { scores?: RatingIconsState["scores"] }) {
   const on = !!scores?.on;
@@ -629,14 +470,14 @@ function ExtraRatings({ scores }: { scores?: RatingIconsState["scores"] }) {
       </div>
       {!on ? (
         <p className="muted small" style={{ margin: 0 }}>
-          IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt and Roger Ebert scores for your Silo servers, looked up through MDBList. Off on this BadgARR: its owner turns them on with
-          a free MDBList API key in <code>MDBLIST_API_KEY</code> on BadgARR's Docker container.
+          IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt and Roger Ebert scores for your Silo servers, looked up through MDBList. Off on this BadgARR: its admin turns them on with
+          a free MDBList API key under <a href="#/settings/connections">Settings › Connections</a>.
         </p>
       ) : mine ? (
         <>
           <p className="muted small" style={{ margin: "0 0 8px" }}>
             On: the BadgARR plug-in gives your Silo servers IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt and Roger Ebert scores.{" "}
-            {scores?.trakt ? "Trakt's come from Trakt itself." : <>Trakt's come from MDBList's copy; set <code>TRAKT_CLIENT_ID</code> for Trakt's own.</>}
+            {scores?.trakt ? "Trakt's come from Trakt itself." : <>Trakt's come from MDBList's copy; connect Trakt under <a href="#/settings/connections">Settings › Connections</a> for its own.</>}
           </p>
           {scores?.traktProblem && <div className="msg bad" style={{ margin: "0 0 8px" }}>Trakt: {scores.traktProblem}. Trakt's scores fall back to MDBList's copy until it answers.</div>}
           <ol className="steps">
@@ -648,8 +489,8 @@ function ExtraRatings({ scores }: { scores?: RatingIconsState["scores"] }) {
             <li>In Silo, open <b>Admin › Settings › Library &amp; Metadata</b> and, under <b>Ratings</b>, tick Rotten Tomatoes (critics and audience), Metacritic, Letterboxd, Trakt and Roger Ebert. IMDb always shows.</li>
             <li>Run Silo's <b>Bulk Metadata Enrichment</b> task (Admin › Scheduled Tasks), or wait for its hourly run.</li>
             <li>
-              Titles Silo already has scores for are not asked again by that task, so a source added later (such as Trakt's own after{" "}
-              <code>TRAKT_CLIENT_ID</code> is set) reaches them only when Silo asks again. The Logs page notes each time Silo asks.
+              Titles Silo already has scores for are not asked again by that task, so a source added later (such as Trakt's own after
+              you connect Trakt) reaches them only when Silo asks again. Settings › Logs notes each time Silo asks.
             </li>
           </ol>
           <RatingsCheck />
@@ -758,16 +599,6 @@ function RatingsCheck() {
   );
 }
 
-function Top250({ ri, rank, h }: { ri: RatingIcons; rank: number; h: number }) {
-  if (ri.top250Style === "badge") return <span className="ri-top" style={{ height: h, fontSize: h * 0.62 }}>#{rank}</span>;
-  return (
-    <>
-      <span className="ri-top" style={{ height: h, fontSize: h * 0.5 }}>Top 250</span>
-      <span>#{rank}</span>
-    </>
-  );
-}
-
 /** The badges the title page preview shows: the age rating, then a row like
  * the web player's, from the profile of the user's first Silo server (or
  * their first profile). */
@@ -812,28 +643,13 @@ function useTitleImages(): TitleImages | null {
   return imgs;
 }
 
-const CalIcon = () => (
-  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
-);
-const ClockIcon = () => (
-  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
-);
-
-/** TitleBadgesPreview is the title page badges as the web player draws
- * them (webplayer.js): Silo's chips are about 26px tall at 1x. */
-function TitleBadgesPreview({ size, chipSize, imgs, mark }: { size: number; chipSize: number; imgs: TitleImages | null; mark?: AgeMarkPic }) {
+/** TitleBadgesPreview is the made-up titles' badges, with the images of the user's own profile. */
+function TitleBadgesPreview({ ri, imgs, mark }: { ri: RatingIcons; imgs: TitleImages | null; mark?: AgeMarkPic }) {
   useArtRedraw();
   const img = (a: Assignment) => <img key={a.target} src={artSrc(a, imgs?.look)} onError={fallback(a.imageData || a.imageURL)} alt={a.name} title={a.name} />;
   return (
-    <div className="tb" style={{ "--bgr-h": Math.round(26 * size) + "px", "--bgr-ch": Math.round(26 * chipSize) + "px" } as React.CSSProperties}>
-      <div className="tb-line tb-chips">
-        <span className="tb-chip"><CalIcon />2025</span>
-        {mark ? <img src={mark.src} alt={mark.label} title={mark.title} style={ageMarkStyle(mark, "var(--bgr-h)")} /> : <span className="tb-chip">PG-13</span>}
-        <span className="tb-chip"><ClockIcon />2H 4M</span>
-      </div>
-      <div className="tb-line">
-        {imgs?.row.length ? imgs.row.map(img) : ["4K", "Atmos", "5.1", "HEVC", "MKV"].map((t) => <span className="tb-chip" key={t}>{t}</span>)}
-      </div>
-    </div>
+    <TitleBadges ri={ri} year={2025} rating="PG-13" mark={mark} runtime={124}>
+      {imgs?.row.length ? imgs.row.map(img) : ["4K", "Atmos", "5.1", "HEVC", "MKV"].map((t) => <span className="tb-chip" key={t}>{t}</span>)}
+    </TitleBadges>
   );
 }

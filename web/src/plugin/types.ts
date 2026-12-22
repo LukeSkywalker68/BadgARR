@@ -20,7 +20,10 @@ export type Status = {
     server?: string;
     profile?: string;
     locked: boolean;
+    /** To open BadgARR; empty when only its host's public IP address is known. */
     badgarrUrl?: string;
+    /** Its address as shown, never an IP address: empty when it has no name. */
+    badgarrName?: string;
     lastCheck?: string;
     lastApplied?: string;
     nextCheck?: string;

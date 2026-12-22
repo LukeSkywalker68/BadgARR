@@ -42,30 +42,39 @@ var oauthHTTP = &http.Client{Timeout: 20 * time.Second}
 var errNoProvider = errors.New("that sign-in method is not set up on this server")
 
 func (a *App) provider(ctx context.Context, name string) (*oauthProvider, error) {
+	c := a.conf()
 	switch name {
 	case "github":
-		if !a.cfg.HasGitHub() {
+		if !c.HasGitHub() {
 			return nil, errNoProvider
 		}
-		return &oauthProvider{
-			name: "github", ident: "github", authURL: "https://github.com/login/oauth/authorize", tokenURL: "https://github.com/login/oauth/access_token",
-			clientID: a.cfg.GitHubID, secret: a.cfg.GitHubSecret, scope: "read:user user:email", profile: githubProfile,
-		}, nil
+		return githubOAuth(c), nil
 	case "google":
-		if !a.cfg.HasGoogle() {
+		if !c.HasGoogle() {
 			return nil, errNoProvider
 		}
-		return &oauthProvider{
-			name: "google", ident: "google", authURL: "https://accounts.google.com/o/oauth2/v2/auth", tokenURL: "https://oauth2.googleapis.com/token",
-			clientID: a.cfg.GoogleID, secret: a.cfg.GoogleSecret, scope: "openid email profile", profile: googleProfile,
-		}, nil
+		return googleOAuth(c), nil
 	case "oidc":
-		if !a.cfg.HasOIDC() {
+		if !c.HasOIDC() {
 			return nil, errNoProvider
 		}
-		return a.oidcProvider(ctx)
+		return a.oidcProvider(ctx, c)
 	}
 	return nil, errNoProvider
+}
+
+func githubOAuth(c *Config) *oauthProvider {
+	return &oauthProvider{
+		name: "github", ident: "github", authURL: "https://github.com/login/oauth/authorize", tokenURL: "https://github.com/login/oauth/access_token",
+		clientID: c.GitHubID, secret: c.GitHubSecret, scope: "read:user user:email", profile: githubProfile,
+	}
+}
+
+func googleOAuth(c *Config) *oauthProvider {
+	return &oauthProvider{
+		name: "google", ident: "google", authURL: "https://accounts.google.com/o/oauth2/v2/auth", tokenURL: "https://oauth2.googleapis.com/token",
+		clientID: c.GoogleID, secret: c.GoogleSecret, scope: "openid email profile", profile: googleProfile,
+	}
 }
 
 // callbackURL is where GitHub or Google send the browser back to. It must
@@ -163,7 +172,8 @@ func (a *App) oauthCallback(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/#/", http.StatusFound)
 }
 
-func exchangeCode(ctx context.Context, p *oauthProvider, code, verifier, redirect string) (string, error) {
+// tokenRequest asks a provider to exchange a sign-in's code.
+func tokenRequest(ctx context.Context, p *oauthProvider, code, verifier, redirect string) (*http.Request, error) {
 	form := url.Values{
 		"client_id": {p.clientID}, "code": {code},
 		"redirect_uri": {redirect}, "grant_type": {"authorization_code"}, "code_verifier": {verifier},
@@ -173,7 +183,7 @@ func exchangeCode(ctx context.Context, p *oauthProvider, code, verifier, redirec
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.tokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if p.secret != "" && p.basic {
 		// RFC 6749 2.3.1: the id and secret are form-encoded first.
@@ -181,6 +191,53 @@ func exchangeCode(ctx context.Context, p *oauthProvider, code, verifier, redirec
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
+	return req, nil
+}
+
+func errClientRefused(host string) error {
+	return fmt.Errorf("%s does not accept the client ID and secret; copy both again", host)
+}
+
+// checkClient tells a wrong client id or secret from right ones without
+// anybody signing in: it asks the provider to exchange a made-up code. A
+// provider that knows the client refuses the code; one that does not
+// refuses the client.
+func checkClient(ctx context.Context, p *oauthProvider, redirect string) error {
+	req, err := tokenRequest(ctx, p, "badgarr-setup-check", randomToken(), redirect)
+	if err != nil {
+		return err
+	}
+	resp, err := oauthHTTP.Do(req)
+	if err != nil {
+		return fmt.Errorf("could not reach %s: %s", req.URL.Host, plainNetError(err))
+	}
+	defer resp.Body.Close()
+	var out struct {
+		Error string `json:"error"`
+	}
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	_ = json.Unmarshal(data, &out)
+	switch out.Error {
+	case "invalid_client", "unauthorized_client", "incorrect_client_credentials":
+		return errClientRefused(req.URL.Host)
+	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		return errClientRefused(req.URL.Host)
+	}
+	if p.name == "github" && resp.StatusCode == http.StatusNotFound {
+		return errors.New("GitHub knows no OAuth app with that client ID")
+	}
+	if resp.StatusCode >= 500 {
+		return fmt.Errorf("%s answered %d; try again in a moment", req.URL.Host, resp.StatusCode)
+	}
+	return nil
+}
+
+func exchangeCode(ctx context.Context, p *oauthProvider, code, verifier, redirect string) (string, error) {
+	req, err := tokenRequest(ctx, p, code, verifier, redirect)
+	if err != nil {
+		return "", err
+	}
 	var out struct {
 		AccessToken string `json:"access_token"`
 		Error       string `json:"error"`

@@ -279,7 +279,7 @@ function QuickStart() {
 function SiloBanner({ show }: { show: Showcase }) {
   const { me } = useApp();
   const { items, fromSilo, pack, data } = show;
-  let cta = { href: "#/servers", label: "Connect a Silo server" };
+  let cta = { href: "#/settings/connections", label: "Connect a Silo server" };
   if (!me.user) cta = { href: "#/signin", label: "Sign in to connect Silo" };
   else if (fromSilo) cta = { href: "#/profiles", label: "Open your profiles" };
   const servers = [...new Set(items.map((i) => i.server).filter(Boolean))].join(", ");

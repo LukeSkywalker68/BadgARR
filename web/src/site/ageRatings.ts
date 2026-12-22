@@ -2,6 +2,7 @@
 // chip (agerating.go, webplayer.js), from age-rating-kit and Wikimedia
 // Commons: see src/assets/agerating/NOTICE. Every country's marks are used;
 // the user picks the country put first for a rating several share.
+import type { AgeMark } from "../shared/player";
 import data from "../assets/agerating/boards.json";
 
 // A mark is an SVG, or a small PNG where the Commons SVG is too heavy.
@@ -17,7 +18,7 @@ export type AgeCode = { code: string; label: string; description: string; aliase
 export type AgeSystem = { id: string; name: string; aliases: string[]; codes: AgeCode[] };
 /** from: where the board's marks come from when not age-rating-kit (the Philippines' and South Korea's: Wikimedia Commons). */
 export type AgeBoard = { id: string; country: string; sample: string; credit?: string; from?: string; languages: string[]; systems: AgeSystem[] };
-export type AgeMarkPic = { key: string; src: string; label: string; title: string; ratio?: number; plate?: boolean };
+export type AgeMarkPic = AgeMark & { key: string };
 
 export const AGE_BOARDS = data.boards as AgeBoard[];
 export const DEFAULT_AGE_BOARD = "us";
@@ -50,13 +51,6 @@ export function ageBoardMarks(b: AgeBoard): AgeMarkPic[] {
     }
   }
   return out;
-}
-
-/** ageMarkStyle crops a mark to itself, at the height h (a CSS length). */
-export function ageMarkStyle(m: AgeMarkPic, h: string): React.CSSProperties | undefined {
-  const plate = m.plate ? { background: "#fff", borderRadius: "50%" } : {};
-  if (m.ratio) return { width: `calc(${h} * ${m.ratio})`, objectFit: "cover", objectPosition: "left center", ...plate };
-  return m.plate ? plate : undefined;
 }
 
 /** ageSampleMark is the mark the preview shows for a board (PG-13 for the US). */

@@ -181,7 +181,7 @@ func (p *pairer) Start(ctx context.Context, rawURL string) (PairState, error) {
 	defer cancel()
 	resp, data, err := p.post(sctx, base+"/pair/start", body)
 	if err != nil {
-		return PairState{}, fmt.Errorf("cannot reach BadgARR at %s: %v", base, netErr(err))
+		return PairState{}, fmt.Errorf("cannot reach BadgARR at %s: %v", base, siteErr(err))
 	}
 	switch {
 	case resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusCreated:

@@ -90,9 +90,9 @@ func TestConnectionTests(t *testing.T) {
 			t.Errorf("%s %s: %d, want %d", c.method, c.path, st, c.want)
 		}
 	}
-	// A key in Docker's settings wins over one saved here.
+	// A key saved here wins over one in Docker's settings.
 	h.app.cfg.MDBListKey = "from-docker"
-	if _, out := h.do(owner, "PUT", "/api/connections/mdblist", `{"key":"mdb-key"}`, true); !strings.Contains(fmt.Sprint(out["message"]), "Docker's MDBLIST_API_KEY is set") {
+	if _, out := h.do(owner, "PUT", "/api/connections/mdblist", `{"key":"mdb-key"}`, true); !strings.Contains(fmt.Sprint(out["message"]), "used instead of Docker's MDBLIST_API_KEY") {
 		t.Errorf("Docker's key: %v", out)
 	}
 }

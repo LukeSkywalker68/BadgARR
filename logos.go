@@ -68,7 +68,7 @@ func (a *App) tmdbGetWith(ctx context.Context, key, path string, q url.Values, i
 	case resp.StatusCode == http.StatusNotFound:
 		return errTMDBNotFound
 	case resp.StatusCode == http.StatusUnauthorized:
-		return errors.New("TMDB refused the TMDB_API_KEY")
+		return errors.New("TMDB refused its key (Settings › Connections, or TMDB_API_KEY in Docker)")
 	case resp.StatusCode != http.StatusOK:
 		return fmt.Errorf("TMDB answered %d", resp.StatusCode)
 	}
@@ -127,7 +127,7 @@ func (a *App) findLogo(ctx context.Context, badge, name, id string) (string, err
 // GET /api/logo?badge=studio|network&name=…&tmdb=…: {"image": address}.
 func (a *App) logo(w http.ResponseWriter, r *http.Request, u *User) {
 	if a.tmdbKey(r.Context()) == "" {
-		writeError(w, http.StatusNotImplemented, errors.New("no logo service is set up: an admin adds a TMDB key under Connections (or TMDB_API_KEY in Docker)"))
+		writeError(w, http.StatusNotImplemented, errors.New("no logo service is set up: an admin adds a TMDB key under Settings › Connections (or TMDB_API_KEY in Docker)"))
 		return
 	}
 	q := r.URL.Query()

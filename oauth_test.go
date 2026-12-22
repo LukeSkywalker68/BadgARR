@@ -40,7 +40,7 @@ type fakeGrant struct {
 	used                          bool
 }
 
-var fakeClients = map[string][2]string{"github": {"gh-id", "gh-secret"}, "google": {"g-id", "g-secret"}}
+var fakeClients = map[string][2]string{"github": {"gh-id", "gh-secret"}, "google": {"g-id.apps.googleusercontent.com", "g-secret"}}
 
 func newFakeOAuth(t *testing.T) *fakeOAuth {
 	f := &fakeOAuth{t: t, codes: map[string]*fakeGrant{}, tokens: map[string]string{}}
@@ -115,14 +115,19 @@ func (f *fakeOAuth) token(w http.ResponseWriter, r *http.Request, provider strin
 	sum := sha256.Sum256([]byte(q.Get("code_verifier")))
 	client := fakeClients[provider]
 	switch {
+	case q.Get("client_id") != client[0] || q.Get("client_secret") != client[1]:
+		code := "incorrect_client_credentials" // GitHub: a 200
+		if provider == "google" {
+			code = "invalid_client"
+			w.WriteHeader(http.StatusUnauthorized)
+		}
+		json.NewEncoder(w).Encode(map[string]string{"error": code})
 	case g == nil || g.provider != provider:
 		refuse("unknown code")
 	case g.used:
 		refuse("code used before")
 	case q.Get("grant_type") != "authorization_code":
 		refuse("grant_type " + q.Get("grant_type"))
-	case q.Get("client_id") != client[0] || q.Get("client_secret") != client[1]:
-		refuse("wrong client")
 	case q.Get("redirect_uri") != g.redirect:
 		refuse("redirect_uri " + q.Get("redirect_uri") + " is not " + g.redirect)
 	case base64.RawURLEncoding.EncodeToString(sum[:]) != g.challenge:

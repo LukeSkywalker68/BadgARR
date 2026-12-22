@@ -57,9 +57,9 @@ services:
     network_mode: ${BADGARR_NETWORK_MODE:-bridge}
     ports:
       - "${BADGARR_PORT:-7979}:7979"
-      # Silo through BadgARR, with the rating icons (only when BADGARR_SILO_URL is set).
+      # Silo through BadgARR, with the rating icons (only once BadgARR has Silo's address).
       - "${BADGARR_SILO_PROXY_PORT:-7980}:7980"
-    # Lets BADGARR_SILO_URL reach a Silo published on this host:
+    # Lets BadgARR reach a Silo published on this host:
     # http://host.docker.internal:<Silo's port>.
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -113,7 +113,7 @@ environment variables are needed.
 ## 2. Sign in
 
 Open BadgARR, such as `http://192.168.1.10:7979`, and choose **Sign in**. Enter your email address. Until you set up email
-(the `SMTP_` settings), the 6-digit code is written to the log:
+(**Settings › Connections › Email**), the 6-digit code is written to the log:
 
 ```bash
 docker logs badgarr
@@ -121,16 +121,17 @@ docker logs badgarr
 
 The first account is the admin. Sign-ups then close; let friends in with
 `BADGARR_ALLOWED_EMAILS`. GitHub, Google and single sign-on with your own provider (Authentik,
-Authelia, Pocket ID, Keycloak…) can be turned on too (see the [settings](../README.md#settings)).
+Authelia, Pocket ID, Keycloak…) can be turned on too, under **Settings › Connections**.
 Once you have a password (Settings › Security), choose **Password** on the sign-in page to sign in
 with your email or username and it.
 
 **Settings** in the side bar shows your account (email, role, the date you joined, your favorite
-packs) and, further down, your Silo servers and how their syncs went.
+packs), your connections, the logs and everything else you set up once.
 
 ![The Settings page](images/settings.png)
 
-**Settings** has four sections (**Backups** for admins). **Account** starts with a **Setup** checklist (pick a pack, make
+**Settings** has six sections: **Account**, **Security**, **Connections**, **Alerts**, **Logs** and, for
+admins, **Backups**. **Account** starts with a **Setup** checklist (pick a pack, make
 a profile, connect a Silo server, first sync) and notes a Silo server whose plug-in is older than
 BadgARR; set your **Name** and a **Username** there (unique; you can sign in with it instead of
 your email, and the code still goes to your email), and choose the **Theme**: Light, Dark, or
@@ -152,13 +153,31 @@ stay signed in only for accounts the backup has under the same address.
 **Connections** shows each Silo server as a tile with its state. Click one for its settings:
 **Connection** (name, a new key, pairing again), **Profile**, **Syncing** and **Activity** (its
 last sync and its plug-in's newest log lines); **Save changes** keeps them. **Add a Silo server**
-connects another, with a key or by pairing. Below are the services BadgARR uses: MDBList and
-Trakt for extra ratings, TMDB for studio and network logos and posters. An admin can
-enter a service's key there (kept in BadgARR's database, never shown again) and **Test** it; a key
-set in Docker takes its place. A server's **Syncing** settings (plug-in 0.9.23 or
+connects another, with a key or by pairing. A server's **Syncing** settings (plug-in 0.9.23 or
 later): **Syncing** On or **Paused** (Silo keeps its badges as they are), **Check BadgARR every**
 1, 5, 15 or 60 minutes, and the **Removal guard**, which holds back a sync that would remove more
 than half of the badge images Silo shows (from 10 up) until you press **Apply anyway**.
+
+Below the servers, an admin sets up what BadgARR works with. Click a tile, fill it in and press
+**Save**: BadgARR tests it first and uses it at once, so nothing has to go in Docker's `.env`.
+
+- **Ratings**: the keys of **MDBList** and **Trakt** (extra ratings) and **TMDB** (studio and network
+  logos, and posters), each with a link to the page that gives you one.
+- **Addresses**: **BadgARR's address**, the one people open (**Use** fills in the one you are on). It
+  goes in sync links, sign-in callbacks and the plug-in's page in Silo, which otherwise has no name
+  to show: it never shows an IP address. **Silo's address** turns on Silo's web player through
+  BadgARR, with the rating icons.
+- **Email**: the mail server that sends sign-in codes. **Use Gmail** fills in Google's; it needs an
+  [app password](https://myaccount.google.com/apppasswords), not your Google password.
+- **Sign-in**: **Google**, **GitHub** and **OpenID Connect**. Each shows the redirect address to copy
+  into the other side.
+
+A value that is set in Docker works until you save one here, which is then used instead; **Remove**
+goes back to Docker's. Keys and passwords are kept in BadgARR's database (and so in its backups) and
+never shown again. If a wrong address keeps you out, run
+`docker exec badgarr badgarr settings-reset address` and restart BadgARR.
+
+![Settings › Connections: ratings, addresses and email](images/connections.png)
 
 ## 3. Pick a badge pack
 
@@ -266,7 +285,7 @@ in one go, in the pack's own style:
 
 For **Language** each badge gets the language's flag and code (🇯🇵 JA). For **Studio** and
 **Network** BadgARR takes each company's logo from Kometa's Default-Images, else from TMDB (that
-needs `TMDB_API_KEY`), and draws it in one colour on the pack's plate; a company without a logo gets
+needs a TMDB key), and draws it in one colour on the pack's plate; a company without a logo gets
 its name. **Edit** can give a logo its
 own colours back (Picture tab, tint off).
 
@@ -305,7 +324,7 @@ them to Silo.
 
 2. Install **BadgARR** from the plug-in catalog.
 
-**The easiest way: sign in to Silo from BadgARR.** In BadgARR, open **Connections**, press **Add a Silo
+**The easiest way: sign in to Silo from BadgARR.** In BadgARR, open **Settings › Connections**, press **Add a Silo
 server** and pick **Sign in to Silo**, like Silo's own apps:
 
 - Enter your Silo's address (its `https://` address; plain `http://` only for an address on your
@@ -322,10 +341,10 @@ whose main profile has a PIN can't be used this way: use the keys below instead.
 
 **Or by hand, with keys:**
 
-3. In BadgARR, open **Settings** and, under **Silo servers**, use **Add a server with a key**: give the server a name,
+3. In BadgARR, open **Settings › Connections**, press **Add a Silo server** and pick **With a key**: give the server a name,
    pick its profile and press **Make a key**. Copy the **BadgARR key**.
 
-   ![Silo servers on the Settings page](images/servers.png)
+   ![Add a Silo server with a key](images/servers.png)
 
 4. In Silo, make an **API key** for an administrator account.
 5. In Silo, open **Admin › Plugins › BadgARR**. Under **Set up once**, paste the **BadgARR key**
@@ -337,9 +356,11 @@ connections and the last sync:
 
 ![The BadgARR plug-in page in Silo](images/silo-plugin.jpg)
 
-Further down, it shows every badge Silo uses now, group by group:
+Further down, it previews one of your own titles with its badges: the poster in Silo, and the title's
+page in Silo's web player with the look you chose under **Rating Icons**. **Shuffle** picks another
+title.
 
-![The badges Silo uses now](images/silo-plugin-badges.jpg)
+![A title's poster and web player previews](images/silo-plugin-badges.jpg)
 
 **No keys?** Leave **Set up once** empty. On the plug-in's page press **Connect to Silo** and
 approve the code (Silo's own device sign-in), then **Pair with BadgARR**: enter your BadgARR address
@@ -421,7 +442,8 @@ top shows your choices on two made-up titles, in the web player and on a poster.
 - **Silo's posters**: with **Set Silo's poster rating badges** on, IMDb, TMDB and Rotten Tomatoes
   show their icon on Silo's posters in every Silo app, each in the place you pick. Silo draws
   them at the badge size your profile sets.
-- **Silo's web player**: with `BADGARR_SILO_URL` set (Silo on the same machine or network), open
+- **Silo's web player**: with Silo's address under **Settings › Connections** (Silo on the same
+  machine or network), open
   Silo at the address the page shows: BadgARR passes everything to Silo and adds the icons, with
   nothing to install. Otherwise install the Silo Rating Icons userscript, then **Install BadgARR's
   add-on**, which loads these settings into the userscript and picks up each change you save.
@@ -429,8 +451,9 @@ top shows your choices on two made-up titles, in the web player and on a poster.
   add-on then runs only there. Without it, it runs on every website and starts only where a page
   turns out to be Silo. The add-on loads the age rating marks from BadgARR's own address, so
   BadgARR must be reachable from that browser.
-- **Extra ratings**: IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt and Roger Ebert scores. When BadgARR's owner
-  sets `MDBLIST_API_KEY` (a free key from [MDBList](https://mdblist.com/preferences/)), the
+- **Extra ratings**: IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt and Roger Ebert scores. When BadgARR's admin
+  connects MDBList under **Settings › Connections** (with a free key from
+  [MDBList](https://mdblist.com/preferences/)), the
   BadgARR plug-in gives them to the admins' Silo servers. Silo asks only the providers in a
   library's list (**Admin › Libraries ›** a library's **Edit › Metadata › Provider Priority**
   shows **ratings**, ticked); it adds the plug-in's when the plug-in is installed or updated by
@@ -438,10 +461,10 @@ top shows your choices on two made-up titles, in the web player and on a poster.
   Silo under **Admin › Settings › Library & Metadata › Ratings** (IMDb always shows) and run
   **Bulk Metadata Enrichment** (Admin ›
   Scheduled Tasks). That task skips titles that already have scores, so a source added later
-  (Trakt's own after setting `TRAKT_CLIENT_ID`, or a source just ticked) reaches them only when
+  (Trakt's own after connecting Trakt, or a source just ticked) reaches them only when
   Silo asks about them again. **Check a title** (admins) asks MDBList and Trakt about one title
   by its IMDb or TMDB ID and shows each one's answer, what BadgARR had kept and what it now
-  gives Silo; the new answers replace the kept ones. The Logs page notes each time Silo asks:
+  gives Silo; the new answers replace the kept ones. **Settings › Logs** notes each time Silo asks:
   how many titles, how many got each score, and whether the answers came from MDBList, Trakt
   or what BadgARR kept. Without it, the
   [Extra Ratings](https://github.com/jonatronnn/silo-extra-ratings) plug-in in Silo does the same
@@ -468,7 +491,7 @@ shape and border, then **Apply** it or **Customize first**.
 
 ## If something is wrong
 
-Open **Logs** in the sidebar first. It shows each Silo server's last sync and the lines its
+Open **Settings › Logs** first. It shows each Silo server's last sync and the lines its
 plug-in sent (plug-in 0.9.21 or later), the requests that failed in this browser (with what
 refused them: a firewall such as CrowdSec in front of BadgARR, or BadgARR itself), and, for
 admins, BadgARR's own lines since it started. Pick a server, **All** or **Problems**, or search
@@ -482,7 +505,7 @@ are kept (**Keep lines for**, 30 days unless changed).
 | What you see | What to do |
 | --- | --- |
 | BadgARR keeps restarting with a host folder as `/data` | The container runs as UID `65532`. Run `sudo chown 65532:65532` on the folder, or use a named volume. |
-| The sign-in code never arrives | Without the `SMTP_` settings, the code is in `docker logs badgarr`. |
+| The sign-in code never arrives | Until email is set up (**Settings › Connections › Email**), the code is in `docker logs badgarr`. |
 | **Connect to Silo: Silo … did not answer in time** on the plug-in page | Silo was busy (a library scan, for example) or the plug-in reached Silo the long way round, through its public address. In **Set up once**, set **Silo address** to Silo's local address, such as `http://127.0.0.1:8090`. |
 | The server stays **Waiting for Silo** in BadgARR | The plug-in hasn't checked in. Check its key in **Set up once**, and that Silo can reach the BadgARR address in the link. |
 | A pack hosted on your own network won't open | Set `BADGARR_ALLOW_PRIVATE_FETCH=1`. |
@@ -490,7 +513,7 @@ are kept (**Keep lines for**, 30 days unless changed).
 | The plug-in says **The plug-in signed in to Silo at …, but Silo's address is now …** | The Silo address changed, so the old sign-in is not sent to it. Press **Connect to Silo** to sign in again. |
 | An amber **Your BadgARR address uses plain http** box on the plug-in page | Put BadgARR behind HTTPS (see [On the internet](../README.md#on-the-internet)). The connection still works meanwhile. |
 | The server shows **Problem** and **Applied … in part** | Some badge images could not be downloaded. Those badges keep their current image, and the plug-in tries again by itself (after 1 minute, then less often), or press **Sync now**. |
-| Sign-in says **the sign-in email could not be sent** and `docker logs badgarr` mentions STARTTLS | Your mail server offers no encryption on that port, so BadgARR won't send the code. Use port 465, or 587 with STARTTLS, or set `SMTP_ALLOW_PLAINTEXT=1` if the relay is on a network you trust. |
+| Sign-in says **the sign-in email could not be sent** and `docker logs badgarr` mentions STARTTLS | Your mail server offers no encryption on that port, so BadgARR won't send the code. Use port 465, or 587 with STARTTLS, or allow it under **Settings › Connections › Email** if the relay is on a network you trust. |
 | BadgARR is on the internet | Put it behind HTTPS first: sync links are secrets. See [On the internet](../README.md#on-the-internet). |
 | Something else | [Open an issue](https://github.com/LukeSkywalker68/BadgARR/issues). See [Bug Reports & Features](../README.md#bug-reports--features) for what to include. |
 

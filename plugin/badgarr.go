@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -82,7 +83,8 @@ type BadgarrStatus struct {
 	Server      string     `json:"server"`
 	Profile     string     `json:"profile"`
 	Locked      bool       `json:"locked"`
-	BadgarrURL  string     `json:"badgarrUrl"`
+	BadgarrURL  string     `json:"badgarrUrl"`  // to open it; none when only its public IP address is known
+	BadgarrName string     `json:"badgarrName"` // as the page shows it, never an IP address
 	Revision    string     `json:"revision"`
 	LastCheck   *time.Time `json:"lastCheck"`
 	LastApplied *time.Time `json:"lastApplied"`
@@ -163,7 +165,7 @@ func linkID(link string) string {
 func checkLink(link string) error {
 	u, err := url.Parse(link)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || !strings.Contains(u.Path, "/sync/"+badgekit.SyncTokenPrefix) {
-		return errors.New("the BadgARR key or link is not one BadgARR made; copy the key again from BadgARR › Silo servers, or pair instead")
+		return errors.New("the BadgARR key or link is not one BadgARR made; copy the key again from BadgARR › Settings › Connections, or pair instead")
 	}
 	return nil
 }
@@ -439,7 +441,42 @@ func (s *Syncer) Status(ctx context.Context) BadgarrStatus {
 			out.BadgarrURL = paired.URL
 		}
 	}
+	out.BadgarrURL, out.BadgarrName = shownAddress(out.BadgarrURL)
 	return out
+}
+
+// tailnet is the range Tailscale and other carrier-grade NATs use.
+var tailnet = netip.MustParsePrefix("100.64.0.0/10")
+
+// shownAddress is the website's address for the page: a link that opens it
+// and its name. The website gives the address set on it, or else the one
+// the plug-in reached it at, which can be the host's IP address. That is
+// never shown, and only one on the home network is worth a link: a public
+// one names the server to whoever sees the page.
+func shownAddress(raw string) (link, name string) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return "", ""
+	}
+	ip, err := netip.ParseAddr(u.Hostname())
+	if err != nil {
+		return raw, strings.TrimRight(u.Host+u.Path, "/")
+	}
+	if ip = ip.Unmap(); ip.IsPrivate() || ip.IsLoopback() || tailnet.Contains(ip) {
+		return raw, ""
+	}
+	return "", ""
+}
+
+// siteErr is a transport error on the way to BadgARR without its IP
+// address: "dial: connect: connection refused".
+func siteErr(err error) error {
+	err = netErr(err)
+	var op *net.OpError
+	if errors.As(err, &op) && op.Err != nil {
+		return fmt.Errorf("%s: %w", op.Op, op.Err)
+	}
+	return err
 }
 
 func (s *Syncer) save(ctx context.Context) {
@@ -697,14 +734,14 @@ func (s *Syncer) fetch(ctx context.Context, link, source, revision string) (*bad
 	}
 	resp, err := s.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("cannot reach BadgARR: %v", netErr(err)) // without the link, a secret
+		return nil, fmt.Errorf("cannot reach BadgARR: %v", siteErr(err)) // without the link, a secret
 	}
 	defer resp.Body.Close()
 	switch {
 	case resp.StatusCode == http.StatusNotModified:
 		return nil, errNotModified
 	case resp.StatusCode == http.StatusNotFound && source == sourceSettings:
-		return nil, errors.New("BadgARR does not know the BadgARR key in the plug-in's settings (it was replaced or the server was removed). Copy the server's key again from BadgARR › Silo servers")
+		return nil, errors.New("BadgARR does not know the BadgARR key in the plug-in's settings (it was replaced or the server was removed). Copy the server's key again from BadgARR › Settings › Connections")
 	case resp.StatusCode == http.StatusNotFound:
 		return nil, errors.New("BadgARR no longer knows this plug-in's link (it was replaced or the server was removed on the website). Unpair, then pair again")
 	case resp.StatusCode == http.StatusTooManyRequests:
@@ -949,7 +986,7 @@ func (s *Syncer) postReport(ctx context.Context, link string, rep badgekit.SyncR
 	req.Header.Set("User-Agent", userAgent)
 	resp, err := s.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("cannot reach BadgARR: %v", netErr(err)) // without the link, a secret
+		return fmt.Errorf("cannot reach BadgARR: %v", siteErr(err)) // without the link, a secret
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 	resp.Body.Close()

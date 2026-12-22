@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -13,7 +14,8 @@ import (
 )
 
 // Single sign-on with any OpenID Connect provider (Authentik, Authelia,
-// Pocket ID, Keycloak, Zitadel…), set up with BADGARR_OIDC_* (config.go).
+// Pocket ID, Keycloak, Zitadel…), set up on Settings › Connections
+// (sitesettings.go) or with BADGARR_OIDC_* (config.go).
 // BadgARR reads the provider's discovery document, signs in with the
 // authorization code flow (oauth.go) and takes the person from the
 // userinfo endpoint.
@@ -29,22 +31,39 @@ type oidcDiscovery struct {
 }
 
 type oidcCache struct {
-	mu  sync.Mutex
-	doc *oidcDiscovery
-	at  time.Time
+	mu     sync.Mutex
+	issuer string // whose document it is
+	doc    *oidcDiscovery
+	at     time.Time
+}
+
+func (c *oidcCache) forget() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.doc = nil
 }
 
 var errOIDCUnreachable = errors.New("the single sign-on provider could not be reached; try again, or sign in with an email code")
 
 // discover reads (and keeps for an hour) the provider's discovery document.
-func (a *App) discover(ctx context.Context) (*oidcDiscovery, error) {
+func (a *App) discover(ctx context.Context, issuer *url.URL) (*oidcDiscovery, error) {
 	c := &a.oidc
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.doc != nil && time.Since(c.at) < oidcDiscoveryFor {
+	if c.doc != nil && c.issuer == issuer.String() && time.Since(c.at) < oidcDiscoveryFor {
 		return c.doc, nil
 	}
-	issuer := strings.TrimRight(a.cfg.OIDCIssuer.String(), "/")
+	doc, err := fetchDiscovery(ctx, issuer)
+	if err != nil {
+		return nil, err
+	}
+	c.doc, c.issuer, c.at = doc, issuer.String(), time.Now()
+	return doc, nil
+}
+
+// fetchDiscovery reads a provider's discovery document.
+func fetchDiscovery(ctx context.Context, address *url.URL) (*oidcDiscovery, error) {
+	issuer := strings.TrimRight(address.String(), "/")
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, issuer+"/.well-known/openid-configuration", nil)
 	if err != nil {
 		return nil, err
@@ -62,28 +81,31 @@ func (a *App) discover(ctx context.Context) (*oidcDiscovery, error) {
 		}
 	}
 	if strings.TrimRight(doc.Issuer, "/") != issuer {
-		slog.Warn("single sign-on: the provider names another issuer than BADGARR_OIDC_ISSUER; check the address", "configured", issuer, "provider", doc.Issuer)
+		slog.Warn("single sign-on: the provider names another issuer than the one set up; check the address", "configured", issuer, "provider", doc.Issuer)
 	}
-	c.doc, c.at = &doc, time.Now()
-	return c.doc, nil
+	return &doc, nil
 }
 
-func (a *App) oidcProvider(ctx context.Context) (*oauthProvider, error) {
-	doc, err := a.discover(ctx)
+func (a *App) oidcProvider(ctx context.Context, c *Config) (*oauthProvider, error) {
+	doc, err := a.discover(ctx, c.OIDCIssuer)
 	if err != nil {
 		return nil, err
 	}
+	return oidcProviderFrom(c, doc), nil
+}
+
+func oidcProviderFrom(c *Config, doc *oidcDiscovery) *oauthProvider {
 	// client_secret_basic is the default when the provider lists none.
 	basic := len(doc.AuthMethods) == 0 || slices.Contains(doc.AuthMethods, "client_secret_basic")
-	userinfo, trust := doc.UserInfo, a.cfg.OIDCTrustEmail
+	userinfo, trust := doc.UserInfo, c.OIDCTrustEmail
 	return &oauthProvider{
-		name: "oidc", ident: "oidc:" + strings.TrimRight(a.cfg.OIDCIssuer.String(), "/"),
+		name: "oidc", ident: "oidc:" + strings.TrimRight(c.OIDCIssuer.String(), "/"),
 		authURL: doc.Auth, tokenURL: doc.Token, basic: basic,
-		clientID: a.cfg.OIDCClientID, secret: a.cfg.OIDCSecret, scope: a.cfg.OIDCScopes,
+		clientID: c.OIDCClientID, secret: c.OIDCSecret, scope: c.OIDCScopes,
 		profile: func(ctx context.Context, token string) (string, string, string, string, error) {
 			return oidcProfile(ctx, userinfo, token, trust)
 		},
-	}, nil
+	}
 }
 
 // verifiedClaim reads email_verified, which some providers send as a
@@ -112,9 +134,9 @@ func oidcProfile(ctx context.Context, userinfo, token string, trustEmail bool) (
 	}
 	// An address the provider says it has not verified could be anyone's,
 	// so it does not sign in to the account with that address, unless the
-	// admin trusts the provider's addresses (BADGARR_OIDC_TRUST_EMAIL=1).
+	// admin trusts the provider's addresses (OIDCTrustEmail).
 	if v, said := verifiedClaim(u.Verified); said && !v && !trustEmail {
-		return "", "", "", "", errors.New("your single sign-on provider says your email address is not verified. Verify it there; or, if you run that provider and trust its addresses, set BADGARR_OIDC_TRUST_EMAIL=1 on BadgARR")
+		return "", "", "", "", errors.New("your single sign-on provider says your email address is not verified. Verify it there; or, if you run that provider and trust its addresses, turn that on in BadgARR's Settings › Connections › Single sign-on")
 	}
 	name := u.Name
 	if name == "" {

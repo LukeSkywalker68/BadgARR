@@ -1,8 +1,9 @@
 # BadgARR stack. Works with `docker compose up -d` (settings from a .env file
 # next to it) or as a Git stack in Dockhand / Portainer (settings in the
 # stack's environment variables). Nothing is required: BadgARR uses the
-# address you open it at. Every setting is explained in .env.example and in
-# the README.
+# address you open it at, and an admin sets up the addresses, email, sign-in
+# and rating services on the website (Settings > Connections). Every setting is
+# explained in .env.example and in the README.
 services:
   badgarr:
     image: ghcr.io/lukeskywalker68/badgarr:${BADGARR_TAG:-latest}
@@ -14,9 +15,9 @@ services:
     network_mode: ${BADGARR_NETWORK_MODE:-bridge}
     ports:
       - "${BADGARR_PORT:-7979}:7979"
-      # Silo through BadgARR, with the rating icons (only when BADGARR_SILO_URL is set).
+      # Silo through BadgARR, with the rating icons (only once BadgARR has Silo's address).
       - "${BADGARR_SILO_PROXY_PORT:-7980}:7980"
-    # Lets BADGARR_SILO_URL reach a Silo published on this host:
+    # Lets BadgARR reach a Silo published on this host:
     # http://host.docker.internal:<Silo's port>.
     extra_hosts:
       - "host.docker.internal:host-gateway"

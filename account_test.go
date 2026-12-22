@@ -249,10 +249,29 @@ func TestConnections(t *testing.T) {
 	if h.app.tmdbKey(t.Context()) != "abc12345xyz" {
 		t.Error("the key entered is not used")
 	}
+	// The website's key wins over Docker's, which is used once it is removed.
 	h.app.cfg.TMDBKey = "from-docker"
-	if h.app.tmdbKey(t.Context()) != "from-docker" || state(owner)["tmdb"]["from"] != "docker" {
-		t.Error("Docker's key does not win")
+	if s := state(owner)["tmdb"]; h.app.tmdbKey(t.Context()) != "abc12345xyz" || s["from"] != "badgarr" || s["docker"] != true {
+		t.Errorf("Docker's key wins: %v", s)
 	}
+	if _, out := h.do(owner, "PUT", "/api/connections/tmdb", `{"key":""}`, true); !strings.Contains(fmt.Sprint(out["message"]), "uses Docker's TMDB_API_KEY again") {
+		t.Errorf("removing the key: %v", out)
+	}
+	if h.app.tmdbKey(t.Context()) != "from-docker" || state(owner)["tmdb"]["from"] != "docker" {
+		t.Error("Docker's key is not used after the website's was removed")
+	}
+	// Docker's lookup, made at start, gives way to a key entered here.
+	h.app.ratings = newExtraRatings(&Config{MDBListKey: "docker-mdb"}, h.app.store)
+	h.do(owner, "PUT", "/api/connections/trakt", `{"key":"trakt-here"}`, true)
+	h.app.cfg.MDBListKey = "docker-mdb"
+	if x := h.app.ratingsLookup(t.Context()); x == nil || x == h.app.ratings || x.key != "docker-mdb" || x.traktID != "trakt-here" {
+		t.Errorf("a Trakt key from the website with Docker's MDBList key: %+v", x)
+	}
+	h.do(owner, "PUT", "/api/connections/trakt", `{"key":""}`, true)
+	if h.app.ratingsLookup(t.Context()) != h.app.ratings {
+		t.Error("Docker's lookup is not used without a key from the website")
+	}
+	h.app.ratings, h.app.cfg.MDBListKey = nil, ""
 	// An MDBList key turns extra ratings on without a restart.
 	if h.app.ratingsLookup(t.Context()) != nil {
 		t.Fatal("extra ratings on without an MDBList key")

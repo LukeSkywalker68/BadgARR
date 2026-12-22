@@ -43,6 +43,12 @@ type catalogCard struct {
 	Year            int            `json:"year"`
 	PosterURL       string         `json:"poster_url"`
 	SeriesPosterURL string         `json:"series_poster_url"`
+	Runtime         int            `json:"runtime"` // minutes
+	Rating          string         `json:"content_rating"`
+	Language        string         `json:"original_language"`
+	Studios         []string       `json:"studios"`
+	Networks        []string       `json:"networks"`
+	ShowStatus      string         `json:"show_status"`
 	Overlay         map[string]any `json:"overlay_summary"`
 	IMDb            *float64       `json:"rating_imdb"`
 	TMDb            *float64       `json:"rating_tmdb"`
@@ -342,7 +348,37 @@ func (s *Syncer) maybeSamples(f fence, force bool) {
 	}()
 }
 
-// previewPoster is a random title for the plug-in page's preview.
+// catalogDetail is a title's own page (GET /api/v2/catalog/items/{id}): the
+// card, and what only the page has.
+type catalogDetail struct {
+	catalogCard
+	Countries []string `json:"countries"`
+	Seasons   int      `json:"season_count"`
+	Episodes  int      `json:"episode_count"`
+	Sources   []struct {
+		Source string  `json:"source"`
+		Score  float64 `json:"score"` // of 100, whatever the source's own scale
+		Votes  int64   `json:"votes"`
+	} `json:"rating_sources"`
+}
+
+func (c *SiloClient) catalogDetail(ctx context.Context, contentID string) (*catalogDetail, error) {
+	resp, data, err := c.do(ctx, http.MethodGet, "/api/v2/catalog/items/"+url.PathEscape(contentID), nil, "", nil)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, &apiError{resp.StatusCode, string(data)}
+	}
+	var out catalogDetail
+	if err := json.Unmarshal(data, &out); err != nil {
+		return nil, fmt.Errorf("reading a title from Silo: %w", err)
+	}
+	return &out, nil
+}
+
+// previewPoster is a random title for the plug-in page's previews: its
+// poster, and its page in Silo's web player.
 type previewPoster struct {
 	Title   string             `json:"title"`
 	Year    int                `json:"year,omitempty"`
@@ -353,6 +389,149 @@ type previewPoster struct {
 	Image   string             `json:"image"` // usable from the page (same origin as Silo)
 	Badges  map[string]string  `json:"badges,omitempty"`
 	Ratings map[string]float64 `json:"ratings,omitempty"`
+
+	// The title's page in the web player.
+	Rating   string                          `json:"rating,omitempty"` // the age rating
+	Runtime  int                             `json:"runtime,omitempty"`
+	Seasons  int                             `json:"seasons,omitempty"`
+	Episodes int                             `json:"episodes,omitempty"`
+	Scores   map[string]badgekit.RatingScore `json:"scores,omitempty"` // by source, of 100
+	Player   *badgekit.PlayerLook            `json:"player,omitempty"` // BadgARR's look; none when it did not answer
+	IconsDir string                          `json:"iconsDir"`
+
+	card catalogCard
+}
+
+// dressFor bounds each of the two lookups behind the web player preview.
+const dressFor = 5 * time.Second
+
+// dress adds what the web player preview needs: the title's own page in
+// Silo, and the look chosen on BadgARR. Without either the preview shows
+// what the card has, in the default look.
+func (p *previewPoster) dress(ctx context.Context, c *SiloClient, s *Syncer) {
+	p.IconsDir = badgekit.RatingIconsDir
+	d := &catalogDetail{catalogCard: p.card}
+	dctx, cancel := context.WithTimeout(ctx, dressFor)
+	if got, err := c.catalogDetail(dctx, p.card.ContentID); err == nil {
+		d = got
+		if len(d.Overlay) == 0 {
+			d.Overlay = p.card.Overlay
+		}
+	}
+	cancel()
+	p.Rating, p.Runtime, p.Seasons, p.Episodes = or(d.Rating, p.card.Rating), or(d.Runtime, p.card.Runtime), d.Seasons, d.Episodes
+	for id, v := range titleBadges(d.catalogCard) {
+		if p.Badges[id] == "" {
+			p.Badges[id] = v
+		}
+	}
+	p.Scores = map[string]badgekit.RatingScore{}
+	for id, v := range p.Ratings {
+		source := map[string]string{"rating_imdb": "imdb", "rating_tmdb": "tmdb", "rating_rt": "rt_critic", "rating_rt_audience": "rt_audience"}[id]
+		if v <= 10 && (id == "rating_imdb" || id == "rating_tmdb") {
+			v *= 10
+		}
+		p.Scores[source] = badgekit.RatingScore{Score: v}
+	}
+	for _, r := range d.Sources {
+		if r.Score > 0 && r.Score <= 100 {
+			p.Scores[r.Source] = badgekit.RatingScore{Score: r.Score, Votes: r.Votes}
+		}
+	}
+	lctx, cancel := context.WithTimeout(ctx, dressFor)
+	defer cancel()
+	p.Player = s.playerLook(lctx, badgekit.PlayerRequest{Rating: p.Rating, Language: or(d.Language, p.card.Language), Countries: d.Countries})
+}
+
+func or[T comparable](a, b T) T {
+	var none T
+	if a != none {
+		return a
+	}
+	return b
+}
+
+// titleBadges are a title's values beside its file's, by the badge that
+// shows them, and the combined badges' (Silo's card-overlays.md, "Value
+// keys").
+func titleBadges(cd catalogCard) map[string]string {
+	file := sampleOf(cd).Badges
+	out := map[string]string{"content_rating": cd.Rating, "original_language": cd.Language, "show_status": showStatus(cd.ShowStatus)}
+	if len(cd.Studios) > 0 {
+		out["studio"] = cd.Studios[0]
+	}
+	if len(cd.Networks) > 0 {
+		out["network"] = cd.Networks[0]
+	}
+	for _, k := range []string{"resolution", "hdr", "audio", "audio_channels", "video_codec", "container", "aspect_ratio", "release_type", "edition"} {
+		out[k] = file[k]
+	}
+	join := func(ids ...string) string {
+		var parts []string
+		for _, id := range ids {
+			if file[id] != "" {
+				parts = append(parts, file[id])
+			}
+		}
+		return strings.Join(parts, " ")
+	}
+	out["resolution_hdr_audio"] = join("resolution", "hdr", "audio")
+	if file["resolution"] != "" {
+		out["resolution_hdr"] = join("resolution", "hdr")
+	}
+	for k, v := range out {
+		if v == "" {
+			delete(out, k)
+		}
+	}
+	return out
+}
+
+// showStatus is the status key Silo's show status badge matches.
+func showStatus(v string) string {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "returning", "returning series", "continuing", "in_production", "in production":
+		return "Returning"
+	case "ended":
+		return "Ended"
+	case "cancelled", "canceled":
+		return "Cancelled"
+	case "upcoming", "planned":
+		return "Upcoming"
+	}
+	return strings.TrimSpace(v)
+}
+
+// playerLook asks BadgARR how the web player shows a title; nil when the
+// plug-in is not paired, or the website is older or does not answer.
+func (s *Syncer) playerLook(ctx context.Context, t badgekit.PlayerRequest) *badgekit.PlayerLook {
+	link, _ := s.link(ctx)
+	if link == "" {
+		return nil
+	}
+	body, err := json.Marshal(t)
+	if err != nil {
+		return nil
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(link, "/")+"/player", bytes.NewReader(body))
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", userAgent)
+	resp, err := s.http.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer resp.Body.Close()
+	var out badgekit.PlayerLook
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&out) != nil || len(out.Icons) == 0 {
+		return nil
+	}
+	if out.Age != nil && !strings.HasPrefix(out.Age.Src, "data:image/") {
+		out.Age = nil
+	}
+	return &out
 }
 
 // posterPool keeps recent titles with posters for a few minutes: their
@@ -413,7 +592,7 @@ func (p *posterPool) Random(ctx context.Context, c *SiloClient, skip string) (*p
 	pick := p.cards[i]
 	s := sampleOf(pick)
 	return &previewPoster{Title: s.Title, Year: s.Year, Kind: s.Kind, Series: s.Series, Season: s.Season, Episode: s.Episode,
-		Image: fmt.Sprintf("api/poster-image/%d?at=%d", p.gen*posterSlots+i, p.at.Unix()), Badges: s.Badges, Ratings: s.Ratings}, nil
+		Image: fmt.Sprintf("api/poster-image/%d?at=%d", p.gen*posterSlots+i, p.at.Unix()), Badges: s.Badges, Ratings: s.Ratings, card: pick}, nil
 }
 
 // Image is the poster numbered n (Random's image address), read from

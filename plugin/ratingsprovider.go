@@ -139,7 +139,7 @@ func (s *ratingsServer) GetMetadata(ctx context.Context, req *pluginv1.GetMetada
 func resultStatus(code string) error {
 	switch code {
 	case badgekit.RatingsOff:
-		return grpcstatus.Error(codes.FailedPrecondition, "extra ratings are off on the BadgARR website (its owner sets MDBLIST_API_KEY)")
+		return grpcstatus.Error(codes.FailedPrecondition, "extra ratings are off on the BadgARR website (its admin adds an MDBList key under Settings › Connections)")
 	case badgekit.RatingsKey:
 		return grpcstatus.Error(codes.Unauthenticated, "MDBList refused the BadgARR website's API key")
 	case badgekit.RatingsQuota:

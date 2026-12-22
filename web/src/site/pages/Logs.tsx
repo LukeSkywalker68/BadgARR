@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { clearFailedRequests, errText, failedRequests, type FailedRequest } from "../../shared/api";
 import { Icon } from "../../shared/icons";
 import { api, useApp } from "../state";
-import { NeedUser } from "../App";
 
 type Entry = { time: string; level: "info" | "warn" | "error"; msg: string };
 type ServerLogs = {
@@ -20,11 +19,11 @@ const when = (t: string) => {
 };
 const LEVEL: Record<string, string> = { info: "INFO", warn: "WARN", error: "ERROR" };
 
-/** Logs gathers what went wrong: each Silo server's plug-in lines, the
+/** LogsSection (Settings › Logs) gathers what went wrong: each Silo server's plug-in lines, the
  * requests that failed in this browser, and (for admins) this BadgARR's
  * own lines. Secrets are hidden before anything is kept. */
-export function LogsPage() {
-  const { me, toast } = useApp();
+export function LogsSection() {
+  const { toast } = useApp();
   const [data, setData] = useState<LogsState | null>(null);
   const [error, setError] = useState("");
   const [problems, setProblems] = useState(false);
@@ -40,15 +39,12 @@ export function LogsPage() {
       (e) => setError(errText(e)),
     );
   };
-  useEffect(() => {
-    if (me.user) load();
-  }, [me.user]);
+  useEffect(load, []);
 
   const q = search.trim().toLowerCase();
   const keep = (e: Entry) => (!problems || e.level !== "info") && (!q || e.msg.toLowerCase().includes(q));
   const show = (list: Entry[]) => folded(list.filter(keep), fold);
   const text = useMemo(() => logText(data, browser), [data, browser]);
-  if (!me.user) return <NeedUser what="see logs" />;
 
   const copy = async () => {
     try {
@@ -98,21 +94,13 @@ export function LogsPage() {
 
   return (
     <>
-      <div className="phead">
-        <div className="grow">
-          <h1>Logs</h1>
-          <p className="muted" style={{ margin: "6px 0 0" }}>
-            What your Silo servers' plug-ins, this browser{data?.site ? " and this BadgARR" : ""} ran into. Keys, sign-in codes, sync links and email names are hidden.
-          </p>
-        </div>
-        <div className="row" style={{ gap: 8, alignItems: "center" }}>
-          <button className="btn sm" onClick={load}><Icon name="sync" />Refresh</button>
-          <button className="btn sm" onClick={copy} disabled={!data}><Icon name="copy" />Copy</button>
-          <button className="btn sm" onClick={download} disabled={!data}>Download</button>
-          <button className="btn primary sm" onClick={bundle} disabled={bundling} title="A .zip for a bug report: logs, server reports, profile settings and versions, with keys, codes, links, email names and addresses hidden">
-            {bundling ? "Making…" : "Support bundle"}
-          </button>
-        </div>
+      <div className="row log-acts">
+        <button className="btn sm" onClick={load}><Icon name="sync" />Refresh</button>
+        <button className="btn sm" onClick={copy} disabled={!data}><Icon name="copy" />Copy</button>
+        <button className="btn sm" onClick={download} disabled={!data}>Download</button>
+        <button className="btn primary sm" onClick={bundle} disabled={bundling} title="A .zip for a bug report: logs, server reports, profile settings and versions, with keys, codes, links, email names and addresses hidden">
+          {bundling ? "Making…" : "Support bundle"}
+        </button>
       </div>
       <div className="log-filters">
         {data && data.servers.length > 1 && (
@@ -142,7 +130,7 @@ export function LogsPage() {
       {data && (
         <section className="panel">
           <div className="phd"><h2>Silo servers</h2><span className="sub">Sent by the BadgARR plug-in (0.9.21 or later) about once a minute</span></div>
-          {data.servers.length === 0 && <p className="muted small" style={{ margin: 0 }}>No Silo server yet. Add one under <a href="#/connections">Connections</a>.</p>}
+          {data.servers.length === 0 && <p className="muted small" style={{ margin: 0 }}>No Silo server yet. Add one under <a href="#/settings/connections">Settings › Connections</a>.</p>}
           {data.servers.filter((v) => server === "all" || String(v.id) === server).map((v) => (
             <div key={v.id} className="log-server">
               <h3>

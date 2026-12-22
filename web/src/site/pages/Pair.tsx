@@ -52,7 +52,7 @@ function Approve({ code }: { code: string }) {
           <Logo size={44} />
           <h1>Connect a Silo server</h1>
           <div className="msg bad">{error.message}</div>
-          <a className="btn block" href="#/servers">Silo servers</a>
+          <a className="btn block" href="#/settings/connections">Silo servers</a>
         </div>
       </div>
     );
@@ -133,7 +133,7 @@ function CloseRow() {
   return (
     <div className="pairbtns">
       <button className="btn primary" onClick={() => (window.close(), setTried(true))}>Close this window</button>
-      <a className="btn ghost" href="#/servers">Silo servers</a>
+      <a className="btn ghost" href="#/settings/connections">Silo servers</a>
       {tried && <p className="muted small" style={{ gridColumn: "1 / -1", margin: 0 }}>Your browser kept this tab open: close it yourself, then go back to Silo.</p>}
     </div>
   );

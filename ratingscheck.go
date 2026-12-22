@@ -113,7 +113,7 @@ func (x *extraRatings) check(ctx context.Context, it badgekit.RatingsLookup) rat
 
 	var trakt map[string]badgekit.RatingScore
 	if x.traktID == "" {
-		out.Trakt.Error = "TRAKT_CLIENT_ID is not set, so Trakt's score comes from MDBList's copy"
+		out.Trakt.Error = "Trakt is not connected (Settings › Connections), so Trakt's score comes from MDBList's copy"
 	} else {
 		kept(&out.Trakt, "trakt_ratings", key)
 		trakt = out.Trakt.Kept

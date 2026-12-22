@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -11,10 +12,10 @@ import (
 	"unicode"
 )
 
-// Connections: the services BadgARR gets ratings and logos from. A key
-// set in Docker (the environment) wins; else an admin may enter one on the
-// Connections page, kept in BadgARR's database and never sent back to a
-// browser.
+// Connections: the services BadgARR gets ratings and logos from. An admin
+// enters a key on Settings › Connections, kept in BadgARR's database and
+// never sent back to a browser; without one, a key set in Docker (the
+// environment) is used.
 
 type provider struct {
 	ID, Name, Env, Role string
@@ -53,17 +54,15 @@ func (a *App) envKey(id string) string {
 }
 
 // providerKey is the key in use for a service, and where it comes from:
-// "docker", "badgarr" (entered on the Connections page) or "" (none).
+// "badgarr" (entered on the Connections page), "docker" or "" (none).
 func (a *App) providerKey(ctx context.Context, id string) (key, from string) {
+	if p, ok := providerByID(id); ok {
+		if k, err := a.store.AppSetting(ctx, p.setting); err == nil && k != "" {
+			return k, "badgarr"
+		}
+	}
 	if k := a.envKey(id); k != "" {
 		return k, "docker"
-	}
-	p, ok := providerByID(id)
-	if !ok {
-		return "", ""
-	}
-	if k, err := a.store.AppSetting(ctx, p.setting); err == nil && k != "" {
-		return k, "badgarr"
 	}
 	return "", ""
 }
@@ -77,14 +76,14 @@ func (a *App) tmdbKey(ctx context.Context) string {
 // made at start from Docker's keys, or one for the keys entered on the
 // website (made again when they change). nil when there is no MDBList key.
 func (a *App) ratingsLookup(ctx context.Context) *extraRatings {
-	if a.ratings != nil {
+	key, from := a.providerKey(ctx, "mdblist")
+	trakt, traktFrom := a.providerKey(ctx, "trakt")
+	if a.ratings != nil && from != "badgarr" && traktFrom != "badgarr" {
 		return a.ratings
 	}
-	key, _ := a.providerKey(ctx, "mdblist")
 	if key == "" {
 		return nil
 	}
-	trakt, _ := a.providerKey(ctx, "trakt")
 	a.keyedMu.Lock()
 	defer a.keyedMu.Unlock()
 	if x := a.keyedRatings; x != nil && x.key == key && x.traktID == trakt {
@@ -106,8 +105,10 @@ type providerState struct {
 	Name string `json:"name"`
 	Role string `json:"role"`
 	Env  string `json:"env"`
-	// From is where the key in use comes from: docker, badgarr or "".
-	From string `json:"from"`
+	// From is where the key in use comes from: badgarr, docker or "".
+	// Docker: Docker sets one too, used when the website's is removed.
+	From   string `json:"from"`
+	Docker bool   `json:"docker"`
 	// Hint is the key's last characters, for admins, so they can tell keys
 	// apart; never the key.
 	Hint   string `json:"hint,omitempty"`
@@ -119,7 +120,7 @@ func (a *App) listConnections(w http.ResponseWriter, r *http.Request, u *User) {
 	out := make([]providerState, 0, len(providers))
 	for _, p := range providers {
 		key, from := a.providerKey(r.Context(), p.ID)
-		st := providerState{ID: p.ID, Name: p.Name, Role: p.Role, Env: p.Env, From: from}
+		st := providerState{ID: p.ID, Name: p.Name, Role: p.Role, Env: p.Env, From: from, Docker: a.envKey(p.ID) != ""}
 		if u.IsAdmin && len(key) >= 8 {
 			st.Hint = "…" + key[len(key)-4:]
 		}
@@ -159,12 +160,15 @@ func (a *App) setConnection(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	a.providerStatus.Delete(p.ID)
-	msg := p.Name + " key saved."
-	if key == "" {
+	slog.Info("a service key was changed on the website", "service", p.ID, "removed", key == "", "by", u.ID)
+	msg, docker := p.Name+" key saved.", a.envKey(p.ID) != ""
+	switch {
+	case key == "" && docker:
+		msg = p.Name + " key removed. BadgARR uses Docker's " + p.Env + " again."
+	case key == "":
 		msg = p.Name + " key removed."
-	}
-	if a.envKey(p.ID) != "" {
-		msg += " Docker's " + p.Env + " is set and is used instead."
+	case docker:
+		msg += " It is used instead of Docker's " + p.Env + "."
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"message": msg})
 }
@@ -172,6 +176,7 @@ func (a *App) setConnection(w http.ResponseWriter, r *http.Request, u *User) {
 // connectionTest is a service's answer to a test, kept for the page.
 type connectionTest struct {
 	OK      bool      `json:"ok"`
+	Warn    bool      `json:"warn,omitempty"` // it works, but the message needs a look
 	Message string    `json:"message"`
 	At      time.Time `json:"at"`
 }

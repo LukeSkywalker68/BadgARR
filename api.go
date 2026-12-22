@@ -11,16 +11,17 @@ import (
 
 // GET /api/me
 func (a *App) me(w http.ResponseWriter, r *http.Request) {
+	c := a.conf()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user":    userOf(r),
 		"version": version,
 		"signIn": map[string]any{
-			"github": a.cfg.HasGitHub(),
-			"google": a.cfg.HasGoogle(),
+			"github": c.HasGitHub(),
+			"google": c.HasGoogle(),
 			"email":  true,
-			"oidc":   oidcName(a.cfg),
+			"oidc":   oidcName(c),
 		},
-		"emailByLog":   !a.cfg.HasSMTP(),
+		"emailByLog":   !c.HasSMTP(),
 		"posterLookup": a.tmdbKey(r.Context()) != "",
 		"signups":      a.cfg.Signups,
 	})

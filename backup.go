@@ -590,6 +590,10 @@ func (a *App) restoreBackup(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	a.providerStatus.Clear()
+	// The settings saved on the website are the backup's now.
+	if err := a.siteChanged(ctx); err != nil {
+		slog.Error("silo proxy", "err", err)
+	}
 	slog.Warn("backup restored", "from", from, "safety", safety.Name, "by", u.ID)
 	_, err = a.store.UserByID(ctx, u.ID)
 	writeJSON(w, http.StatusOK, map[string]any{

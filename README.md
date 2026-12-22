@@ -62,7 +62,7 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
 - **More than file details**: Silo's **Age rating**, **Language**, **Studio**, **Network** and
   **Show status** badges take images too. Studio and Network list your own library's studios and
   networks, most titles first (the plug-in reads them from Silo); **Make the missing** draws them
-  with each company's logo from TMDB (with `TMDB_API_KEY`), languages with their flag, and the rest
+  with each company's logo from TMDB (with a TMDB key), languages with their flag, and the rest
   in the pack's look. A pack's own streaming-service badges (Netflix, Max / HBO Max, Disney+, …)
   go on the matching networks and studios by name. Silo keeps up to 32 images a badge; other
   values keep Silo's text badge, or, with **Hide values without an image**, show nothing (BadgARR
@@ -89,7 +89,7 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
   (1x is as tall as Silo's chips), on **Rating Icons**, whose preview shows them with your badges.
   Studio and Network can be shown on title pages only: off on posters, so Silo never shows their
   text, with their logos in the badge row.
-- **Logs**: one page with what went wrong: each Silo server's plug-in lines, the requests that
+- **Logs** (Settings › Logs): what went wrong, in one place: each Silo server's plug-in lines, the requests that
   failed in your browser (naming a firewall such as CrowdSec when it refused one), and, for admins,
   BadgARR's own lines. Keys, sign-in codes, sync links and email names are hidden. Filter, search
   and fold repeats; copy or download them, or make a **Support bundle** (.zip) for a bug report.
@@ -99,9 +99,11 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
 - **Settings**: a setup checklist, a note when a server's plug-in is out of date, a username you
   can sign in with, the browsers signed in to your account (sign any out), and **Alerts** to ntfy,
   Pushover, Discord, a webhook or Healthchecks when a server goes quiet or a sync fails.
-- **Connections**: your Silo servers with their own controls (pause, check interval, a guard
-  against syncs that would remove most badges), and the MDBList, Trakt and TMDB keys, which an
-  admin can enter and test on the website instead of in Docker.
+- **Connections** (Settings › Connections): your Silo servers with their own controls (pause, check
+  interval, a guard against syncs that would remove most badges). An admin also sets up here,
+  with a test and without touching Docker, the MDBList, Trakt and TMDB keys, BadgARR's own
+  address, Silo's address, email (SMTP, Gmail included) and sign-in with Google, GitHub or
+  OpenID Connect.
 - **Sync now preview**: what a sync changes on each server before it goes.
 - **Badge order**: which badge is on top, in the middle and at the bottom where badges share a
   corner or an edge, set per profile with the poster preview following it.
@@ -246,9 +248,9 @@ services:
     network_mode: ${BADGARR_NETWORK_MODE:-bridge}
     ports:
       - "${BADGARR_PORT:-7979}:7979"
-      # Silo through BadgARR, with the rating icons (only when BADGARR_SILO_URL is set).
+      # Silo through BadgARR, with the rating icons (only once BadgARR has Silo's address).
       - "${BADGARR_SILO_PROXY_PORT:-7980}:7980"
-    # Lets BADGARR_SILO_URL reach a Silo published on this host:
+    # Lets BadgARR reach a Silo published on this host:
     # http://host.docker.internal:<Silo's port>.
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -330,12 +332,12 @@ docker exec badgarr /badgarr two-step-off you@example.com
    Every release updates it. The release's own copy,
    `https://github.com/LukeSkywalker68/BadgARR/releases/latest/download/repository.json`, works
    too. Add only one of them.
-2. **Sign in to Silo from BadgARR.** On **Connections**, press **Add a Silo server** › **Sign in to Silo**,
+2. **Sign in to Silo from BadgARR.** Under **Settings › Connections**, press **Add a Silo server** › **Sign in to Silo**,
    enter your Silo's address and approve the code BadgARR shows on Silo's activate page (or use
    your Silo administrator's password). BadgARR makes the keys, saves them in the plug-in's
    settings and signs out.
 
-   **Or set it up once by hand.** On BadgARR's **Settings** page, under **Silo servers**, press **Add a server with a key**, pick
+   **Or set it up once by hand.** Under **Settings › Connections**, press **Add a Silo server** › **With a key**, pick
    a profile and copy the **BadgARR key**. In Silo, make an API key for an administrator account.
    Paste both in the plug-in's settings (**Admin › Plugins › BadgARR › Set up once**) and save.
    The same form has **Allow badge images from private addresses**: leave it off unless your
@@ -357,12 +359,32 @@ profiles and servers live in the `badgarr-data` volume and are kept.
 
 ### Settings
 
-Every setting is optional. They go in `.env` (or the stack's variables); see
-[`.env.example`](.env.example).
+Every setting is optional. An admin sets up most of them on the website, under **Settings ›
+Connections**: BadgARR's address, Silo's address, email, sign-in with Google, GitHub or OpenID
+Connect, and the MDBList, Trakt and TMDB keys. Each is tested before it is saved and works at once,
+without a restart.
+
+They can also go in `.env` (or the stack's variables); see [`.env.example`](.env.example). What is
+saved on the website is used instead of Docker's, a whole group at a time (all of email, say), and
+**Remove** goes back to Docker's. Secrets saved on the website are kept in BadgARR's database, so
+its backups hold them too; they are never shown again.
+
+If something saved there keeps you out, such as a wrong address, go back to Docker's settings:
+
+```bash
+docker exec badgarr badgarr settings-reset address
+```
+
+```bash
+docker restart badgarr
+```
+
+The other groups are `silo`, `smtp`, `google`, `github` and `oidc`; with no group it resets all of
+them.
 
 | Variable | Meaning |
 | --- | --- |
-| `BADGARR_BASE_URL` | Optional. One fixed address, such as `https://badges.example.com`. Empty (default): the address you open BadgARR at is used for sync links, pairing and sign-in callbacks. Set it for GitHub or Google sign-in, or when a proxy hides the address. |
+| `BADGARR_BASE_URL` | Optional. One fixed address, such as `https://badges.example.com`. Empty (default): the address you open BadgARR at is used for sync links, pairing and sign-in callbacks. Set it for GitHub or Google sign-in, when a proxy hides the address, or so the plug-in's page in Silo shows BadgARR's name. |
 | `BADGARR_SIGNUPS` | `closed` (default) or `open`. |
 | `BADGARR_ALLOWED_EMAILS` | Comma-separated addresses that may sign up while sign-ups are closed. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Sign in with GitHub: a [GitHub OAuth app](https://github.com/settings/developers) with the callback `<your address>/auth/github/callback`. |
@@ -516,7 +538,8 @@ sources, Certified Fresh and the other badges, IMDb Top 250, sizes) are drawn by
 [Silo Rating Icons](https://github.com/jonatronnn/silo-rating-icons) userscript in Silo's web
 player. Two ways to get them:
 
-- **No installs (Silo on the same machine or network):** set `BADGARR_SILO_URL`. BadgARR then
+- **No installs (Silo on the same machine or network):** enter Silo's address under **Settings ›
+  Connections** (or set `BADGARR_SILO_URL`). BadgARR then
   serves Silo's web player on port 7980: every request goes to Silo as it is (sign-in, live
   updates, video), and BadgARR adds two scripts to Silo's page, the admin's saved rating icons and
   the userscript, so anyone who opens Silo at that address sees the icons in any browser. Silo's
@@ -539,16 +562,17 @@ which has no poster.
 
 ### Extra ratings
 
-Set `MDBLIST_API_KEY` and the BadgARR plug-in gives Silo **IMDb, Rotten Tomatoes (critics and
+Connect MDBList under **Settings › Connections** and the BadgARR plug-in gives Silo **IMDb, Rotten Tomatoes (critics and
 audience), Metacritic, Letterboxd, Trakt and Roger Ebert** scores, so no other ratings plug-in is
 needed (Silo's own TMDB plug-in gives TMDB's). There is no key in Silo: the plug-in asks your
-BadgARR, and the key stays in BadgARR's container. IMDb and Rotten Tomatoes go in Silo's own
+BadgARR, and the key stays in BadgARR. IMDb and Rotten Tomatoes go in Silo's own
 fields, as Silo's MDBList plug-in sends them; Silo fills empty fields only, so scores another
 provider already gave a title stay until it is refreshed.
 
-1. Get a free API key on [MDBList](https://mdblist.com/preferences/) and set `MDBLIST_API_KEY`.
-   Optional: a [Trakt app](https://trakt.tv/oauth/applications/new)'s Client ID in
-   `TRAKT_CLIENT_ID` for Trakt's own scores.
+1. Get a free API key on [MDBList](https://mdblist.com/preferences/) and save it under **Settings ›
+   Connections › MDBList** (or set `MDBLIST_API_KEY`). Optional: a
+   [Trakt app](https://trakt.tv/oauth/applications/new)'s Client ID under **Trakt** there (or
+   `TRAKT_CLIENT_ID`) for Trakt's own scores.
 2. Update the BadgARR plug-in in Silo: its new version adds the **BadgARR extra ratings**
    provider. Silo asks only the providers in a library's list: check **Admin › Libraries ›**
    a library's **Edit › Metadata › Provider Priority** lists **ratings**, ticked. Silo adds it when
@@ -558,21 +582,21 @@ provider already gave a title stay until it is refreshed.
    audience), Metacritic, Letterboxd, Trakt and Roger Ebert under **Ratings** (IMDb always shows), then run **Bulk Metadata Enrichment** in Admin › Scheduled Tasks
    (or wait for its hourly run).
 4. That task never asks again about a title it already has scores for, so a source added later
-   (Trakt's own after `TRAKT_CLIENT_ID` is set, or a source just ticked) reaches those titles only
+   (Trakt's own after you connect Trakt, or a source just ticked) reaches those titles only
    when Silo asks about them again.
 
 **Check a title** on the Rating Icons page (admins) asks MDBList and Trakt about one title now and
 shows each answer, what BadgARR had kept and what it gives Silo; the new answers replace the kept
-ones. The Logs page notes each time Silo asks for scores, with how many titles got each one.
+ones. **Settings › Logs** notes each time Silo asks for scores, with how many titles got each one.
 
 The Rating Icons page says whether it is on. MDBList's free key is for personal use, so only the
 Silo servers of this BadgARR's **admins** get scores. Answers are kept for 7 days, and one request
 covers up to 100 titles, well inside the free 1,000 requests a day. Use either this or the Extra
 Ratings plug-in, not both. In the web player Roger Ebert shows a thumb up or down: a solid gold
 thumb on a black badge with a gold ring, or MDBList's. Trakt's own scores are kept apart from
-MDBList's, so a `TRAKT_CLIENT_ID` set later reaches titles already looked up without spending
+MDBList's, so a Trakt Client ID added later reaches titles already looked up without spending
 MDBList requests; if Trakt refuses the Client ID, the Rating Icons page and the log say so. The
-Connections page's Trakt test shows the score Trakt gives a title it always rates.
+Trakt test under **Settings › Connections** shows the score Trakt gives a title it always rates.
 
 ## Privacy
 
@@ -581,17 +605,17 @@ BadgARR sends nothing to its developers. What it does contact:
 - **nuviobadges.com**, for the list of packs.
 - **The badge creators' own hosts** (GitHub and others), for a pack's files and images, when you
   open, preview or apply it. Your browser loads pack images from them too.
-- **TMDB**, only if you set `TMDB_API_KEY`: the title and year of a sample or a file name you
+- **TMDB**, only if you connect it: the title and year of a sample or a file name you
   preview, to find its poster; and for Studio and Network badges, a studio's name or a title's
   TMDB ID, to find the company's logo.
 - **GitHub or Google**, only when you sign in with them. BadgARR reads your account's email
   address.
 - **Your SMTP server**, to send sign-in codes.
-- **GitHub**, only if you set `BADGARR_SILO_URL`: the Silo Rating Icons userscript, once per start.
-- **Your Silo**, only if you set `BADGARR_SILO_URL`: the proxy passes your Silo web traffic
+- **GitHub**, only if BadgARR has Silo's address: the Silo Rating Icons userscript, once per start.
+- **Your Silo**, only if BadgARR has its address: the proxy passes your Silo web traffic
   through and keeps none of it.
-- **MDBList**, only if you set `MDBLIST_API_KEY`: the IMDb or TMDB IDs of titles your Silo asks
-  scores for. **Trakt**, only if you also set `TRAKT_CLIENT_ID`: the same IDs.
+- **MDBList**, only if you connect it: the IMDb or TMDB IDs of titles your Silo asks
+  scores for. **Trakt**, only if you also connect it: the same IDs.
 
 The Silo plug-in talks only to your Silo, your BadgARR and the hosts of the badge images your
 profile uses; for extra ratings it sends your BadgARR the IMDb and TMDB IDs Silo asks about. For the live preview it sends your BadgARR up to 12 of your newest titles: name,

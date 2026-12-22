@@ -231,7 +231,7 @@ func (a *App) emailStart(w http.ResponseWriter, r *http.Request) {
 		codeNotSent(w, err)
 		return
 	}
-	if err := a.mailer.SendCode(ctx, email, code); err != nil {
+	if err := a.mail().SendCode(ctx, email, code); err != nil {
 		slog.Error("sending sign-in code", "err", err)
 		writeError(w, http.StatusBadGateway, errors.New("the sign-in email could not be sent; check the SMTP settings"))
 		return

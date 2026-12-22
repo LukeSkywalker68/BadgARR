@@ -13,8 +13,6 @@ import { Settings, type SettingsSection } from "./pages/Settings";
 import { RatingIconsPage } from "./pages/RatingIcons";
 import { PairPage } from "./pages/Pair";
 import { Studio } from "./pages/Studio";
-import { LogsPage } from "./pages/Logs";
-import { Connections } from "./pages/Connections";
 
 export function App() {
   const [me, setMe] = useState<Me | null>(null);
@@ -31,16 +29,15 @@ export function App() {
   );
 }
 
-type Tab = "packs" | "favorites" | "studio" | "profiles" | "ratings" | "connections" | "logs" | "settings";
+type Tab = "packs" | "favorites" | "studio" | "profiles" | "ratings" | "settings";
 
 function tabOf(h: string): Tab {
   if (h === "#/favorites") return "favorites";
   if (h.startsWith("#/profile")) return "profiles";
   if (h.startsWith("#/studio")) return "studio";
   if (h.startsWith("#/ratings")) return "ratings";
-  if (h.startsWith("#/logs")) return "logs";
-  if (["#/connections", "#/servers", "#/settings/servers", "#/pair"].some((p) => h.startsWith(p))) return "connections";
-  if (["#/settings", "#/account", "#/signin"].some((p) => h.startsWith(p))) return "settings";
+  // Connections and Logs are sections of Settings; their old addresses still open them.
+  if (["#/settings", "#/account", "#/signin", "#/connections", "#/servers", "#/pair", "#/logs"].some((p) => h.startsWith(p))) return "settings";
   return "packs";
 }
 
@@ -64,10 +61,10 @@ function route(h: string) {
   if ((m = path.match(/^\/pack\/(.+)$/)) && (packUrl = decoded(m[1])) !== null) return <PackPage key={packUrl} url={packUrl} />;
   if (path === "/signin") return <SignIn error={params.get("error") || ""} twoStep={params.get("step") === "two-step"} />;
   if (path === "/settings" || path === "/account") return <Settings />;
-  if ((m = path.match(/^\/settings\/(security|alerts|backups)$/))) return <Settings section={m[1] as SettingsSection} />;
-  if (path === "/connections" || path === "/servers" || path === "/settings/servers") return <Connections />;
+  if ((m = path.match(/^\/settings\/(security|connections|alerts|logs|backups)$/))) return <Settings section={m[1] as SettingsSection} />;
+  if (path === "/connections" || path === "/servers" || path === "/settings/servers") return <Settings section="connections" />;
   if (path === "/ratings") return <RatingIconsPage />;
-  if (path === "/logs") return <LogsPage />;
+  if (path === "/logs") return <Settings section="logs" />;
   if (path === "/profiles") return <Profiles />;
   if (path === "/studio") return <Studio />;
   if ((m = path.match(/^\/profile\/(\d+)$/))) return <ProfileEditor key={m[1]} id={+m[1]} />;
@@ -85,8 +82,6 @@ const NAV: { tab: Tab; href: string; icon: IconName; label: string; short: strin
   { tab: "studio", href: "#/studio", icon: "studio", label: "Studio", short: "Studio" },
   { tab: "profiles", href: "#/profiles", icon: "profiles", label: "Profiles", short: "Profiles" },
   { tab: "ratings", href: "#/ratings", icon: "ratings", label: "Rating Icons", short: "Ratings" },
-  { tab: "connections", href: "#/connections", icon: "link", label: "Connections", short: "Connect" },
-  { tab: "logs", href: "#/logs", icon: "logs", label: "Logs", short: "Logs" },
   { tab: "settings", href: "#/settings", icon: "settings", label: "Settings", short: "Settings" },
 ];
 

@@ -66,7 +66,7 @@ func TestRatingsCheck(t *testing.T) {
 	// Silo gets.
 	plain := newExtraRatings(&Config{MDBListKey: "mdb-key"}, store)
 	p := plain.check(t.Context(), badgekit.RatingsLookup{Kind: "show", TMDB: "1399"})
-	if p.Trakt.Asked || !strings.Contains(p.Trakt.Error, "TRAKT_CLIENT_ID") || p.Silo["trakt"].Score != 90 || p.Provider != "tmdb" {
+	if p.Trakt.Asked || !strings.Contains(p.Trakt.Error, "Trakt is not connected") || p.Silo["trakt"].Score != 90 || p.Provider != "tmdb" {
 		t.Errorf("without a client ID: %+v", p)
 	}
 

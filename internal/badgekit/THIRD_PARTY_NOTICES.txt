@@ -1808,7 +1808,7 @@ Go standard library (go.dev) (website, Silo plug-in)
 golang.org/x/image v0.49.0 (website, Silo plug-in)
 golang.org/x/net v0.65.0 (Silo plug-in)
 golang.org/x/sys v0.51.0 (website, Silo plug-in)
-golang.org/x/text v0.45.0 (Silo plug-in)
+golang.org/x/text v0.45.0 (website, Silo plug-in)
 
 [LICENSE]
 Copyright 2009 The Go Authors.

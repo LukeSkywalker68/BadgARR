@@ -159,11 +159,11 @@ export function useApply() {
           <>
             <h2>Sent to Silo</h2>
             <div className="msg ok">{dialog.text}</div>
-            <p className="muted small">You can follow it on the Silo servers page, or press <b>Sync now</b> on BadgARR's page in Silo.</p>
+            <p className="muted small">You can follow it under Settings › Connections, or press <b>Sync now</b> on BadgARR's page in Silo.</p>
             <div className="sheetbtns">
               <button className="btn primary" onClick={close}>Done</button>
               {dialog.profileId && !location.hash.startsWith("#/profile/") && <a className="btn" href={`#/profile/${dialog.profileId}`} onClick={close}>Edit the profile</a>}
-              <a className="btn ghost" href="#/servers" onClick={close}>Silo servers</a>
+              <a className="btn ghost" href="#/settings/connections" onClick={close}>Silo servers</a>
             </div>
           </>
         )}
@@ -172,7 +172,7 @@ export function useApply() {
             <h2>No Silo server yet</h2>
             <p className="muted">Install the BadgARR plug-in in Silo and pair it with this site first; then Apply sends badges there.</p>
             <div className="sheetbtns">
-              <a className="btn primary" href="#/servers" onClick={close}>Connect a Silo server</a>
+              <a className="btn primary" href="#/settings/connections" onClick={close}>Connect a Silo server</a>
               <button className="btn ghost" onClick={close}>Cancel</button>
             </div>
           </>

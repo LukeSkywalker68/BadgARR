@@ -532,7 +532,7 @@ func signIn(t *testing.T, rt *runtimeServer, silo *fakeSilo) {
 
 const (
 	siloKeys    = "account,connect,imageLimit,images,message,method,ok,server"
-	badgarrKeys = "badgarrUrl,every,job,lastApplied,lastCheck,linked,locked,message,nextCheck,ok,pair,profile,revision,running,server,source,warning"
+	badgarrKeys = "badgarrName,badgarrUrl,every,job,lastApplied,lastCheck,linked,locked,message,nextCheck,ok,pair,profile,revision,running,server,source,warning"
 )
 
 func TestSiloDeviceSignIn(t *testing.T) {

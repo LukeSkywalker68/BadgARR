@@ -49,7 +49,7 @@ Pairing gives the plug-in its secret sync link without copying it by hand.
 
 `verifyUrl` is `<website>/#/pair?code=12345678`. A request lives 15 minutes.
 
-`<website>` is `BADGARR_BASE_URL` when it is set. Otherwise it is the address the caller used
+`<website>` is BadgARR's address when it is set (**Settings › Connections**, or `BADGARR_BASE_URL`). Otherwise it is the address the caller used
 to reach the website: the browser for links shown on the website, the plug-in for `verifyUrl`,
 the pairing answer's link and the payload's `url`. A proxy on a loopback or private address (or in
 `BADGARR_TRUSTED_PROXIES`) may name it with `X-Forwarded-Proto` and `X-Forwarded-Host`. The
@@ -58,7 +58,7 @@ codes are stored only as hashes. `/pair/start` and `/pair/poll` are rate-limited
 
 ## 2b. Or the website signs in to Silo
 
-**Connections › Add a Silo server › Sign in to Silo** sets the plug-in up from the website, the
+**Settings › Connections › Add a Silo server › Sign in to Silo** sets the plug-in up from the website, the
 way Silo's own apps (and Moonfin) sign in. The website then calls Silo, once:
 
 | Step | Call to Silo |
@@ -173,7 +173,7 @@ Errors answer `{"error": "…"}` in plain words.
   },
   "badgarr": {
     "linked": true, "source": "paired", "server": "Living room", "profile": "Xperience Prism",
-    "locked": true, "badgarrUrl": "https://badgarr.example", "revision": "…",
+    "locked": true, "badgarrUrl": "https://badgarr.example", "badgarrName": "badgarr.example", "revision": "…",
     "lastCheck": "…", "lastApplied": "…", "nextCheck": "…", "ok": true, "message": "Up to date.",
     "running": false, "job": "", "every": 600,
     "warning": "",
@@ -189,6 +189,9 @@ Errors answer `{"error": "…"}` in plain words.
   failed. `state` is `pending`, `opened` (Silo only: someone opened the code), `denied`,
   `expired` or `failed`.
 - `badgarr.source`: `paired`, `settings` (BadgARR key in the settings) or `""`.
+- `badgarr.badgarrName`: the website's address as the page shows it, never an IP address: `""` when
+  it has no name. `badgarr.badgarrUrl` is the address **Open BadgARR** opens: `""` when only a public IP
+  address is known.
 - `badgarr.warning`: a problem with the link that does not stop it, such as a plain `http://`
   website address that is not on this machine, or a paired link Silo's storage has not saved
   yet; `""` otherwise.
@@ -198,7 +201,7 @@ Errors answer `{"error": "…"}` in plain words.
   the address changes, `silo.message` asks to press Connect to Silo again.
 
 **Set up once instead:** the plug-in's settings (one form, *Set up once*) take a **BadgARR key**
-(the server's sync link, made under Silo servers on the website's Settings page) and a **Silo API key** (an
+(the server's sync link, made under Settings › Connections on the website) and a **Silo API key** (an
 administrator's). With them the plug-in needs neither the sign-in nor pairing, and they take
 precedence over both; `silo.method` is then `apikey` and `badgarr.source` `settings`. The form
 also has an optional Silo address, for when the address Silo gives the plug-in is not reachable,
@@ -207,8 +210,22 @@ without it the plug-in downloads badge images only from public internet addresse
 The settings of 0.3 and 0.4 (`silo.api_key`, `badgarr.link`) are still read.
 
 `GET /api/poster` (`?skip=<title>`) answers a random recent title from Silo with a poster
-(`title`, `year`, `kind`, `image`, `badges`, `ratings`); the page's preview shows it with that
-title's own badge values and scores.
+(`title`, `year`, `kind`, `image`, `badges`, `ratings`); the page's poster preview shows it with that
+title's own badge values and scores. For the web player preview beside it the answer also has the
+title's age `rating`, `runtime` in minutes, a series' `seasons` and `episodes`, its `scores` by source
+(of 100, with `votes`), `iconsDir` (where the rating icons are) and `player`, BadgARR's look.
+
+That look comes from `POST /sync/{token}/player` (`internal/badgekit/player.go`), which the plug-in
+asks for each title it previews: `{"rating":"TV-MA","language":"en","countries":["US"]}` answers
+
+```json
+{"saved": true, "icons": {"look": "reception", "titleBadges": "on"},
+ "age": {"src": "data:image/svg+xml;base64,…", "label": "TV-MA", "title": "…"}}
+```
+
+`icons` are the saved Rating Icons (the defaults, with `saved` false, until then) and `age` is the
+rating's official mark, left out when it has none. Without an answer, such as from an older website,
+the page shows the default look.
 
 `Current`:
 

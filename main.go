@@ -14,7 +14,6 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/netip"
 	"os"
@@ -69,6 +68,10 @@ type App struct {
 	alertHTTP alertClients
 	art       *artCache
 	artLimit  *rateLimiter
+	// site: what an admin set up on the website instead of in Docker
+	// (sitesettings.go); siloListen: the Silo proxy's port, which follows it.
+	site       siteSettings
+	siloListen siloListener
 	// oidc keeps the single sign-on provider's discovery document.
 	oidc oidcCache
 	// siloSignIns are code sign-ins to Silo waiting for their approval
@@ -76,6 +79,9 @@ type App struct {
 	siloSignIns siloSignIns
 	// patterns limits the work of running pack patterns.
 	patterns *patternRunner
+	// toldURL is the website address each server's plug-in heard last
+	// (server id -> address; syncGet).
+	toldURL sync.Map
 	// recall lets a plug-in collect its pairing link again for a moment.
 	recall *pairRecall
 }
@@ -95,6 +101,17 @@ func main() {
 			os.Exit(2)
 		}
 		if err := twoStepOffCommand(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "settings-reset" {
+		if len(os.Args) > 3 {
+			fmt.Fprintln(os.Stderr, "usage: badgarr settings-reset [address|silo|smtp|google|github|oidc]")
+			os.Exit(2)
+		}
+		if err := settingsResetCommand(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -142,37 +159,38 @@ func run() error {
 	}()
 	go app.watchAlerts(ctx)
 	go app.watchBackups(ctx)
+	use := app.conf()
 	signIn := []string{"email code"}
-	if cfg.HasGitHub() {
+	if use.HasGitHub() {
 		signIn = append(signIn, "GitHub")
 	}
-	if cfg.HasGoogle() {
+	if use.HasGoogle() {
 		signIn = append(signIn, "Google")
 	}
-	if cfg.HasOIDC() {
-		signIn = append(signIn, "single sign-on ("+cfg.OIDCName+")")
+	if use.HasOIDC() {
+		signIn = append(signIn, "single sign-on ("+use.OIDCName+")")
 		cb := "<this site's address>/auth/oidc/callback"
-		if cfg.BaseURL != nil {
-			cb = strings.TrimRight(cfg.BaseURL.String(), "/") + "/auth/oidc/callback"
+		if use.BaseURL != nil {
+			cb = strings.TrimRight(use.BaseURL.String(), "/") + "/auth/oidc/callback"
 		}
-		slog.Info("single sign-on", "issuer", cfg.OIDCIssuer.String(), "redirectURI", cb)
+		slog.Info("single sign-on", "issuer", use.OIDCIssuer.String(), "redirectURI", cb)
 	}
-	address := "the one each browser uses (BADGARR_BASE_URL not set)"
-	if cfg.BaseURL != nil {
-		address = cfg.BaseURL.String()
+	address := "the one each browser uses (no address set)"
+	if use.BaseURL != nil {
+		address = use.BaseURL.String()
 	}
-	slog.Info("Badgarr is running", "version", version, "listen", cfg.Listen, "address", address, "signIn", strings.Join(signIn, ", "), "signups", cfg.Signups, "email", map[bool]string{true: "SMTP", false: "codes go to this log"}[cfg.HasSMTP()])
+	slog.Info("Badgarr is running", "version", version, "listen", cfg.Listen, "address", address, "signIn", strings.Join(signIn, ", "), "signups", cfg.Signups, "email", map[bool]string{true: "SMTP", false: "codes go to this log"}[use.HasSMTP()])
 	errc := make(chan error, 2)
 	go func() { errc <- srv.ListenAndServe() }()
-	// The Silo proxy, when set up: no write timeout, as it carries video.
-	var proxy *http.Server
-	if cfg.SiloURL != nil {
-		proxy = &http.Server{Addr: cfg.SiloProxyListen, Handler: app.SiloProxy(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
-		go func() { errc <- fmt.Errorf("silo proxy: %w", proxy.ListenAndServe()) }()
-		slog.Info("Silo proxy is running", "listen", cfg.SiloProxyListen, "silo", cfg.SiloURL.String())
-		if _, port, err := net.SplitHostPort(cfg.SiloProxyListen); err == nil && cfg.SiloURL.Port() == port {
-			slog.Warn("BADGARR_SILO_URL uses the Silo proxy's own port: set it to Silo's port (Silo's default is 8090)", "silo", cfg.SiloURL.String())
+	// The Silo proxy, when Silo's address is set. Its port must open when
+	// Docker sets the address; one from the website never stops BadgARR,
+	// where the admin can change it.
+	app.siloListen.errc = errc
+	if err := app.followSiloProxy(); err != nil {
+		if cfg.SiloURL != nil {
+			return err
 		}
+		slog.Error("the Silo proxy could not start", "err", err)
 	}
 	select {
 	case err := <-errc:
@@ -180,9 +198,7 @@ func run() error {
 	case <-ctx.Done():
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if proxy != nil {
-			_ = proxy.Shutdown(sctx)
-		}
+		app.stopSiloProxy(sctx)
 		return srv.Shutdown(sctx)
 	}
 }
@@ -193,7 +209,7 @@ func NewApp(cfg *Config, store *Store) *App {
 	if cfg.HasSMTP() {
 		m = smtpMailer{cfg: cfg}
 	}
-	return &App{
+	a := &App{
 		cfg: cfg, store: store, mailer: m, fetch: f,
 		catalog:       &CatalogCache{fetch: f},
 		packs:         &PackCache{fetch: f},
@@ -213,6 +229,8 @@ func NewApp(cfg *Config, store *Store) *App {
 		// refreshes one at a time.
 		ratingsLimit: newRateLimiter(1200, 10*time.Minute),
 	}
+	a.loadSite(context.Background())
+	return a
 }
 
 func (a *App) Routes() http.Handler {
@@ -294,6 +312,10 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("GET /api/connections", requireUser(a.listConnections))
 	mux.HandleFunc("PUT /api/connections/{id}", requireUser(a.setConnection))
 	mux.HandleFunc("POST /api/connections/{id}/test", requireUser(a.testConnection))
+	mux.HandleFunc("GET /api/site", requireUser(a.listSite))
+	mux.HandleFunc("PUT /api/site/{group}", requireUser(a.saveSite))
+	mux.HandleFunc("DELETE /api/site/{group}", requireUser(a.removeSite))
+	mux.HandleFunc("POST /api/site/{group}/test", requireUser(a.checkSite))
 	mux.HandleFunc("GET /api/sessions", requireUser(a.listSessions))
 	mux.HandleFunc("DELETE /api/sessions/{id}", requireUser(a.deleteSession))
 	mux.HandleFunc("POST /api/sessions/others/sign-out", requireUser(a.signOutOthers))
@@ -327,6 +349,7 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST /sync/{token}/samples", a.syncSamples)
 	mux.HandleFunc("POST /sync/{token}/logs", a.syncLogs)
 	mux.HandleFunc("POST /sync/{token}/ratings", a.syncRatings)
+	mux.HandleFunc("POST /sync/{token}/player", a.syncPlayer)
 	mux.HandleFunc("GET /rating-icons/{file}", a.ratingIconsAddon)
 	// The age rating marks for the add-on, which loads them on Silo's page.
 	mux.HandleFunc("GET /age-marks/{system}/{file}", serveAgeMark)

@@ -314,7 +314,7 @@ func (x *extraRatings) mdblist(ctx context.Context, kind, provider string, ids [
 		x.block(resp.Header, data)
 		return nil, &ratingsError{badgekit.RatingsQuota, "MDBList's limit is spent"}
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return nil, &ratingsError{badgekit.RatingsKey, "MDBList refused the API key (MDBLIST_API_KEY)"}
+		return nil, &ratingsError{badgekit.RatingsKey, "MDBList refused the API key (Settings › Connections, or MDBLIST_API_KEY in Docker)"}
 	case resp.StatusCode != http.StatusOK:
 		return nil, &ratingsError{badgekit.RatingsDown, "MDBList answered " + resp.Status}
 	}
@@ -586,7 +586,7 @@ func (x *extraRatings) traktGet(ctx context.Context, path string, into any) (boo
 	case resp.StatusCode == http.StatusNotFound:
 		return false, nil
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return false, &traktError{"Trakt refused the client ID (TRAKT_CLIENT_ID): " + resp.Status, time.Hour}
+		return false, &traktError{"Trakt refused the client ID (Settings › Connections, or TRAKT_CLIENT_ID in Docker): " + resp.Status, time.Hour}
 	case resp.StatusCode == http.StatusTooManyRequests:
 		pause := time.Minute
 		if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 {
@@ -622,7 +622,7 @@ func (a *App) syncRatings(w http.ResponseWriter, r *http.Request) {
 	}
 	x := a.ratingsLookup(r.Context())
 	if x == nil {
-		refuse(http.StatusServiceUnavailable, badgekit.RatingsOff, "Extra ratings are off on this BadgARR: its admin adds an MDBList key under Connections (or MDBLIST_API_KEY in Docker) to turn them on.")
+		refuse(http.StatusServiceUnavailable, badgekit.RatingsOff, "Extra ratings are off on this BadgARR: its admin adds an MDBList key under Settings › Connections (or MDBLIST_API_KEY in Docker) to turn them on.")
 		return
 	}
 	admin, err := a.store.UserIsAdmin(r.Context(), v.userID)

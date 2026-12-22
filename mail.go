@@ -38,7 +38,7 @@ type smtpMailer struct {
 
 // errPlainSMTP: a code is a key to an account, so it never travels
 // unencrypted to a relay on another machine unless the owner allows it.
-var errPlainSMTP = errors.New("does not offer STARTTLS, so the sign-in code would travel unencrypted; use port 465, a relay with STARTTLS, or set SMTP_ALLOW_PLAINTEXT=1")
+var errPlainSMTP = errors.New("does not offer STARTTLS, so sign-in codes would travel unencrypted; use port 465, a relay with STARTTLS, or allow it in Settings › Connections › Email (SMTP_ALLOW_PLAINTEXT=1 in Docker)")
 
 // localHost says whether host is this machine.
 func localHost(host string) bool {
@@ -49,8 +49,8 @@ func localHost(host string) bool {
 	return err == nil && ip.Unmap().IsLoopback()
 }
 
-// signature ends the email. It names Badgarr's address only if
-// BADGARR_BASE_URL fixes one: the address a request came in on is made up
+// signature ends the email. It names Badgarr's address only if a fixed
+// one is set (Config.BaseURL): the address a request came in on is made up
 // by whoever asks for a code, and could point someone else's code at a
 // look-alike site.
 func signature(c *Config) string {
@@ -61,23 +61,29 @@ func signature(c *Config) string {
 }
 
 func (m smtpMailer) SendCode(ctx context.Context, to, code string) error {
-	c := m.cfg
-	msg := strings.Join([]string{
-		"From: Badgarr <" + c.SMTPFrom + ">",
-		"To: " + to,
-		"Subject: Your Badgarr sign-in code: " + code,
-		"Date: " + time.Now().Format(time.RFC1123Z),
-		"MIME-Version: 1.0",
-		"Content-Type: text/plain; charset=utf-8",
-		"",
+	return m.send(ctx, to, "Your Badgarr sign-in code: "+code, []string{
 		"Your Badgarr sign-in code is:",
 		"",
 		"    " + code,
 		"",
 		"It works for 10 minutes. If you did not ask for it, ignore this email.",
 		"",
-		signature(c),
-	}, "\r\n")
+		signature(m.cfg),
+	})
+}
+
+// send sends one plain text email.
+func (m smtpMailer) send(ctx context.Context, to, subject string, lines []string) error {
+	c := m.cfg
+	msg := strings.Join(append([]string{
+		"From: Badgarr <" + c.SMTPFrom + ">",
+		"To: " + to,
+		"Subject: " + subject,
+		"Date: " + time.Now().Format(time.RFC1123Z),
+		"MIME-Version: 1.0",
+		"Content-Type: text/plain; charset=utf-8",
+		"",
+	}, lines...), "\r\n")
 	addr := net.JoinHostPort(c.SMTPHost, strconv.Itoa(c.SMTPPort))
 	dial := m.dial
 	if dial == nil {

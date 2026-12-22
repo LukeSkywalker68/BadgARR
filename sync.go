@@ -778,11 +778,18 @@ func (a *App) syncGet(w http.ResponseWriter, r *http.Request) {
 	p.URL = a.base(r)
 	etag := `"` + p.Revision + `"`
 	w.Header().Set("ETag", etag)
-	if r.Header.Get("If-None-Match") == etag {
+	// "Not modified" carries no address, so a plug-in that has not heard
+	// the one set since (Settings › Connections, or since BadgARR started)
+	// gets the full answer once: the same revision, which it does not
+	// apply again.
+	told, _ := a.toldURL.Load(v.ID)
+	news := a.conf().BaseURL != nil && told != p.URL
+	if r.Header.Get("If-None-Match") == etag && !news {
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
+	a.toldURL.Store(v.ID, p.URL)
 	writeJSON(w, http.StatusOK, p)
 }
 

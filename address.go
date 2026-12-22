@@ -9,8 +9,8 @@ import (
 )
 
 // base is the address that links in an answer start with, such as
-// http://192.168.1.10:7979. If BADGARR_BASE_URL is set, base is that
-// address. If not, base is the address the browser or plug-in used to
+// http://192.168.1.10:7979. If an address is set (Settings › Connections
+// or BADGARR_BASE_URL), base is that address. If not, base is the address the browser or plug-in used to
 // reach Badgarr, so nobody has to type in an IP address and port.
 //
 // A proxy in front of Badgarr can say which address people opened, with
@@ -18,10 +18,10 @@ import (
 // connects from loopback, from a private address, or from an address in
 // BADGARR_TRUSTED_PROXIES. Only the one who asked sees what these headers
 // give: nothing worked out here is stored or sent to anyone else (sign-in
-// emails name only a set BADGARR_BASE_URL).
+// emails name only a set address).
 func (a *App) base(r *http.Request) string {
-	if a.cfg.BaseURL != nil {
-		return a.cfg.BaseURL.String()
+	if u := a.conf().BaseURL; u != nil {
+		return u.String()
 	}
 	scheme, host := "http", r.Host
 	if r.TLS != nil {

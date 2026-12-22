@@ -263,7 +263,7 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
       }
       items = items.map((it, n) => (found[n] ? { ...it, text: "", pic: found[n]!, picName: (kometa[n] ? kometa[n]!.name : ts[n].key) + " logo" + (kometa[n] ? " (Kometa)" : ""), mono: true } : it));
       const got = found.filter(Boolean).length;
-      if (got < ts.length) toast(got ? `Found ${got} of ${ts.length} logos (Kometa's, then TMDB's); the others get their name.` : "No logos found in Kometa's set, nor on TMDB (that needs TMDB_API_KEY): the badges get their names.");
+      if (got < ts.length) toast(got ? `Found ${got} of ${ts.length} logos (Kometa's, then TMDB's); the others get their name.` : "No logos found in Kometa's set, nor on TMDB (that needs a TMDB key under Settings › Connections): the badges get their names.");
     }
     setMany({ title: kit.badges[badge] || badge, items });
   };

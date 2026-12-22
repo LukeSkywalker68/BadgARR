@@ -106,7 +106,7 @@ func (a *App) tmdb(ctx context.Context, kind, title string, year int) (*posterFo
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusUnauthorized {
-		return nil, errors.New("TMDB refused the TMDB_API_KEY")
+		return nil, errors.New("TMDB refused its key (Settings › Connections, or TMDB_API_KEY in Docker)")
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("TMDB answered %d", resp.StatusCode)
@@ -143,7 +143,7 @@ func (a *App) tmdb(ctx context.Context, kind, title string, year int) (*posterFo
 // GET /api/poster-lookup?q=<release name>
 func (a *App) posterLookup(w http.ResponseWriter, r *http.Request, u *User) {
 	if a.tmdbKey(r.Context()) == "" {
-		writeError(w, http.StatusNotImplemented, errors.New("no poster service is set up: an admin adds a TMDB key under Connections (or TMDB_API_KEY in Docker)"))
+		writeError(w, http.StatusNotImplemented, errors.New("no poster service is set up: an admin adds a TMDB key under Settings › Connections (or TMDB_API_KEY in Docker)"))
 		return
 	}
 	title, year, kind := parseRelease(r.URL.Query().Get("q"))

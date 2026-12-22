@@ -10,7 +10,7 @@ This page says what to run, what to try, what to expect, and how to tell us what
 - **Make a backup.** In BadgARR, open **Settings › Backups** (admins) and press **Make a backup now**.
   If the beta goes wrong, you can restore it, or go back to the release (step 5).
 - **Note your versions.** BadgARR's version is at the bottom of the website's menu. The plug-in's
-  version is on your server's tile under **Connections**. Silo's is in Silo under **Admin**.
+  version is on your server's tile under **Settings › Connections**. Silo's is in Silo under **Admin**.
 - **Keep your secrets out of reports.** See [Screenshots and links](#4-screenshots-and-links).
 
 ## 2. Switch to the beta
@@ -45,7 +45,7 @@ happen; anything else is worth a report.
 
 ### Sign in to Silo (new)
 
-1. Open **Connections**, press **Add a Silo server** and pick **Sign in to Silo**.
+1. Open **Settings › Connections**, press **Add a Silo server** and pick **Sign in to Silo**.
 2. Enter your Silo's `https://` address, a name and a profile.
 3. **Sign in with a code**: press **Get a code**, then scan the QR code with your phone (or open
    Silo's activate page while signed in to Silo as an administrator), enter the code and press
@@ -53,7 +53,7 @@ happen; anything else is worth a report.
 4. Or try **Password** with your Silo administrator's username and password.
 
 **What to expect:** within a few seconds of approving, BadgARR says **Connected**. The server
-appears under **Connections**, and within a minute it shows **Synced**. In Silo, the BadgARR
+appears under **Settings › Connections**, and within a minute it shows **Synced**. In Silo, the BadgARR
 plug-in's settings (**Set up once**) now hold a BadgARR key and a Silo API key. In Silo's API
 keys you see a new key named **BadgARR plug-in (…)**. BadgARR keeps neither your password nor
 Silo's sign-in.
@@ -86,7 +86,7 @@ settings, readable text everywhere, and on a phone a layout that fits the screen
 
 - **Backups**: make one, download it, and restore it on a test copy if you have one.
 - **Two-step sign-in** and **passwords**: **Settings › Security**. Keep your recovery codes.
-- **Single sign-on**, if you set `BADGARR_OIDC_*`.
+- **Single sign-on**, if you set it up (**Settings › Connections**).
 
 ## 4. Screenshots and links
 
@@ -99,7 +99,7 @@ or a circle when the problem is small.
   them private, and your **avatar**.
 - **Keys and links that work like passwords**: BadgARR keys and sync links (they contain
   `/sync/bgr_`), Silo API keys (they start with `sa_`), the Rating Icons add-on address (it
-  contains `/rating-icons/bri_`), and any API key you entered under **Connections**.
+  contains `/rating-icons/bri_`), and any key or password you entered under **Settings › Connections**.
 - **Codes**: sign-in and pairing codes, two-step codes and recovery codes, and **QR codes**, which
   carry a code too.
 
@@ -108,7 +108,7 @@ or a circle when the problem is small.
 address, even in a private message: anyone who has one can use it. If you shared one by mistake,
 make a new one (a server's **Make a new key**, or **New address** for the add-on on Rating Icons).
 
-**Logs instead of screenshots of logs:** open **Logs** in BadgARR and press **Support bundle**.
+**Logs instead of screenshots of logs:** open **Settings › Logs** in BadgARR and press **Support bundle**.
 It makes one .zip with the logs, your servers' last reports, your profiles' settings and the
 versions, with keys, codes, links, email names, IP addresses and server names already hidden.
 Attach it to your report. For Silo's side, copy the plug-in's lines from Silo's log and remove
@@ -135,7 +135,7 @@ put **[beta]** at the start of the title. Include:
 A short example:
 
 > **[beta] Code sign-in stays "Waiting for approval"**
-> I pressed Get a code on Connections › Add a Silo server, scanned the QR code with my phone and
+> I pressed Get a code on Settings › Connections › Add a Silo server, scanned the QR code with my phone and
 > pressed Continue in Silo. BadgARR kept waiting for 5 minutes, then said the code expired.
 > Expected: Connected. Versions: BadgARR develop (94526f8), plug-in 0.9.23, Silo 1.4.2.
 > Chrome on Windows. Every time. Support bundle and two screenshots attached.

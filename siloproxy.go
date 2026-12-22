@@ -14,16 +14,19 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 )
 
-// The Silo proxy (optional, BADGARR_SILO_URL): BadgARR serves Silo's web
+// The Silo proxy (optional: Silo's address on Settings › Connections, or
+// BADGARR_SILO_URL): BadgARR serves Silo's web
 // player on a port of its own. Every request goes to Silo as it is (sign-in,
 // live updates, video), and Silo's page gets two scripts: the admin's rating
 // icon settings and the Silo Rating Icons userscript. People who open Silo
@@ -42,7 +45,7 @@ const (
 	maxProxyPage   = 4 << 20 // a page larger than this passes through without the scripts
 	maxUserscript  = 2 << 20
 	// proxyLoopHeader marks requests the proxy sends on. One that comes back
-	// to the proxy means BADGARR_SILO_URL points at the proxy itself.
+	// to the proxy means Silo's address points at the proxy itself.
 	proxyLoopHeader = "X-Badgarr-Silo-Proxy"
 )
 
@@ -96,10 +99,13 @@ func (c *userscriptCache) get(ctx context.Context) ([]byte, error) {
 
 // SiloProxy is the proxy's handler.
 func (a *App) SiloProxy() http.Handler {
-	target := a.cfg.SiloURL
 	rp := &httputil.ReverseProxy{
+		Transport: siloTransport(func() bool { return a.siteSaved("silo") }),
 		Rewrite: func(pr *httputil.ProxyRequest) {
-			pr.SetURL(target)
+			// Read for each request, as an admin can change it on the website.
+			if target := a.conf().SiloURL; target != nil {
+				pr.SetURL(target)
+			}
 			// Behind a trusted proxy (such as Nginx Proxy Manager), keep what it
 			// says about the visitor: their address, and the scheme and host
 			// they opened. From anyone else such claims are dropped, the same
@@ -135,7 +141,7 @@ func (a *App) SiloProxy() http.Handler {
 			if !errors.Is(err, context.Canceled) {
 				slog.Warn("silo proxy: Silo did not answer", "err", err)
 			}
-			http.Error(w, "Silo did not answer. Check BADGARR_SILO_URL in BadgARR's settings.", http.StatusBadGateway)
+			http.Error(w, "Silo did not answer. Check Silo's address in BadgARR's Settings › Connections (BADGARR_SILO_URL in Docker).", http.StatusBadGateway)
 		},
 	}
 	mux := http.NewServeMux()
@@ -144,12 +150,86 @@ func (a *App) SiloProxy() http.Handler {
 	mux.HandleFunc("GET "+proxyMarksPath+"{system}/{file}", serveAgeMark)
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get(proxyLoopHeader) != "" {
-			http.Error(w, "BADGARR_SILO_URL points at BadgARR's own Silo proxy. Set it to Silo's own address, such as http://host.docker.internal:8090 (Silo's port, not 7980).", http.StatusLoopDetected)
+			http.Error(w, "Silo's address in BadgARR (Settings › Connections, or BADGARR_SILO_URL in Docker) points at BadgARR's own Silo proxy. Set it to Silo's own address, such as http://host.docker.internal:8090 (Silo's port, not 7980).", http.StatusLoopDetected)
+			return
+		}
+		if a.conf().SiloURL == nil { // removed a moment ago (followSiloProxy)
+			http.Error(w, "BadgARR has no address for Silo.", http.StatusServiceUnavailable)
 			return
 		}
 		rp.ServeHTTP(w, r)
 	}))
 	return mux
+}
+
+// siloTransport reaches Silo as Go's default transport does. While guarded,
+// it refuses link-local addresses also when a name leads to one
+// (noMetadataHost): the address was typed on the website, not in Docker.
+func siloTransport(guarded func() bool) *http.Transport {
+	d := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
+		if ap, err := netip.ParseAddrPort(address); err == nil && linkLocal(ap.Addr()) && guarded() {
+			return errors.New("that is a link-local address")
+		}
+		return nil
+	}}
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.DialContext = d.DialContext
+	return t
+}
+
+// siloListener runs the Silo proxy's own port, which is open only while
+// Silo's address is set.
+type siloListener struct {
+	mu   sync.Mutex
+	errc chan<- error // where a listener that stops by itself reports; nil: BadgARR is not serving
+	srv  *http.Server
+}
+
+// followSiloProxy opens or closes the proxy's port to match the settings in use.
+func (a *App) followSiloProxy() error {
+	l := &a.siloListen
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.errc == nil {
+		return nil
+	}
+	silo := a.conf().SiloURL
+	switch {
+	case silo != nil && l.srv == nil:
+		ln, err := net.Listen("tcp", a.cfg.SiloProxyListen)
+		if err != nil {
+			return fmt.Errorf("silo proxy: %w", err)
+		}
+		// No write timeout, as it carries video.
+		srv := &http.Server{Handler: a.SiloProxy(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
+		l.srv = srv
+		errc := l.errc
+		go func() {
+			if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+				errc <- fmt.Errorf("silo proxy: %w", err)
+			}
+		}()
+		slog.Info("Silo proxy is running", "listen", a.cfg.SiloProxyListen, "silo", silo.String())
+	case silo == nil && l.srv != nil:
+		_ = l.srv.Close()
+		l.srv = nil
+		slog.Info("Silo proxy stopped: Silo's address was removed")
+	}
+	if _, port, err := net.SplitHostPort(a.cfg.SiloProxyListen); err == nil && silo != nil && silo.Port() == port {
+		slog.Warn("Silo's address uses the Silo proxy's own port: set it to Silo's port (Silo's default is 8090)", "silo", silo.String())
+	}
+	return nil
+}
+
+// stopSiloProxy ends the proxy when BadgARR stops.
+func (a *App) stopSiloProxy(ctx context.Context) {
+	l := &a.siloListen
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.errc = nil; l.srv != nil {
+		_ = l.srv.Shutdown(ctx)
+		l.srv = nil
+	}
 }
 
 // isPageRequest says whether a request loads a page (not data or media).
@@ -413,11 +493,12 @@ func userscriptNotice() string {
 // proxyAddress is the proxy's address for the Rating Icons page: the one
 // set, or this site's with the proxy's port. "" when there is no proxy.
 func (a *App) proxyAddress(r *http.Request) string {
-	if a.cfg.SiloURL == nil {
+	c := a.conf()
+	if c.SiloURL == nil {
 		return ""
 	}
-	if a.cfg.SiloProxyURL != nil {
-		return a.cfg.SiloProxyURL.String()
+	if c.SiloProxyURL != nil {
+		return c.SiloProxyURL.String()
 	}
 	base, err := url.Parse(a.base(r))
 	if err != nil {
