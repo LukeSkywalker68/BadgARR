@@ -39,10 +39,11 @@ const RANKS: AppBadge[] = [
   { id: "voted", name: "MDBList most voted" },
 ];
 
+type Screen = "phone" | "mac" | "tv";
 type Props = { ri: RatingIcons; state: RatingIconsState; change: (patch: Partial<RatingIcons>) => void };
 
 export function AppBadges({ ri, state, change }: Props) {
-  const [screen, setScreen] = useState<"phone" | "tv">("phone");
+  const [screen, setScreen] = useState<Screen>("phone");
   const [series, setSeries] = useState(false);
   const chosen = ri.appBadges || [];
   const toggle = (id: string) => change({ appBadges: chosen.includes(id) ? chosen.filter((b) => b !== id) : [...chosen, id] });
@@ -86,6 +87,7 @@ export function AppBadges({ ri, state, change }: Props) {
           <div className="ri-look">
             <div className="seg" role="group" aria-label="Preview screen">
               <button className={screen === "phone" ? "on" : ""} aria-pressed={screen === "phone"} onClick={() => setScreen("phone")}>Phone</button>
+              <button className={screen === "mac" ? "on" : ""} aria-pressed={screen === "mac"} onClick={() => setScreen("mac")}>Mac</button>
               <button className={screen === "tv" ? "on" : ""} aria-pressed={screen === "tv"} onClick={() => setScreen("tv")}>TV</button>
             </div>
             <div className="seg" role="group" aria-label="Preview title">
@@ -98,9 +100,10 @@ export function AppBadges({ ri, state, change }: Props) {
           {list("Scores", SCORES)}
           {list("Charts", RANKS)}
           <p className="muted small" style={{ margin: "12px 0 0" }}>
-            The first row has the facts, the second the first five scores, the third the other scores and the charts. A TV shows the first two rows. A tall logo
-            has them at its side instead, in up to four shorter rows. What doesn't fit is left out. Resolution to Studio or network use your profile's badge
-            images: a value without an image shows nothing. Icons follow <b>Ratings</b> below.
+            The first row has the facts, the second the first five scores, the third the other scores and the charts. A Mac and a TV show the first two rows. A
+            tall logo has them at its side instead, in up to four shorter rows (three on a Mac). What doesn't fit is left out. Resolution to Studio or network use
+            your profile's badge images: a value without an image shows nothing. The apps don't tell BadgARR which version you pick, so a title with several shows
+            each resolution, and HDR, audio and the like only when all versions have the same. Icons follow <b>Ratings</b> below.
           </p>
         </>
       )}
@@ -109,7 +112,7 @@ export function AppBadges({ ri, state, change }: Props) {
 }
 
 /** Preview is a made-up title drawn by BadgARR just as for the app. */
-function Preview({ ri, screen, series }: { ri: RatingIcons; screen: "phone" | "tv"; series: boolean }) {
+function Preview({ ri, screen, series }: { ri: RatingIcons; screen: Screen; series: boolean }) {
   const [src, setSrc] = useState("");
   const [err, setErr] = useState("");
   const shown = useRef("");
@@ -141,7 +144,7 @@ function Preview({ ri, screen, series }: { ri: RatingIcons; screen: "phone" | "t
   useEffect(() => () => URL.revokeObjectURL(shown.current), []);
   return (
     <div className={"ab-screen " + screen}>
-      {err ? <span className="small">{err}</span> : src ? <img src={src} alt={`A made-up ${series ? "series" : "movie"} as Silo's ${screen === "tv" ? "TV" : "phone"} app shows it`} /> : <span className="small">Drawing…</span>}
+      {err ? <span className="small">{err}</span> : src ? <img src={src} alt={`A made-up ${series ? "series" : "movie"} as Silo's ${{ phone: "phone", mac: "Mac", tv: "TV" }[screen]} app shows it`} /> : <span className="small">Drawing…</span>}
     </div>
   );
 }

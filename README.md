@@ -571,13 +571,15 @@ Off by default. Turn it on under **Rating Icons › Silo's apps** (an admin), an
 to the same address (the Silo proxy, port 7980) as its server. BadgARR then draws the badges into
 the title's logo picture, which every Silo app shows, so nothing changes in the app or in Silo:
 
-- **Phones, tablets and Macs** show up to three rows: the year (a series' first and last), the
+- **Phones and tablets** show up to three rows: the year (a series' first and last), the
   age rating's official mark, a series' episodes, 4K and HDR and the studio's or network's logo;
   then the IMDb, TMDB, Rotten Tomatoes and Metacritic scores; then Letterboxd, Trakt, Roger Ebert
   and the title's places on IMDb's popularity and JustWatch's streaming charts.
-- **Apple TV, Android TV and Roku** show the first two rows.
+- **Macs, Apple TV, Android TV and Roku** show the first two rows.
 - **A tall logo** leaves no room below it, so there the badges stand at its right, in up to four
-  shorter rows, on phones and TVs.
+  shorter rows (three on a Mac).
+- **A title with several versions** shows every resolution it has, and HDR and audio only when all
+  versions have the same: the apps don't say which one you pick.
 
 You pick which badges show, with a preview. What the picture shows leaves the app's own text line,
 so nothing shows twice. Titles without a logo keep Silo's text. When drawing takes over 2 seconds

@@ -137,6 +137,8 @@ const (
 // row's height. Last keeps the final badge (a studio's logo) and leaves out
 // the ones before it instead. Spill puts what doesn't fit at the start of the
 // next row; beside a logo, the last one's makes more rows while there is room.
+// Neighbours with the same ID (a title's resolutions) are left out together,
+// and stay instead of the Last one.
 type Row struct {
 	Badges []Badge
 	Gap    float64
@@ -153,12 +155,16 @@ type Layout struct {
 	Space   float64 // between rows
 	Left    bool    // lined up at the left, else in the middle
 	Logo    float64 // how wide a logo must stay, else the rows go beside it
+	Beside  int     // at most this many rows there
 }
 
-// The apps' layouts: phones and tablets, and TVs.
+// The apps' layouts: phones and tablets, Macs, and TVs. A Mac gives a logo
+// less space than a phone, so it has fewer rows, not smaller ones. Taller ones
+// would leave out the last of the five main scores.
 var (
-	Phone = Layout{W: 337, H: 120, Density: 3, Rows: 3, RowH: 18, Space: 8, Logo: 100}
-	TV    = Layout{W: 325, H: 80, Density: 4, Rows: 2, RowH: 14.5, Space: 6.5, Left: true, Logo: 88}
+	Phone = Layout{W: 337, H: 120, Density: 3, Rows: 3, RowH: 18, Space: 8, Logo: 100, Beside: 4}
+	Mac   = Layout{W: 320, H: 110, Density: 3, Rows: 2, RowH: 18, Space: 8, Left: true, Logo: 100, Beside: 3}
+	TV    = Layout{W: 325, H: 80, Density: 4, Rows: 2, RowH: 14.5, Space: 6.5, Left: true, Logo: 88, Beside: 4}
 )
 
 var (
@@ -323,12 +329,21 @@ func (r Row) fit(width, h float64) fitted {
 			out.w = at * out.h
 			return out
 		}
-		drop := len(list) - 1
+		end := len(list) - 1 // the last to go
 		if r.Last {
-			drop--
+			end--
 		}
-		rest = append([]Badge{list[drop]}, rest...)
-		list = append(list[:drop], list[drop+1:]...)
+		from := end // the first
+		for from > 0 && list[from-1].ID == list[end].ID {
+			from--
+		}
+		if r.Last && from < end {
+			r.Last = false
+			end = len(list) - 1
+			from = end
+		}
+		rest = append(append([]Badge(nil), list[from:end+1]...), rest...)
+		list = append(list[:from], list[end+1:]...)
 	}
 	return fitted{}
 }
@@ -383,7 +398,7 @@ func Compose(logo *Pic, rows []Row, l Layout) (data []byte, drawn []string, err 
 	beside := len(fits) > 1 && lw < l.Logo
 	if beside {
 		lw, lh = within(logo.aspect, besideLogo*l.W, l.H)
-		fits = fitRows(rows, l.W-lw-besideGap, l.RowH, int((l.H+l.Space)/step))
+		fits = fitRows(rows, l.W-lw-besideGap, l.RowH, l.Beside)
 	}
 	wide := 0.0
 	for _, f := range fits {

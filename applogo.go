@@ -122,10 +122,12 @@ func appLayout(h http.Header) (titlelogo.Layout, bool) {
 	switch {
 	case family == "tv", family == "" && (platform == "tvos" || platform == "android-tv" || platform == "roku"):
 		return titlelogo.TV, true
-	case family == "mobile", family == "tablet", family == "desktop", family == "" && (platform == "ios" || platform == "android" || platform == "macos"):
+	case family == "desktop", family == "" && platform == "macos":
+		return titlelogo.Mac, true
+	case family == "mobile", family == "tablet", family == "" && (platform == "ios" || platform == "android"):
 		l := titlelogo.Phone
-		// An iPad's and a Mac's title pages start at the left.
-		l.Left = platform == "macos" || family == "desktop" || family == "tablet" && platform == "ios"
+		// An iPad's title page starts at the left.
+		l.Left = family == "tablet" && platform == "ios"
 		return l, true
 	}
 	return titlelogo.Layout{}, false
@@ -717,7 +719,7 @@ func sampleTitle(tv bool) (*siloTitle, *overlayDoc, map[string]rankChart, []byte
 func (a *App) appPreview(w http.ResponseWriter, r *http.Request, _ *User) {
 	var in struct {
 		Icons  RatingIcons `json:"icons"`
-		Screen string      `json:"screen"` // phone or tv
+		Screen string      `json:"screen"` // phone, mac or tv
 		Series bool        `json:"series"`
 	}
 	in.Icons = defaultRatingIcons()
@@ -736,7 +738,10 @@ func (a *App) appPreview(w http.ResponseWriter, r *http.Request, _ *User) {
 		return
 	}
 	layout := titlelogo.Phone
-	if in.Screen == "tv" {
+	switch in.Screen {
+	case "mac":
+		layout = titlelogo.Mac
+	case "tv":
 		layout = titlelogo.TV
 	}
 	title, doc, charts, logo := sampleTitle(in.Series)

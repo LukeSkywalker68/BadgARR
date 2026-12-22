@@ -69,6 +69,7 @@ type siloTitle struct {
 	Studios      []string        `json:"studios"`
 	Networks     []string        `json:"networks"`
 	Overlay      siloOverlay     `json:"overlay_summary"`
+	Versions     []siloVersion   `json:"versions"`
 	Ratings      []siloScore     `json:"ratings"`
 	RatingValues []siloScore     `json:"rating_sources"`
 }
@@ -275,7 +276,7 @@ func appImageBadges(ri RatingIcons, t *siloTitle, doc *overlayDoc) []appBadge {
 	if doc == nil {
 		return nil
 	}
-	o := t.Overlay
+	o, looks := t.quality()
 	joined := func(list ...string) string {
 		return strings.Join(slices.DeleteFunc(list, func(s string) bool { return s == "" }), " ")
 	}
@@ -289,33 +290,52 @@ func appImageBadges(ri RatingIcons, t *siloTitle, doc *overlayDoc) []appBadge {
 	}
 	var out []appBadge
 	seen := map[string]bool{}
-	add := func(id, badge, value string) bool {
-		ref := doc.image(badge, value)
-		if ref == "" {
-			return false
+	// All the values, or none when one has no image: a lone "4K" would be
+	// wrong for the 1080p version.
+	add := func(id, badge string, values ...string) bool {
+		refs := make([]string, len(values))
+		for i, v := range values {
+			if refs[i] = doc.image(badge, v); refs[i] == "" {
+				return false
+			}
 		}
-		if !seen[ref] {
-			seen[ref] = true
-			out = append(out, appBadge{ID: id, Pic: "silo:" + ref})
+		for _, ref := range refs {
+			if !seen[ref] {
+				seen[ref] = true
+				out = append(out, appBadge{ID: id, Pic: "silo:" + ref})
+			}
 		}
 		return true
 	}
+	each := func(value func(siloOverlay) string) []string {
+		values := make([]string, len(looks))
+		for i, l := range looks {
+			values[i] = value(l)
+		}
+		return values
+	}
+	resolutions := each(func(l siloOverlay) string { return strings.TrimSpace(l.Resolution) })
+	known := !slices.Contains(resolutions, "")
 	// A combined badge that is on stands for its parts, as on posters.
 	done := map[string]bool{}
 	for _, c := range []struct {
-		badge, value string
-		parts        []string
+		badge  string
+		values []string
+		parts  []string
 	}{
-		{"resolution_hdr_audio", joined(o.Resolution, o.HDR, o.Audio), []string{"resolution", "hdr", "audio"}},
-		{"resolution_hdr", joined(o.Resolution, o.HDR), []string{"resolution", "hdr"}},
+		{"resolution_hdr_audio", each(func(l siloOverlay) string { return joined(l.Resolution, l.HDR, l.Audio) }), []string{"resolution", "hdr", "audio"}},
+		{"resolution_hdr", each(func(l siloOverlay) string { return joined(l.Resolution, l.HDR) }), []string{"resolution", "hdr"}},
 	} {
-		if len(done) == 0 && o.Resolution != "" && ri.appShows("resolution") && doc.on(c.badge) && add("resolution", c.badge, c.value) {
+		if len(done) == 0 && known && ri.appShows("resolution") && doc.on(c.badge) && add("resolution", c.badge, c.values...) {
 			for _, p := range c.parts {
 				done[p] = true
 			}
 		}
 	}
-	for _, b := range [][2]string{{"resolution", o.Resolution}, {"hdr", o.HDR}, {"audio", o.Audio}, {"audio_channels", o.Channels}, {"video_codec", o.Codec},
+	if !done["resolution"] && ri.appShows("resolution") {
+		add("resolution", "resolution", resolutions...)
+	}
+	for _, b := range [][2]string{{"hdr", o.HDR}, {"audio", o.Audio}, {"audio_channels", o.Channels}, {"video_codec", o.Codec},
 		{"container", o.Container}, {"release_type", o.ReleaseType}, {"edition", o.Edition}} {
 		if !done[b[0]] && ri.appShows(b[0]) {
 			add(b[0], b[0], strings.TrimSpace(b[1]))

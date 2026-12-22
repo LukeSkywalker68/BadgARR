@@ -258,7 +258,7 @@ func TestAppLogoTall(t *testing.T) {
 			_, _ = w.Write(flatPNG(500, 460, color.NRGBA{255, 0, 0, 255}))
 		}
 	})
-	for _, app := range []map[string]string{phoneApp, {"X-Silo-Client-Family": "tv", "Authorization": "Bearer secret"}} {
+	for _, app := range []map[string]string{phoneApp, {"X-Silo-Client-Family": "desktop", "Authorization": "Bearer secret"}, {"X-Silo-Client-Family": "tv", "Authorization": "Bearer secret"}} {
 		item, logo := h.title(app)
 		if logo == "" || item["year"] != nil || fmt.Sprint(item["ratings"]) != "[]" {
 			t.Errorf("%s: %q, year %v, scores %v", app["X-Silo-Client-Family"], logo, item["year"], item["ratings"])
@@ -390,7 +390,7 @@ func TestAppLayout(t *testing.T) {
 		family, platform string
 		want             *titlelogo.Layout
 	}{
-		{"mobile", "iOS", &titlelogo.Phone}, {"mobile", "android", &titlelogo.Phone}, {"tablet", "android", &titlelogo.Phone}, {"tablet", "iOS", &left}, {"desktop", "macOS", &left},
+		{"mobile", "iOS", &titlelogo.Phone}, {"mobile", "android", &titlelogo.Phone}, {"tablet", "android", &titlelogo.Phone}, {"tablet", "iOS", &left}, {"desktop", "macOS", &titlelogo.Mac}, {"", "macos", &titlelogo.Mac},
 		{"tv", "tvOS", &titlelogo.TV}, {"tv", "android-tv", &titlelogo.TV}, {"", "Roku", &titlelogo.TV}, {"", "android", &titlelogo.Phone}, {"web", "iOS Web", nil}, {"", "", nil}, {"", "windows", nil},
 	} {
 		h := http.Header{}
@@ -451,7 +451,7 @@ func TestAppPreview(t *testing.T) {
 		return resp.StatusCode, string(b), cfg
 	}
 	seen := map[string]bool{}
-	for _, body := range []string{`{}`, `{"series":true}`, `{"screen":"tv"}`, `{"screen":"tv","series":true}`, `{"icons":{"scale":2,"appBadges":["year"]}}`} {
+	for _, body := range []string{`{}`, `{"series":true}`, `{"screen":"mac"}`, `{"screen":"tv"}`, `{"screen":"tv","series":true}`, `{"icons":{"scale":2,"appBadges":["year"]}}`} {
 		st, pic, cfg := ask(h.owner, body)
 		if st != 200 || cfg.Width < 300 || cfg.Height < 200 || seen[pic] {
 			t.Errorf("%s: %d, %dx%d", body, st, cfg.Width, cfg.Height)

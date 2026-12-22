@@ -737,8 +737,10 @@ button.url:hover svg { opacity: 1; }
   background: linear-gradient(to top, #0b0d12 12%, rgba(11,13,18,.35) 75%), linear-gradient(120deg, #27435a, #5b4a6e 55%, #a0615a); }
 .ab-screen.phone { justify-content: center; }
 .ab-screen.tv { min-height: 260px; padding: 28px; }
+.ab-screen.mac { padding: 28px; }
 .ab-screen img { display: block; max-width: 100%; height: auto; }
 .ab-screen.phone img { max-height: 124px; width: auto; }
+.ab-screen.mac img { max-height: 114px; width: auto; }
 .ab-screen.tv img { max-height: 118px; width: auto; }
 .ab-screen .small { margin: auto; }
 .ri-check { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13.5px; }

@@ -122,6 +122,22 @@ func TestCompose(t *testing.T) {
 	if green := box(img, color.RGBA{0, 200, 0, 255}); green.Empty() || green.Min.Y < box(img, blue).Max.Y {
 		t.Errorf("the coloured score is at %v", green)
 	}
+	// A Mac: two rows, and a larger logo.
+	img, ids = compose(t, logo, Mac, rows...)
+	if got := strings.Join(ids, " "); got != "year age a b c" {
+		t.Errorf("a Mac shows %s", got)
+	}
+	if at, mark := box(img, red), box(img, blue); at.Min.X != 6 || at.Dy() < 170 || mark.Dy() < 52 || img.Bounds().Dy() != 342 {
+		t.Errorf("a Mac's logo is at %v, the mark at %v of %v", at, mark, img.Bounds())
+	}
+	// Five scores fit there, also when they are wide.
+	five := names("a b c d e")
+	for i := range five {
+		five[i] = Badge{ID: five[i].ID, Icon: pic(t, 350, 100, blue)}
+	}
+	if _, ids = compose(t, logo, Mac, Row{Badges: five, Gap: 0.5}); len(ids) != 5 {
+		t.Errorf("a Mac shows %v of five scores", ids)
+	}
 	// A TV: two rows, all at the left.
 	img, ids = compose(t, logo, TV, rows...)
 	if got := strings.Join(ids, " "); got != "year age a b c" {
@@ -136,11 +152,11 @@ func TestCompose(t *testing.T) {
 func TestComposeTallLogos(t *testing.T) {
 	mark := pic(t, 100, 100, blue)
 	rows := []Row{{Badges: []Badge{{ID: "a", Icon: mark}}}, {Badges: names("b")}, {Badges: names("c")}}
-	for _, l := range []Layout{Phone, TV} {
+	for _, l := range []Layout{Phone, Mac, TV} {
 		for _, c := range []struct {
 			w, h   int
 			beside bool
-		}{{400, 100, false}, {4000, 100, false}, {240, 100, false}, {220, 100, true}, {100, 100, true}, {50, 100, true}, {10, 100, true}} {
+		}{{400, 100, false}, {4000, 100, false}, {240, 100, false}, {200, 100, l != Mac}, {170, 100, true}, {100, 100, true}, {50, 100, true}, {10, 100, true}} {
 			img, ids := compose(t, pic(t, c.w, c.h, red), l, rows...)
 			want := "a b c"
 			if l.Rows == 2 && !c.beside {
@@ -180,6 +196,10 @@ func TestComposeTallLogos(t *testing.T) {
 	if at < 3 || got[0] != '1' || got[at-1] != '8' || len(got)-at < 8 || !strings.HasPrefix("abcdefghijklm", got[at:]) {
 		t.Errorf("beside a square logo: %s", got)
 	}
+	// A Mac has three rows there.
+	if _, mac := compose(t, pic(t, 100, 100, red), Mac, facts, scores, more); len(mac) < 8 || len(mac) >= len(ids)-1 {
+		t.Errorf("beside a square logo, a Mac shows %v, a phone %v", mac, ids)
+	}
 	// Below a wide one, no row is added.
 	if _, ids = compose(t, pic(t, 400, 100, red), Phone, facts, more); len(ids) > 14 {
 		t.Errorf("below a wide logo: %v", ids)
@@ -203,6 +223,12 @@ func TestComposeFits(t *testing.T) {
 	_, both := compose(t, logo, Phone, Row{Badges: many, Gap: 0.5, Spill: true}, Row{Badges: names("k"), Gap: 0.5})
 	if got := strings.Join(both, ""); got != "abcdefghijk" {
 		t.Errorf("in two rows: %v", both)
+	}
+	// Neighbours with the same ID go together, after the one that stays.
+	for _, c := range []struct{ badges, want string }{{"a b r r z", "a b r r z"}, {"a b c d e r r z", "a b c d e r r"}, {"a b c d e f r r z", "a b c d e f"}} {
+		if _, ids = compose(t, logo, Phone, Row{Badges: names(c.badges), Gap: 0.5, Last: true}); strings.Join(ids, " ") != c.want {
+			t.Errorf("%s: %v, want %s", c.badges, ids, c.want)
+		}
 	}
 	// A badge that is too wide on its own is drawn smaller.
 	_, ids = compose(t, logo, Phone, Row{Badges: []Badge{{ID: "long", Text: strings.Repeat("W", 60)}}})
