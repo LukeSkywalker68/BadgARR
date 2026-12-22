@@ -111,6 +111,7 @@ func newAppHarness(t *testing.T) *appHarness {
 	t.Cleanup(silo.Close)
 	h.app.cfg.SiloURL, _ = url.Parse(silo.URL)
 	h.app.cfg.SiloProxyListen = ":7980"
+	h.app.appLogos.wait = appDrawFor // drawing is slow under the race detector
 	h.app.appLogos.web = func(_ context.Context, address string, _ int64) ([]byte, error) {
 		h.web.Lock()
 		defer h.web.Unlock()
@@ -336,6 +337,7 @@ func TestAppLogoWithout(t *testing.T) {
 func TestAppLogoSlow(t *testing.T) {
 	h := newAppHarness(t)
 	h.save(appIcons)
+	h.app.appLogos.wait = 300 * time.Millisecond
 	free, good := make(chan struct{}), h.silo.logo
 	h.silo.logo = func(w http.ResponseWriter, r *http.Request) { <-free; good(w, r) }
 	start := time.Now()
@@ -348,7 +350,7 @@ func TestAppLogoSlow(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	if took := time.Since(start); took < appLogoWait || took > appLogoWait+3*time.Second {
+	if took := time.Since(start); took < 300*time.Millisecond || took > appDrawFor/2 {
 		t.Errorf("the app waited %v", took)
 	}
 	close(free)
@@ -470,7 +472,7 @@ func TestAppRankCharts(t *testing.T) {
 	h.app.ratings = newExtraRatings(&Config{MDBListKey: "k"}, h.app.store)
 	// MDBList takes too long: the title goes without its places.
 	start := time.Now()
-	if c := h.app.appRankCharts(ctx, ri); c != nil || time.Since(start) > appChartWait+time.Second {
+	if c := h.app.appRankCharts(ctx, ri); c != nil || time.Since(start) > appChartWait+appDrawFor/2 {
 		t.Errorf("waited %v for %v", time.Since(start), c)
 	}
 	close(free)

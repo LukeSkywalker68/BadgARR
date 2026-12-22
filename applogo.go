@@ -64,6 +64,7 @@ type appLogos struct {
 	docs   map[string]*appDoc
 	silo   *http.Client
 	draws  chan struct{} // as many drawings at a time as it holds
+	wait   time.Duration // appLogoWait (longer in tests, on slow machines)
 	// web downloads icons from their sites, and logos from Silo's file storage.
 	web func(ctx context.Context, address string, limit int64) ([]byte, error)
 }
@@ -91,7 +92,7 @@ func newAppLogos(web func(context.Context, string, int64) ([]byte, error), guard
 	return &appLogos{
 		web:   web,
 		drawn: map[string]*appPicture{}, served: map[string]*appPicture{}, busy: map[string]chan struct{}{},
-		icons: map[string]*appIcon{}, docs: map[string]*appDoc{}, draws: make(chan struct{}, 3),
+		icons: map[string]*appIcon{}, docs: map[string]*appDoc{}, draws: make(chan struct{}, 3), wait: appLogoWait,
 		silo: &http.Client{
 			Transport:     siloTransport(guarded),
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -202,7 +203,7 @@ func (a *App) withAppLogo(req *http.Request, t *appTitle, body []byte) []byte {
 			slog.Debug("silo apps: no badges for a title", "err", err)
 		}
 	}()
-	wait := time.NewTimer(appLogoWait)
+	wait := time.NewTimer(a.appLogos.wait)
 	defer wait.Stop()
 	var p *appPicture
 	select {

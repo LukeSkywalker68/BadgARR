@@ -24,9 +24,12 @@ const (
 	maxBytes = 4 << 20
 	maxNodes = 20000
 	maxDepth = 60
-	maxSide  = 4096      // a canvas side
-	maxWork  = 400 << 20 // about how many pixels and points are gone through
+	maxSide  = 4096 // a canvas side
 )
+
+// maxWork is about how many pixels and points a drawing may go through: under
+// a second's work. A variable for the tests.
+var maxWork = 400 << 20
 
 var errTooMuch = errors.New("the drawing is too big or too complex")
 
