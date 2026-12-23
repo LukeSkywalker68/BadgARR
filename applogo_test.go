@@ -340,7 +340,9 @@ func TestAppLogoLeavesAlone(t *testing.T) {
 			h.silo.logo = func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(make([]byte, maxAppLogo+1)) }
 		},
 		"a logo that leads in circles": func() {
-			h.silo.logo = func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, r.URL.String(), http.StatusFound) }
+			h.silo.logo = func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, "/api/v2/artwork/logo", http.StatusFound) // itself
+			}
 		},
 		"a logo's odd address": func() { h.silo.item = strings.Replace(film, `"/api/v2/artwork/logo?sig=1"`, `"http://[x"`, 1) },
 	} {

@@ -197,8 +197,8 @@ func siteAddress(name, raw string) (*url.URL, error) {
 	}
 	if !strings.Contains(raw, "://") {
 		scheme := "https://"
-		if u, err := url.Parse("http://" + raw); err == nil && homeNetworkHost(u.Hostname()) {
-			scheme = "http://"
+		if u, err := url.Parse("http://" + raw); err == nil && homeNetworkHost(u.Hostname()) { // NOSONAR: only to read the host's name
+			scheme = "http://" // NOSONAR: only on the home network, where servers rarely have a certificate
 		}
 		raw = scheme + raw
 	}

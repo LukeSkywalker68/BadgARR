@@ -838,8 +838,8 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   var DATE_CHIP = /^(?:\p{L}{3,12}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}\.?\s+\p{L}{3,12}\.?,?\s+\d{4}|\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})$/u;
   var RUNTIME_CHIP = /^\d+\s*(?:h|hr|hrs|min|m)\b/i;
   // A series' season and episode counts (Silo's "1 Season", "12 Episodes").
-  var SEASONS_CHIP = /^\d[\d,.\u00a0\u202f ]*\s*seasons?$/i;
-  var EPISODES_CHIP = /^\d[\d,.\u00a0\u202f ]*\s*episodes?$/i;
+  var SEASONS_CHIP = /^\d[\d,.\s]*seasons?$/i;
+  var EPISODES_CHIP = /^\d[\d,.\s]*episodes?$/i;
   var RES_CHIP = /^(?:\d{3,4}\s*[pi]|[248]k|sd|hd|fhd|uhd)$/i;
   var HDR_CHIP = /hdr|dolby\s*vision|^dv\b|hlg|sdr/i;
   var chipH = 0;

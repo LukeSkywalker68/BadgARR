@@ -446,7 +446,7 @@ func (s *Syncer) Status(ctx context.Context) BadgarrStatus {
 }
 
 // tailnet is the range Tailscale and other carrier-grade NATs use.
-var tailnet = netip.MustParsePrefix("100.64.0.0/10")
+var tailnet = netip.MustParsePrefix("100.64.0.0/10") // NOSONAR: a range to compare with, not an address that is used
 
 // shownAddress is the website's address for the page: a link that opens it
 // and its name. The website gives the address set on it, or else the one

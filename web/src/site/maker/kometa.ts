@@ -31,7 +31,7 @@ export function kometaKey(s: string): string {
     .replace(/&/g, " and ")
     .replace(/\bplus\b/g, "+")
     .replace(/[^a-z0-9+]+/g, " ")
-    .replace(/\s*\+\s*/g, "+")
+    .replace(/ ?\+ ?/g, "+") // one space at most: the line above
     .trim();
 }
 

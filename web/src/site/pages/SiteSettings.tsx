@@ -285,10 +285,17 @@ function googleTakes(callback: string): boolean {
   }
 }
 
+/** noSlash is an address without the slashes at its end. */
+function noSlash(address: string): string {
+  let end = address.length;
+  while (end > 0 && address[end - 1] === "/") end--;
+  return address.slice(0, end);
+}
+
 /** confirmAddress asks before an address other than this page's is saved:
  * sign-ins then work only there. */
 function confirmAddress(typed: string): boolean {
-  const same = bare(typed.trim()).replace(/\/+$/, "").toLowerCase() === location.host.toLowerCase() && (!typed.includes("://") || typed.trim().startsWith(location.protocol));
+  const same = noSlash(bare(typed.trim())).toLowerCase() === location.host.toLowerCase() && (!typed.includes("://") || typed.trim().startsWith(location.protocol));
   if (!typed.trim() || same) return true;
   return confirm(
     `You are on ${location.origin} now. Links and sign-ins will use ${typed.trim()} instead, so check that it opens BadgARR first.\n\n` +
