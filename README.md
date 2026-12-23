@@ -25,7 +25,9 @@
 > (**Admin › Server › Appearance › Poster badges**) before you apply your first profile, and
 > back up the `badgarr-data` volume.
 
-<p align="center"><img src="docs/images/silo-posters.jpg" width="760" alt="Posters in Silo with badges from BadgARR"></p>
+<p align="center"><img src="docs/images/silo-posters.jpg" width="100%" alt="Silo's home page: posters with badges from BadgARR for resolution, HDR, audio, source and ratings"></p>
+
+<p align="center"><img src="docs/images/silo-movie.jpg" width="100%" alt="A movie in Silo's web player: its badges, the scores with their votes, Metacritic's Must-See and the ranks"></p>
 
 ## What is BadgARR?
 
@@ -151,17 +153,35 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
 
 ## Screenshots
 
-| The Packs page | A profile |
+### In Silo
+
+<table>
+  <tr>
+    <td colspan="2"><b>Posters in a library</b><br><a href="docs/images/silo-library.jpg"><img src="docs/images/silo-library.jpg" alt="Three rows of posters in Silo, each with badges for resolution, HDR, audio, source, container and ratings"></a></td>
+  </tr>
+  <tr>
+    <td width="72%" valign="top"><b>A series in the web player</b><br><a href="docs/images/silo-series.jpg"><img src="docs/images/silo-series.jpg" alt="A series in Silo's web player: Metacritic's Must-Watch, the ranks, and badges on every episode"></a></td>
+    <td width="28%" valign="top"><b>Silo's iPhone app</b><br><a href="docs/images/silo-app.jpg"><img src="docs/images/silo-app.jpg" alt="A movie in Silo's iPhone app: year, age rating, 4K, HDR and studio badges below the title, then the scores"></a></td>
+  </tr>
+</table>
+
+### In BadgARR
+
+| The Packs page | A pack, tried on a file name |
 | --- | --- |
-| [![The Packs page](docs/images/home.png)](docs/images/home.png) | [![A profile with its poster preview](docs/images/profile.png)](docs/images/profile.png) |
-| **Rating Icons** | **Settings** |
-| [![The Rating Icons page with the Reception look](docs/images/ratings.png)](docs/images/ratings.png) | [![The Settings page: account and Silo servers](docs/images/settings.png)](docs/images/settings.png) |
-| **Make the missing badges** | **The BadgARR plug-in in Silo** |
-| [![Make the missing badges](docs/images/missing.png)](docs/images/missing.png) | [![The BadgARR plug-in page in Silo](docs/images/silo-plugin.jpg)](docs/images/silo-plugin.jpg) |
-| **Reception in Silo's web player** | **Awards on a series** |
-| [![A movie in Silo with the Reception look: poster level with the title, Top 250 and Must-See](docs/images/silo-movie.jpg)](docs/images/silo-movie.jpg) | [![A series in Silo with the Reception look and Must-Watch](docs/images/silo-series.jpg)](docs/images/silo-series.jpg) |
-| **Studio and Network badges** | |
-| [![Studio and Network in a profile: networks matched to the pack's streaming badges](docs/images/networks.png)](docs/images/networks.png) | |
+| [![The Packs page](docs/images/home.png)](docs/images/home.png) | [![A pack's live preview on a typed file name](docs/images/pack.png)](docs/images/pack.png) |
+| **A profile** | **Rating Icons** |
+| [![A profile with its poster preview](docs/images/profile.png)](docs/images/profile.png) | [![The Rating Icons page with the Reception look](docs/images/ratings.png)](docs/images/ratings.png) |
+| **Studio and network logos** | **Make the missing badges** |
+| [![Studio and Network in a profile: Kometa's studio logos, and the pack's streaming badges for the networks](docs/images/networks.png)](docs/images/networks.png) | [![Make the missing badges: languages with their flags](docs/images/missing.png)](docs/images/missing.png) |
+| **Connections** | **Invitations** |
+| [![Settings, Connections: Silo servers, ratings, addresses, email and sign-in](docs/images/connections.png)](docs/images/connections.png) | [![Settings, Invitations: invited people and invite codes](docs/images/invitations.png)](docs/images/invitations.png) |
+
+### The plug-in in Silo
+
+<a href="docs/images/silo-plugin.jpg"><img src="docs/images/silo-plugin.jpg" alt="The BadgARR plug-in's page in Silo: both connections, the last sync, and a title's poster and web player previews"></a>
+
+Posters, logos and artwork in the pictures belong to their owners.
 
 More in the [guide](docs/guide.md).
 
@@ -239,8 +259,7 @@ nano .env    # optional: every setting has a default
 docker compose up -d
 ```
 
-<details>
-<summary>The whole <code>compose.yaml</code></summary>
+Or paste the whole `compose.yaml` yourself. Every setting has a default, so it works without a `.env`:
 
 ```yaml
 services:
@@ -289,8 +308,6 @@ services:
 volumes:
   badgarr-data:
 ```
-
-</details>
 
 ### Dockhand or Portainer
 

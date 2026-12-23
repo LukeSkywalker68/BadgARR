@@ -4,6 +4,8 @@ The Silo side of [BadgARR](../README.md): it signs in to Silo, pairs with your B
 applies the profile you picked there (badge images, badge size, rating badges) and shows what
 Silo's posters show now.
 
+![The plug-in's page in Silo: both connections, the last sync, and a title's poster and web player previews](../docs/images/silo-plugin.jpg)
+
 Install it in Silo from **Admin › Plugins › Repositories › Add repository**:
 
 ```

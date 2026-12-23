@@ -11,7 +11,7 @@ You need:
 > BadgARR is beta software. Before you apply your first profile, note your badge settings in
 > Silo (**Admin › Server › Appearance › Poster badges**), so you can put them back.
 
-<p align="center"><img src="images/silo-posters.jpg" width="760" alt="Posters in Silo with badges from BadgARR"></p>
+<p align="center"><img src="images/silo-posters.jpg" width="100%" alt="Silo's home page: posters with badges from BadgARR"></p>
 
 **Contents**
 
@@ -178,7 +178,7 @@ goes back to Docker's. Keys and passwords are kept in BadgARR's database (and so
 never shown again. If a wrong address keeps you out, run
 `docker exec badgarr badgarr settings-reset address` and restart BadgARR.
 
-![Settings › Connections: ratings, addresses and email](images/connections.png)
+![Settings › Connections: Silo servers, ratings, addresses, email and sign-in](images/connections.png)
 
 ### Invite people
 
@@ -224,7 +224,7 @@ source or type, search, or sort by popularity.
 name, so you see exactly which badges a poster gets. Once Silo is connected, the preview uses your
 own newest Silo titles; until then it uses samples, or any file name you type.
 
-![A pack's live preview](images/pack.png)
+![A pack's live preview on a typed file name](images/pack.png)
 
 From here:
 
@@ -284,7 +284,7 @@ In the profile editor you can:
 
 ![The badges of the HDR / Dolby Vision values](images/values.png)
 
-![Studio and Network: the networks take the FR Neon pack's streaming badges, and Studio hides its values without an image](images/networks.png)
+![Studio and Network: the studios have Kometa's logos, and the networks take the FR Neon pack's streaming badges](images/networks.png)
 
 **Badge coverage** lists, for the age rating, language, studio and network, how many of the values
 your Silo library has get an image, and how many titles that covers; **Go to** opens the badge's
@@ -323,7 +323,7 @@ A section with badges made in the profile also has a **Recolour N made** button.
 again, as they were made, in the colours you pick (and with any words you change); save the
 profile to send them to Silo.
 
-![Make the missing badges](images/missing.png)
+![Make the missing badges: languages with their flags](images/missing.png)
 
 Each badge can be changed afterwards. Press **Edit** on its row to open the **badge maker**. Its
 **Pack style** tab has the same three choices for that one badge:
@@ -482,9 +482,10 @@ top shows your choices on two made-up titles, in the web player and on a poster.
   Wikidata lists it, and Roger Ebert opens the review itself, as MDBList or Wikidata names it.
   Without a page, and for JustWatch, the link opens the site's search.
 
-![A movie in Silo with the Reception look](images/silo-movie.jpg)
+![A movie in Silo with its badges and the Reception look](images/silo-movie.jpg)
 
-![A series in Silo with Must-Watch on the awards line](images/silo-series.jpg)
+![A series in Silo with Metacritic's Must-Watch badge, the ranks, and badges on every episode](images/silo-series.jpg)
+
 - **Silo's posters**: with **Set Silo's poster rating badges** on, IMDb, TMDB and Rotten Tomatoes
   show their icon on Silo's posters in every Silo app, each in the place you pick. Silo draws
   them at the badge size your profile sets.
@@ -506,6 +507,8 @@ top shows your choices on two made-up titles, in the web player and on a poster.
   2. In Silo's app, connect to the address the page shows (BadgARR's Silo proxy) as the server. On
      Silo's own address the app looks as before. For an https address, or to keep the one your
      apps already use, see [Behind Nginx Proxy Manager](#behind-nginx-proxy-manager).
+
+  <img src="images/silo-app.jpg" width="320" alt="A movie in Silo's iPhone app: its badges and scores below the title's logo">
 
   A phone shows three rows, a Mac and a TV two. Below a tall logo, a phone or tablet shows only
   the first two (the facts and the first five scores), so the logo stays readable. A Mac and a TV
@@ -629,7 +632,7 @@ take longer than the app waits.
 
 Open Silo: the posters now show the profile's badges and rating badges.
 
-![Posters in Silo with BadgARR badges](images/silo-posters.jpg)
+![Posters in a Silo library with BadgARR's badges](images/silo-library.jpg)
 
 To change anything later, edit the profile in BadgARR and press **Sync now**, or **Apply** another
 pack. Silo picks it up within a minute.
