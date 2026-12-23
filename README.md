@@ -25,10 +25,6 @@
 > (**Admin › Server › Appearance › Poster badges**) before you apply your first profile, and
 > back up the `badgarr-data` volume.
 
-<p align="center"><img src="docs/images/silo-posters.jpg" width="100%" alt="Silo's home page: posters with badges from BadgARR for resolution, HDR, audio, source and ratings"></p>
-
-<p align="center"><img src="docs/images/silo-movie.jpg" width="100%" alt="A movie in Silo's web player: its badges, the scores with their votes, Metacritic's Must-See and the ranks"></p>
-
 ## What is BadgARR?
 
 BadgARR is a self-hosted companion for Silo that puts badge packs on your posters: 4K, Dolby
