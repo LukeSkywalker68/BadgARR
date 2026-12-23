@@ -1046,12 +1046,11 @@ button.url:hover svg { opacity: 1; }
 .inv-form { display: flex; flex-direction: column; gap: 14px; }
 .inv-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .inv-ways legend { padding: 0; margin-bottom: 6px; }
-.inv-way { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid var(--line2); border-radius: 12px; cursor: pointer; }
+.inv-way { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; align-content: start; gap: 2px 10px; padding: 12px 14px; border: 1px solid var(--line2); border-radius: 12px; cursor: pointer; }
 .inv-way.on { border-color: var(--accentLine); background: var(--accentSoft); }
 .inv-way.off { opacity: .55; cursor: default; }
 .inv-way input { margin: 3px 0 0; accent-color: var(--accent); }
-.inv-way > span { display: flex; flex-direction: column; gap: 2px; }
-.inv-way span span { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.inv-way > span { grid-column: 2; color: var(--muted); font-size: 13px; line-height: 1.4; }
 .inv-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .inv-foot > span { margin-right: auto; }
 .inv-note { white-space: pre-line; overflow-wrap: anywhere; }

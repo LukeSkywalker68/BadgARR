@@ -171,6 +171,11 @@ function PersonDialog({ canEmail, onClose, onMade }: { canEmail: boolean; onClos
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<{ link: string; sent?: boolean; problem?: string; email?: string } | null>(null);
+  const copy = useRef<HTMLButtonElement>(null);
+  // The form is gone by then, so the keyboard goes on from the link.
+  useEffect(() => {
+    if (made) copy.current?.focus();
+  }, [made]);
   const make = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -192,7 +197,7 @@ function PersonDialog({ canEmail, onClose, onMade }: { canEmail: boolean; onClos
         {made.problem ? <div className="msg bad">{made.problem}</div> : <p className="muted">{made.sent ? <>BadgARR emailed it to <b>{made.email}</b>. You can copy the link too.</> : "Send it to the person you invite, for example in a chat."}</p>}
         <div className="copybox">
           <input className="field mono" readOnly value={made.link} aria-label="Invitation link" onFocus={(e) => e.target.select()} />
-          <button className="btn primary" onClick={() => void copyText(made.link, toast, "Link copied.")} autoFocus>Copy</button>
+          <button className="btn primary" ref={copy} onClick={() => void copyText(made.link, toast, "Link copied.")}>Copy</button>
         </div>
         <p className="muted small">It works once, for 7 days. The link is shown only now; if it gets lost, cancel the invitation and make a new one.</p>
         <div className="sheetbtns"><button className="btn" onClick={onClose}>Done</button></div>
@@ -201,7 +206,8 @@ function PersonDialog({ canEmail, onClose, onMade }: { canEmail: boolean; onClos
   const way = (on: boolean, title: string, text: string, off = false) => (
     <label className={"inv-way" + (send === on ? " on" : "") + (off ? " off" : "")}>
       <input type="radio" name="inv-way" checked={send === on} disabled={off} onChange={() => (setSend(on), setErrors({}))} />
-      <span><b>{title}</b><span>{text}</span></span>
+      <b>{title}</b>
+      <span>{text}</span>
     </label>
   );
   return (
