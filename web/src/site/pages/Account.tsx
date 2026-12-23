@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { errText } from "../../shared/api";
+import { Field } from "../Fields";
 import { api, useApp } from "../state";
 
 export function SignIn({ error, twoStep = false }: { error: string; twoStep?: boolean }) {
@@ -146,8 +147,7 @@ export function SignIn({ error, twoStep = false }: { error: string; twoStep?: bo
               <form onSubmit={withPassword}>
                 <label htmlFor="email">Email or username</label>
                 <input className="field" type="text" id="email" required autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-                <label htmlFor="password">Password</label>
-                <input className="field" type="password" id="password" required autoComplete="current-password" maxLength={200} value={password} onChange={(e) => setPassword(e.target.value)} />
+                <Field id="password" label="Password" type="password" required autoComplete="current-password" maxLength={200} value={password} onChange={(e) => setPassword(e.target.value)} />
                 <button className="btn primary" type="submit" disabled={busy}>Sign in</button>
                 <p className="muted small" style={{ margin: "4px 0 0" }}>No password yet? Sign in with an email code, then set one in Settings › Security.</p>
               </form>
@@ -173,6 +173,7 @@ export function SignIn({ error, twoStep = false }: { error: string; twoStep?: bo
             This server has no email set up yet, so codes are written to its log: run <code>docker logs badgarr</code>.
           </p>
         )}
+        {step === "email" && <p className="auth-other">Don't have an account? <a href="#/signup">Sign up</a></p>}
       </div>
     </div>
   );

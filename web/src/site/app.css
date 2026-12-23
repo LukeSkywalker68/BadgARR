@@ -1017,3 +1017,49 @@ button.url:hover svg { opacity: 1; }
 .pw-form label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .signin-how { display: flex; width: 100%; margin: 4px 0 14px; }
 .signin-how button { flex: 1; }
+
+/* Forms with a message below each field (Fields.tsx): signing up, inviting. */
+.fld { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fld label, .inv-ways legend { font-size: 13px; color: var(--muted); font-weight: 600; }
+.fld p { margin: 0; }
+.fld .field { width: 100%; }
+.fld.bad .field { border-color: var(--bad); }
+.fld.bad .field:focus { box-shadow: 0 0 0 3px rgba(255,107,107,.2); }
+.fld .fld-error { color: var(--badText); font-size: 13px; }
+.fld .fld-error::first-letter { text-transform: uppercase; }
+.fld textarea.field { font: inherit; height: auto; padding: 10px 12px; resize: vertical; line-height: 1.45; }
+.fld input:read-only { color: var(--muted); }
+.fld-secret { position: relative; display: block; }
+.fld-secret .field { padding-right: 46px; }
+.fld-eye { position: absolute; right: 3px; top: 3px; width: 38px; height: 34px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.fld-eye:hover { color: var(--text); }
+.fld-eye:focus-visible { outline: 2px solid var(--accent2); outline-offset: -2px; }
+.fld-eye svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.auth form .btn.primary { margin-top: 4px; }
+.auth-other { margin: 18px 0 0; text-align: center; color: var(--muted); font-size: 14px; }
+.su-invited { margin: 10px 0 16px; padding: 12px 14px; border: 1px solid var(--accentLine); border-radius: 12px; background: var(--accentSoft); }
+.su-invited p { margin: 4px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+
+/* Settings › Invitations */
+.inv-sheet { width: min(520px, 100%); }
+.inv-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.inv-form { display: flex; flex-direction: column; gap: 14px; }
+.inv-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.inv-ways legend { padding: 0; margin-bottom: 6px; }
+.inv-way { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid var(--line2); border-radius: 12px; cursor: pointer; }
+.inv-way.on { border-color: var(--accentLine); background: var(--accentSoft); }
+.inv-way.off { opacity: .55; cursor: default; }
+.inv-way input { margin: 3px 0 0; accent-color: var(--accent); }
+.inv-way > span { display: flex; flex-direction: column; gap: 2px; }
+.inv-way span span { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.inv-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.inv-foot > span { margin-right: auto; }
+.inv-note { white-space: pre-line; overflow-wrap: anywhere; }
+.inv-code { overflow-wrap: anywhere; }
+.panel.inv .phd .btn { margin-left: auto; }
+@media (max-width: 640px) {
+  .panel.inv .phd .sub { order: 1; flex-basis: 100%; }
+  .panel.inv .sess .grow { flex-basis: 100%; }
+  .inv-foot > span { flex-basis: 100%; }
+  .inv-foot .btn { flex: 1; }
+}

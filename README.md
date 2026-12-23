@@ -145,7 +145,9 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
 - **Backups**: a nightly copy of BadgARR's database (the newest few kept), made by hand too,
   downloaded and restored, with a safety copy first.
 - A **light** and a **dark** theme, or the device's.
-- The first account is the admin. Invite friends; each account keeps its own profiles and servers.
+- The first account is the admin. **Invite friends** by link, email or invite code; they sign up with a
+  username, email and password, and confirm their address. Each account keeps its own profiles and
+  servers.
 
 ## Screenshots
 
@@ -310,8 +312,9 @@ Open BadgARR (`http://<your-server-ip>:7979`, or your domain) and sign in with y
 docker logs badgarr
 ```
 
-The first account becomes the admin, and sign-ups then close. Let friends in with
-`BADGARR_ALLOWED_EMAILS=a@x.com,b@y.com`, or open sign-ups with `BADGARR_SIGNUPS=open`.
+The first account becomes the admin, and sign-ups then close. Invite friends under
+**Settings › Invitations** ([how](docs/guide.md#invite-people)), or open sign-ups to everyone with
+`BADGARR_SIGNUPS=open`.
 
 In **Settings › Security** you can then set a **password** (sign in with your email or username
 and it, instead of waiting for a code) and turn on **two-step sign-in** with an authenticator app.
@@ -386,8 +389,8 @@ them.
 | Variable | Meaning |
 | --- | --- |
 | `BADGARR_BASE_URL` | Optional. One fixed address, such as `https://badges.example.com`. Empty (default): the address you open BadgARR at is used for sync links, pairing and sign-in callbacks. Set it for GitHub or Google sign-in, when a proxy hides the address, or so the plug-in's page in Silo shows BadgARR's name. |
-| `BADGARR_SIGNUPS` | `closed` (default) or `open`. |
-| `BADGARR_ALLOWED_EMAILS` | Comma-separated addresses that may sign up while sign-ups are closed. |
+| `BADGARR_SIGNUPS` | `closed` (default): only people with an invitation can sign up. `open`: anyone can. |
+| `BADGARR_ALLOWED_EMAILS` | Comma-separated addresses that may join without an invitation while sign-ups are closed, by signing in with an email code. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Sign in with GitHub: a [GitHub OAuth app](https://github.com/settings/developers) with the callback `<your address>/auth/github/callback`. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Sign in with Google: an [OAuth client](https://console.cloud.google.com/apis/credentials) (Web application) with the redirect URI `<your address>/auth/google/callback`. |
 | `BADGARR_OIDC_ISSUER`, `BADGARR_OIDC_CLIENT_ID`, `BADGARR_OIDC_CLIENT_SECRET` | Single sign-on with an OpenID Connect provider (Authentik, Authelia, Pocket ID, Keycloak…): its issuer address, and a client with the redirect URI `<your address>/auth/oidc/callback` and the scopes `openid email profile`. The secret is empty for a public client. |

@@ -1,8 +1,11 @@
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  /** The form's field the error is about, when it is about one. */
+  field?: string;
+  constructor(message: string, status: number, field?: string) {
     super(message);
     this.status = status;
+    this.field = field;
   }
 }
 
@@ -83,7 +86,7 @@ export function makeApi(headers: Record<string, string> = {}): Api {
       const by = data && data.error ? "" : refuser(text);
       const msg = (data && data.error) || (by ? `Refused by ${by} (${res.status}), not by BadgARR` : `Request failed (${res.status})`);
       noteFailure({ time: new Date().toISOString(), method, path: where, status: res.status, note: msg });
-      throw new ApiError(msg, res.status);
+      throw new ApiError(msg, res.status, typeof data?.field === "string" ? data.field : undefined);
     }
     return data as T;
   }

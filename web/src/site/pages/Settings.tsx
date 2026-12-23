@@ -6,17 +6,19 @@ import { Avatar, NeedUser, useSignOut } from "../App";
 import { AlertsSection } from "./Alerts";
 import { BackupsSection } from "./Backups";
 import { ConnectionsSection } from "./Connections";
+import { InvitationsSection } from "./Invitations";
 import { LogsSection } from "./Logs";
 import { TwoStepPanel } from "./TwoStep";
 import { PasswordPanel } from "./Password";
 import { THEMES, useTheme } from "../theme";
 import type { ProfileSummary, Server } from "../types";
 
-export type SettingsSection = "account" | "security" | "connections" | "alerts" | "logs" | "backups";
+export type SettingsSection = "account" | "security" | "invitations" | "connections" | "alerts" | "logs" | "backups";
 
 const SECTIONS: { id: SettingsSection; label: string; admin?: boolean }[] = [
   { id: "account", label: "Account" },
   { id: "security", label: "Security" },
+  { id: "invitations", label: "Invitations", admin: true },
   { id: "connections", label: "Connections" },
   { id: "alerts", label: "Alerts" },
   { id: "logs", label: "Logs" },
@@ -27,6 +29,7 @@ const SECTIONS: { id: SettingsSection; label: string; admin?: boolean }[] = [
 const ABOUT: Record<SettingsSection, string> = {
   account: "Your account, how BadgARR looks in this browser, and what is left to set up.",
   security: "Your password, two-step sign-in and the browsers signed in to your account.",
+  invitations: "Who can make an account on this BadgARR: invite people with a link, an email or a code.",
   connections: "Your Silo servers and the services BadgARR works with. Nothing here needs Docker's settings.",
   alerts: "Where your Silo servers' troubles reach you, and which ones do.",
   logs: "What your Silo servers' plug-ins and this browser ran into. Keys, sign-in codes, sync links and email names are hidden.",
@@ -57,6 +60,7 @@ export function Settings({ section = "account" }: { section?: SettingsSection })
       </nav>
       {shown === "account" && <AccountSection />}
       {shown === "security" && <SecuritySection />}
+      {shown === "invitations" && <InvitationsSection />}
       {shown === "connections" && <ConnectionsSection />}
       {shown === "alerts" && <AlertsSection />}
       {shown === "logs" && <LogsSection />}

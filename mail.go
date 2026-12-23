@@ -19,6 +19,16 @@ type Mailer interface {
 	SendCode(ctx context.Context, to, code string) error
 }
 
+// messenger sends other plain text emails: an invitation, for one.
+type messenger interface {
+	SendMessage(ctx context.Context, to, subject string, lines []string) error
+}
+
+// signupMailer says in the email that a code is for a new account.
+type signupMailer interface {
+	SendSignupCode(ctx context.Context, to, code string) error
+}
+
 // logMailer is used when no SMTP server is set: the code goes to the
 // container log (docker logs badgarr), which is enough to sign in on a
 // server you run yourself.
@@ -26,6 +36,13 @@ type logMailer struct{}
 
 func (logMailer) SendCode(_ context.Context, to, code string) error {
 	slog.Warn("no SMTP server set: sign-in code written to the log instead of emailed", "to", to, "code", code)
+	return nil
+}
+
+// SendMessage only notes that there was something to send: a message is not
+// needed to sign in, and an invitation's link is a secret.
+func (logMailer) SendMessage(_ context.Context, to, subject string, _ []string) error {
+	slog.Warn("no SMTP server set: email not sent", "to", to, "subject", subject)
 	return nil
 }
 
@@ -70,6 +87,26 @@ func (m smtpMailer) SendCode(ctx context.Context, to, code string) error {
 		"",
 		signature(m.cfg),
 	})
+}
+
+// SendSignupCode sends the code that confirms a new account's address.
+func (m smtpMailer) SendSignupCode(ctx context.Context, to, code string) error {
+	return m.send(ctx, to, "Confirm your email for Badgarr: "+code, []string{
+		"Welcome to Badgarr. To confirm your email address and finish your account,",
+		"enter this code on the sign-up page:",
+		"",
+		"    " + code,
+		"",
+		"It works for 10 minutes. If you did not sign up, ignore this email: no account",
+		"is made without the code.",
+		"",
+		signature(m.cfg),
+	})
+}
+
+// SendMessage sends lines with Badgarr's signature below them.
+func (m smtpMailer) SendMessage(ctx context.Context, to, subject string, lines []string) error {
+	return m.send(ctx, to, subject, append(append([]string(nil), lines...), "", signature(m.cfg)))
 }
 
 // send sends one plain text email.

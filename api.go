@@ -24,6 +24,8 @@ func (a *App) me(w http.ResponseWriter, r *http.Request) {
 		"emailByLog":   !c.HasSMTP(),
 		"posterLookup": a.tmdbKey(r.Context()) != "",
 		"signups":      a.cfg.Signups,
+		"inviteOnly":   a.inviteOnly(r.Context()),
+		"passwordMin":  pwMin,
 	})
 }
 

@@ -5,6 +5,10 @@ export type Me = {
   signIn: { github: boolean; google: boolean; email: boolean; oidc?: string };
   emailByLog: boolean;
   signups: string;
+  /** New accounts need an invitation (sign-ups are closed). */
+  inviteOnly?: boolean;
+  /** The shortest password an account may have. */
+  passwordMin?: number;
   posterLookup?: boolean;
 };
 

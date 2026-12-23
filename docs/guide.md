@@ -120,8 +120,8 @@ Open BadgARR, such as `http://192.168.1.10:7979`, and choose **Sign in**. Enter 
 docker logs badgarr
 ```
 
-The first account is the admin. Sign-ups then close; let friends in with
-`BADGARR_ALLOWED_EMAILS`. GitHub, Google and single sign-on with your own provider (Authentik,
+The first account is the admin. After that, only people you invite can sign up; see
+[Invite people](#invite-people). GitHub, Google and single sign-on with your own provider (Authentik,
 Authelia, Pocket ID, Keycloak…) can be turned on too, under **Settings › Connections**.
 Once you have a password (Settings › Security), choose **Password** on the sign-in page to sign in
 with your email or username and it.
@@ -131,8 +131,8 @@ packs), your connections, the logs and everything else you set up once.
 
 ![The Settings page](images/settings.png)
 
-**Settings** has six sections: **Account**, **Security**, **Connections**, **Alerts**, **Logs** and, for
-admins, **Backups**. **Account** starts with a **Setup** checklist (pick a pack, make
+**Settings** has these sections: **Account**, **Security**, **Connections**, **Alerts**, **Logs** and, for
+admins, **Invitations** and **Backups**. **Account** starts with a **Setup** checklist (pick a pack, make
 a profile, connect a Silo server, first sync) and notes a Silo server whose plug-in is older than
 BadgARR; set your **Name** and a **Username** there (unique; you can sign in with it instead of
 your email, and the code still goes to your email), and choose the **Theme**: Light, Dark, or
@@ -168,7 +168,7 @@ Below the servers, an admin sets up what BadgARR works with. Click a tile, fill 
   goes in sync links, sign-in callbacks and the plug-in's page in Silo, which otherwise has no name
   to show: it never shows an IP address. **Silo's address** turns on Silo's web player through
   BadgARR, with the rating icons.
-- **Email**: the mail server that sends sign-in codes. **Use Gmail** fills in Google's; it needs an
+- **Email**: the mail server that sends sign-in codes and invitations. **Use Gmail** fills in Google's; it needs an
   [app password](https://myaccount.google.com/apppasswords), not your Google password.
 - **Sign-in**: **Google**, **GitHub** and **OpenID Connect**. Each shows the redirect address to copy
   into the other side.
@@ -179,6 +179,31 @@ never shown again. If a wrong address keeps you out, run
 `docker exec badgarr badgarr settings-reset address` and restart BadgARR.
 
 ![Settings › Connections: ratings, addresses and email](images/connections.png)
+
+### Invite people
+
+An admin invites people under **Settings › Invitations**. Set up email first (**Settings › Connections ›
+Email**): new people confirm their address with a code, which otherwise only reaches BadgARR's log.
+
+- **Invite someone** makes a link for one person. It works once, for 7 days. Choose **Create link** to
+  send it yourself, for example in a chat, or **Send email** to let BadgARR send it; that invitation
+  works for that address only. Choose the **Role** (an **Admin** can change everything on this BadgARR,
+  a **Member** only their own things) and add a note if you like. The link is shown once; if it gets
+  lost, **Cancel** the invitation and make a new one.
+- **Create invite code** makes one code for several people, with a label and the most accounts it may
+  make. **Copy code** gives you the code, **Copy link** a link with the code in it. **Turn off** stops a
+  code until you turn it on again.
+
+The person opens the link, or chooses **Sign up** on the sign-in page and enters the code, and fills in
+a username, their email address and a password (at least 10 characters). BadgARR emails them a 6-digit
+code; the account is made once they enter it. Each person has their own favorites, profiles and Silo
+servers. Deleting an invitation keeps the accounts made with it.
+
+![Settings › Invitations: invited people and invite codes](images/invitations.png)
+
+Two settings in Docker let people in without an invitation: `BADGARR_ALLOWED_EMAILS` lists addresses
+that may sign in with an email code, which makes their account, and `BADGARR_SIGNUPS=open` lets anyone
+sign up.
 
 ## 3. Pick a badge pack
 

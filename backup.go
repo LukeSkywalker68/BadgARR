@@ -46,7 +46,7 @@ var backupName = regexp.MustCompile(`^badgarr-(\d{8}-\d{6})(?:-\d+)?-(auto|manua
 // backupTables are not restored: who is signed in now, and sign-ins under
 // way, stay as they are (sessions of people the backup does not have, or
 // has under another address, end).
-var backupSkip = map[string]bool{"sessions": true, "email_codes": true, "two_step_pending": true}
+var backupSkip = map[string]bool{"sessions": true, "email_codes": true, "two_step_pending": true, "signups": true}
 
 type Backup struct {
 	Name string    `json:"name"`

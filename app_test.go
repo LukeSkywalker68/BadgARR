@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -16,6 +17,28 @@ import (
 type fakeMailer struct {
 	mu   sync.Mutex
 	sent map[string]string
+	// messages are the other emails: "to: subject", then the lines.
+	messages []string
+	broken   bool
+}
+
+func (m *fakeMailer) SendMessage(_ context.Context, to, subject string, lines []string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.broken {
+		return errors.New("relay down")
+	}
+	m.messages = append(m.messages, to+": "+subject+"\n"+strings.Join(lines, "\n"))
+	return nil
+}
+
+func (m *fakeMailer) last() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.messages) == 0 {
+		return ""
+	}
+	return m.messages[len(m.messages)-1]
 }
 
 func (m *fakeMailer) SendCode(_ context.Context, to, code string) error {

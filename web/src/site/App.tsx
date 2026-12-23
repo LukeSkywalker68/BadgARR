@@ -7,6 +7,7 @@ import type { Me, User } from "./types";
 import { Gallery } from "./pages/Gallery";
 import { PackPage } from "./pages/Pack";
 import { SignIn } from "./pages/Account";
+import { SignUp } from "./pages/SignUp";
 import { Profiles } from "./pages/Profiles";
 import { ProfileEditor } from "./pages/Profile";
 import { Settings, type SettingsSection } from "./pages/Settings";
@@ -37,7 +38,7 @@ function tabOf(h: string): Tab {
   if (h.startsWith("#/studio")) return "studio";
   if (h.startsWith("#/ratings")) return "ratings";
   // Connections and Logs are sections of Settings; their old addresses still open them.
-  if (["#/settings", "#/account", "#/signin", "#/connections", "#/servers", "#/pair", "#/logs"].some((p) => h.startsWith(p))) return "settings";
+  if (["#/settings", "#/account", "#/signin", "#/signup", "#/connections", "#/servers", "#/pair", "#/logs"].some((p) => h.startsWith(p))) return "settings";
   return "packs";
 }
 
@@ -60,8 +61,9 @@ function route(h: string) {
   // Keyed by the pack, so moving to another pack starts its page afresh.
   if ((m = path.match(/^\/pack\/(.+)$/)) && (packUrl = decoded(m[1])) !== null) return <PackPage key={packUrl} url={packUrl} />;
   if (path === "/signin") return <SignIn error={params.get("error") || ""} twoStep={params.get("step") === "two-step"} />;
+  if (path === "/signup") return <SignUp key={params.get("invite") || ""} invite={params.get("invite") || ""} />;
   if (path === "/settings" || path === "/account") return <Settings />;
-  if ((m = path.match(/^\/settings\/(security|connections|alerts|logs|backups)$/))) return <Settings section={m[1] as SettingsSection} />;
+  if ((m = path.match(/^\/settings\/(security|invitations|connections|alerts|logs|backups)$/))) return <Settings section={m[1] as SettingsSection} />;
   if (path === "/connections" || path === "/servers" || path === "/settings/servers") return <Settings section="connections" />;
   if (path === "/ratings") return <RatingIconsPage />;
   if (path === "/logs") return <Settings section="logs" />;

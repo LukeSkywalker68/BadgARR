@@ -91,7 +91,7 @@ func OpenStore(dir string) (*Store, error) {
 // prepare makes every table and adds the columns newer versions use; a
 // backup being restored goes through it too.
 func prepare(db *sql.DB) error {
-	if _, err := db.Exec(schema + syncSchema + pairSchema + samplesSchema + ratingIconsSchema + extraRatingsSchema + logsSchema + appSettingsSchema + alertsSchema + twoStepSchema + passwordSchema); err != nil { // NOSONAR: the schema is constant
+	if _, err := db.Exec(schema + syncSchema + pairSchema + samplesSchema + ratingIconsSchema + extraRatingsSchema + logsSchema + appSettingsSchema + alertsSchema + twoStepSchema + passwordSchema + invitesSchema); err != nil { // NOSONAR: the schema is constant
 		return fmt.Errorf("preparing the database: %w", err)
 	}
 	if err := migrate(db); err != nil {
@@ -141,7 +141,7 @@ func (s *Store) CountUsers(ctx context.Context) (int, error) {
 }
 
 // errSignupsClosed: the server takes no new accounts for this address.
-var errSignupsClosed = errors.New("this Badgarr server is not taking new accounts; ask its owner to add your email address")
+var errSignupsClosed = errors.New("this Badgarr server is not taking new accounts; ask its owner for an invitation")
 
 // CreateUser adds an account. The first account on a server is its admin;
 // after it, an account is made only when mayJoin (sign-ups open, or an
@@ -245,6 +245,7 @@ func (s *Store) Cleanup(ctx context.Context) {
 	now := time.Now().Unix()
 	s.db.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at <= ?", now)
 	s.db.ExecContext(ctx, "DELETE FROM email_codes WHERE expires_at <= ?", now-86400)
+	s.db.ExecContext(ctx, "DELETE FROM signups WHERE expires_at <= ?", now)
 	s.CleanupPairings(ctx)
 	s.CleanupRatings(ctx)
 }
