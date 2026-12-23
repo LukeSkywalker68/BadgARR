@@ -489,11 +489,12 @@ top shows your choices on two made-up titles, in the web player and on a poster.
   right for all of them: every resolution (4K and 1080p), and HDR, audio and the like only when
   all versions have the same. When one of the resolutions has no badge image, none is shown. The
   badges are drawn the first time a title is opened: if that takes over 2 seconds, the app gets
-  Silo's own page and the badges are there the next time. A title without a logo picture keeps
-  Silo's text, and so does an app with title logos turned off. The year, age rating and scores on
-  the picture are left out of the app's own line. For that reason the app's **Edit metadata**
-  screen opens with an empty year and age rating there; saving it changes only what you type, so
-  nothing is lost.
+  Silo's own page and the badges are there the next time. A title without a logo picture gets its
+  name in BadgARR's own lettering, above the badges. That lettering has no Japanese, Korean,
+  Cyrillic or other non-Latin letters: a title with one of those keeps Silo's text, and so does an
+  app with title logos turned off. The year, age rating and scores on the picture are left out of
+  the app's own line. For that reason the app's **Edit metadata** screen opens with an empty year
+  and age rating there; saving it changes only what you type, so nothing is lost.
 - **Extra ratings**: IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt and Roger Ebert scores. When BadgARR's admin
   connects MDBList under **Settings › Connections** (with a free key from
   [MDBList](https://mdblist.com/preferences/)), the

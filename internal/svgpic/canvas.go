@@ -186,7 +186,7 @@ type crossing struct {
 // cover calls paint for each pixel a shape covers and how much of it: exact
 // along a line, sampled at sub lines a row.
 func cover(s Shape, w, h int, evenOdd bool, paint func(y, x int, k float32)) {
-	_, y0, _, y1 := s.bounds()
+	_, y0, _, y1 := s.Bounds()
 	if !(y0 < float64(h) && y1 > 0) {
 		return
 	}
@@ -344,7 +344,8 @@ func (s Shape) transform(m matrix) Shape {
 	return out
 }
 
-func (s Shape) bounds() (x0, y0, x1, y1 float64) {
+// Bounds is the space a shape takes (infinite, inside out, when it is empty).
+func (s Shape) Bounds() (x0, y0, x1, y1 float64) {
 	x0, y0, x1, y1 = math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 	for _, poly := range s {
 		for _, p := range poly {

@@ -581,11 +581,14 @@ the title's logo picture, which every Silo app shows, so nothing changes in the 
   (three on a Mac).
 - **A title with several versions** shows every resolution it has, and HDR and audio only when all
   versions have the same: the apps don't say which one you pick.
+- **A title without a logo** gets its name in BadgARR's own lettering, above the badges. That
+  lettering has no Japanese, Korean, Cyrillic or other non-Latin letters: a title with one of
+  those keeps Silo's own text.
 
 You pick which badges show, with a preview. What the picture shows leaves the app's own text line,
-so nothing shows twice. Titles without a logo keep Silo's text. When drawing takes over 2 seconds
-or fails, the app gets Silo's own page as always, and the badges are there at a later visit. The images
-for 4K, HDR and the studio are the ones your profile gives Silo's poster badges. The scores need
+so nothing shows twice. When drawing takes over 2 seconds or fails, the app gets Silo's own page
+as always, and the badges are there at a later visit. The images for 4K, HDR and the studio are
+the ones your profile gives Silo's poster badges. The scores need
 [extra ratings](#extra-ratings) and the charts an MDBList key.
 
 ### Extra ratings

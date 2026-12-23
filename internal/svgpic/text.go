@@ -11,28 +11,59 @@ import (
 )
 
 // The badges' lettering is Inter (SIL Open Font License, font/LICENSE.txt),
-// which BadgARR's website uses too: its Latin letters, medium and bold, from
-// the @fontsource/inter package, unpacked from WOFF to TTF.
+// which BadgARR's website uses too: its Latin letters, medium and bold, and
+// the bold ones of more languages in Latin script (ō, č, ł), from the
+// @fontsource/inter package, unpacked from WOFF to TTF.
 var (
 	//go:embed font/inter-latin-500.ttf
 	interMedium []byte
 	//go:embed font/inter-latin-700.ttf
 	interBold []byte
+	//go:embed font/inter-latin-ext-700.ttf
+	interBoldMore []byte
 	//go:embed font/LICENSE.txt
 	FontLicense string
 )
 
-var fonts = sync.OnceValue(func() [2]*sfnt.Font {
-	var out [2]*sfnt.Font
-	for i, b := range [][]byte{interMedium, interBold} {
-		f, err := sfnt.Parse(b)
-		if err != nil {
-			panic(err) // built in, and tested
+// fonts are the medium and the bold files; the first with a letter draws it.
+var fonts = sync.OnceValue(func() [2][]*sfnt.Font {
+	var out [2][]*sfnt.Font
+	for i, files := range [][][]byte{{interMedium}, {interBold, interBoldMore}} {
+		for _, b := range files {
+			f, err := sfnt.Parse(b)
+			if err != nil {
+				panic(err) // built in, and tested
+			}
+			out[i] = append(out[i], f)
 		}
-		out[i] = f
 	}
 	return out
 })
+
+// letter finds a letter in the medium or bold font; nil when it lacks it.
+func letter(buf *sfnt.Buffer, r rune, bold bool) (*sfnt.Font, sfnt.GlyphIndex) {
+	files := fonts()[0]
+	if bold {
+		files = fonts()[1]
+	}
+	for _, f := range files {
+		if g, err := f.GlyphIndex(buf, r); err == nil && g != 0 {
+			return f, g
+		}
+	}
+	return nil, 0
+}
+
+// HasBold says whether the bold font has every letter of s.
+func HasBold(s string) bool {
+	var buf sfnt.Buffer
+	for _, r := range s {
+		if f, _ := letter(&buf, r, true); f == nil {
+			return false
+		}
+	}
+	return true
+}
 
 // CapHeight is how tall Inter's capitals and digits are, for a size of 1.
 const CapHeight = 0.727
@@ -40,20 +71,22 @@ const CapHeight = 0.727
 // Text is a line of text as a shape, its baseline starting at (x, y), and its
 // width. A letter the font lacks is left out.
 func Text(s string, x, y, size float64, bold bool) (Shape, float64) {
-	f := fonts()[0]
-	if bold {
-		f = fonts()[1]
-	}
+	return Spaced(s, x, y, size, bold, 0)
+}
+
+// Spaced is Text with more space between the letters (a share of size), or
+// less.
+func Spaced(s string, x, y, size float64, bold bool, space float64) (Shape, float64) {
 	var buf sfnt.Buffer
-	em := fixed.Int26_6(f.UnitsPerEm()) << 6
-	k := size / float64(f.UnitsPerEm()) / 64
 	var out Shape
-	at := x
+	at, end := x, x
 	for _, r := range s {
-		g, err := f.GlyphIndex(&buf, r)
-		if err != nil || g == 0 {
+		f, g := letter(&buf, r, bold)
+		if f == nil {
 			continue
 		}
+		em := fixed.Int26_6(f.UnitsPerEm()) << 6
+		k := size / float64(f.UnitsPerEm()) / 64
 		segs, err := f.LoadGlyph(&buf, g, em, nil)
 		if err != nil {
 			continue
@@ -62,8 +95,10 @@ func Text(s string, x, y, size float64, bold bool) (Shape, float64) {
 		if adv, err := f.GlyphAdvance(&buf, g, em, font.HintingNone); err == nil {
 			at += float64(adv) * k
 		}
+		end = at
+		at += space * size
 	}
-	return out, at - x
+	return out, end - x
 }
 
 func glyph(segs sfnt.Segments, x, y, k float64) Shape {

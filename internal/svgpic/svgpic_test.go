@@ -169,11 +169,26 @@ func TestWords(t *testing.T) {
 
 func TestTextWidth(t *testing.T) {
 	s, w := Text("2024–2026", 0, 0, 100, true)
-	if _, y0, x1, y1 := s.bounds(); w < 450 || w > 620 || x1 > w || math.Abs(-y0-100*CapHeight) > 3 || y1 > 3 {
+	if _, y0, x1, y1 := s.Bounds(); w < 450 || w > 620 || x1 > w || math.Abs(-y0-100*CapHeight) > 3 || y1 > 3 {
 		t.Errorf("2024–2026: %v wide, from %v to %v, %v", w, y0, y1, x1)
 	}
 	if s, _ := Text("O", math.NaN(), 0, 10, false); len(s) != 0 {
 		t.Error("a letter nowhere is drawn")
+	}
+	// Space goes between the letters only.
+	_, tight := Spaced("ABC", 0, 0, 100, true, 0)
+	if _, wide := Spaced("ABC", 0, 0, 100, true, 0.1); math.Abs(wide-tight-20) > 1e-6 {
+		t.Errorf("spaced: %v, then %v", tight, wide)
+	}
+	// The bold letters of more languages come from a second file.
+	o, w0 := Text("o", 0, 0, 100, true)
+	if long, w1 := Text("ō", 0, 0, 100, true); len(long) != len(o)+1 || math.Abs(w0-w1) > 3 {
+		t.Errorf("ō: %d parts, %v wide; o: %d, %v", len(long), w1, len(o), w0)
+	}
+	for s, want := range map[string]bool{"Kakegurui — 2°": true, "Shōgun Łódź Čapek": true, "": true, "賭": false, "Брат": false, "a★": false} {
+		if HasBold(s) != want {
+			t.Errorf("the bold font has %q: %v", s, !want)
+		}
 	}
 }
 

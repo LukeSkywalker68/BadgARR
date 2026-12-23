@@ -72,7 +72,7 @@ export function AppBadges({ ri, state, change }: Props) {
       </label>
       <p className="muted small" style={{ margin: "0 0 12px" }}>
         For Silo's iPhone, iPad, Mac, Android, Apple TV, Android TV and Roku apps. BadgARR draws them below the title's logo and hands the app that picture;
-        nothing in Silo changes. A title without a logo keeps Silo's own text.{" "}
+        nothing in Silo changes. A title without a logo gets its name in type instead; in Japanese, Korean and other non-Latin letters it keeps Silo's own text.{" "}
         {!state.proxy ? (
           <b>This needs BadgARR's Silo address, which isn't set up: an admin adds Silo's address under <a href="#/settings/connections">Settings › Connections</a>.</b>
         ) : (

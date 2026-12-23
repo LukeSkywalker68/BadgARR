@@ -1,5 +1,6 @@
 // Package titlelogo draws the picture BadgARR gives Silo's apps for a title's
 // logo: the logo itself with rows of badges and scores below it, or beside it.
+// A title without a logo has its name in type there (Name).
 //
 // The apps fit a logo into a box of their own (Layout), so the picture has
 // that box's proportions: the more rows, the smaller the logo. Compose keeps
@@ -19,10 +20,12 @@ import (
 	"github.com/LukeSkywalker68/BadgARR/internal/svgpic"
 )
 
-// Pic is a picture to put on the logo: an SVG drawing, or pixels.
+// Pic is a picture to put on the logo: an SVG drawing, or pixels. In place of
+// the logo itself it can be a name.
 type Pic struct {
 	svg    []byte
 	img    image.Image
+	name   *name
 	aspect float64 // width over height
 
 	// Ratio shows only the picture's left part, this many times as wide as
@@ -155,6 +158,7 @@ type Layout struct {
 	Space   float64 // between rows
 	Left    bool    // lined up at the left, else in the middle
 	Logo    float64 // how wide a logo must stay, else it is a tall one
+	Name    float64 // the largest letters of a name in place of a logo
 	// A tall logo has at most Beside rows, at its side. Where that is 0 it has
 	// them below as well: at most Below, with only Close between them.
 	Beside, Below int
@@ -164,11 +168,12 @@ type Layout struct {
 // The apps' layouts: phones and tablets, Macs, and TVs. A Mac gives a logo
 // less space than a phone, so it has fewer rows, not smaller ones. Taller ones
 // would leave out the last of the five main scores. Below a phone's tall logo
-// are the facts and those five.
+// are the facts and those five. A phone's page has the title over the middle
+// of the artwork, so a name there is about as large as the app's own.
 var (
-	Phone = Layout{W: 337, H: 120, Density: 3, Rows: 3, RowH: 18, Space: 8, Logo: 100, Below: 2, Close: 6}
-	Mac   = Layout{W: 320, H: 110, Density: 3, Rows: 2, RowH: 18, Space: 8, Left: true, Logo: 100, Beside: 3}
-	TV    = Layout{W: 325, H: 80, Density: 4, Rows: 2, RowH: 14.5, Space: 6.5, Left: true, Logo: 88, Beside: 4}
+	Phone = Layout{W: 337, H: 120, Density: 3, Rows: 3, RowH: 18, Space: 8, Logo: 100, Name: 34, Below: 2, Close: 6}
+	Mac   = Layout{W: 320, H: 110, Density: 3, Rows: 2, RowH: 18, Space: 8, Left: true, Logo: 100, Name: 40, Beside: 3}
+	TV    = Layout{W: 325, H: 80, Density: 4, Rows: 2, RowH: 14.5, Space: 6.5, Left: true, Logo: 88, Name: 32, Beside: 4}
 )
 
 var (
@@ -391,17 +396,32 @@ const (
 // Compose draws the logo with the rows below it, as a PNG, and says which
 // badges it drew. Below a tall logo there is less room, or it would get too
 // small: it has fewer rows, or takes the whole height with the rows to its right.
+// A name is set as large as the space allows, and never beside the rows.
 func Compose(logo *Pic, rows []Row, l Layout) (data []byte, drawn []string, err error) {
 	fits := fitRows(rows, l.W, l.RowH, min(l.Rows, len(rows)))
-	if logo == nil || logo.aspect <= 0 || len(fits) == 0 {
+	if logo == nil || logo.name == nil && logo.aspect <= 0 || len(fits) == 0 {
 		return nil, nil, errors.New("nothing to draw")
 	}
 	step := l.RowH + l.Space
 	left := l.H - float64(len(fits))*step // for the logo
+	var words typeset
+	if logo.name != nil {
+		if words, err = logo.name.fit(l, left); err != nil {
+			return nil, nil, err
+		}
+		// A long name is small above three rows: two may make it larger.
+		if len(fits) > 2 && words.size < easyName*l.H {
+			if more, err := logo.name.fit(l, left+step); err == nil && more.size > words.size {
+				words, left, fits = more, left+step, fits[:len(fits)-1]
+			}
+		}
+	}
 	lw, lh := within(logo.aspect, l.W, left)
-	tall := len(fits) > 1 && lw < l.Logo
+	tall := len(fits) > 1 && lw < l.Logo && logo.name == nil
 	beside := tall && l.Beside > 0
 	switch {
+	case logo.name != nil:
+		lw, lh = words.w, words.h
 	case beside:
 		lw, lh = within(logo.aspect, besideLogo*l.W, l.H)
 		fits = fitRows(rows, l.W-lw-besideGap, l.RowH, l.Beside)
@@ -453,11 +473,16 @@ func Compose(logo *Pic, rows []Row, l Layout) (data []byte, drawn []string, err 
 		drawn = append(drawn, f.ids...)
 		y += step
 	}
+	if logo.name != nil { // with the badges' shadow
+		words.draw(badges, logoX, logoY, d, l.Left)
+	}
 	page := svgpic.NewCanvas(pw, ph)
 	page.Draw(badges.Shadow(2.4*d, int(0.7*d), 0.75), 1)
 	page.Draw(badges, 1)
-	if err := logo.draw(page, logoX, logoY, lh*d, d); err != nil {
-		return nil, nil, err
+	if logo.name == nil {
+		if err := logo.draw(page, logoX, logoY, lh*d, d); err != nil {
+			return nil, nil, err
+		}
 	}
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, page.Image()); err != nil {

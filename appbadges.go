@@ -56,6 +56,7 @@ func checkAppBadges(chosen []string) ([]string, error) {
 // siloTitle is the part of a title's details in Silo the badges need.
 type siloTitle struct {
 	Type         string          `json:"type"`
+	Title        string          `json:"title"`
 	LogoURL      string          `json:"logo_url"`
 	IMDb         string          `json:"imdb_id"`
 	TMDB         json.RawMessage `json:"tmdb_id"` // text or a number

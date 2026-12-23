@@ -266,6 +266,43 @@ func TestAppLogoTall(t *testing.T) {
 	}
 }
 
+// A title without a logo gets its name in type.
+func TestAppLogoName(t *testing.T) {
+	h := newAppHarness(t)
+	h.save(appIcons)
+	film := h.silo.item
+	named := func(name, logo string) {
+		h.silo.set(func() {
+			h.silo.item = strings.NewReplacer(`"/api/v2/artwork/logo?sig=1"`, logo, "A Film", name).Replace(film)
+		})
+	}
+	seen := map[string]string{}
+	for _, name := range []string{"Kakegurui: The Movie", "Shōgun"} {
+		for _, none := range []string{`""`, `null`} {
+			named(name, none)
+			item, logo := h.title(phoneApp)
+			if logo == "" || item["title"] != name || item["year"] != nil || item["content_rating"] != nil || fmt.Sprint(item["ratings"]) != "[]" {
+				t.Errorf("%s: %q, %v", name, logo, item)
+			}
+			if resp, b := h.get(logo, nil); resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "image/png" || len(b) < 1000 {
+				t.Errorf("%s: the picture: %d, %d bytes", name, resp.StatusCode, len(b))
+			}
+			if seen[logo] != "" && seen[logo] != name {
+				t.Errorf("%s has the picture of %s", name, seen[logo])
+			}
+			seen[logo] = name
+		}
+	}
+	if len(seen) != 2 || len(h.silo.asked("/api/v2/artwork/logo")) != 0 {
+		t.Errorf("%d pictures for two names, %d logos asked for", len(seen), len(h.silo.asked("/api/v2/artwork/logo")))
+	}
+	// Once Silo has a logo, that is on it.
+	named("Shōgun", `"/api/v2/artwork/logo?sig=1"`)
+	if _, logo := h.title(phoneApp); logo == "" || seen[logo] != "" || len(h.silo.asked("/api/v2/artwork/logo")) != 1 {
+		t.Errorf("with a logo: %q", logo)
+	}
+}
+
 func TestAppLogoOwnSettings(t *testing.T) {
 	h := newAppHarness(t)
 	h.save(`{"icons":{"scale":2,"posters":false,"app":true,"appBadges":["resolution"]}}`)
@@ -285,8 +322,13 @@ func TestAppLogoLeavesAlone(t *testing.T) {
 	h.save(appIcons)
 	film, good := h.silo.item, h.silo.logo
 	for name, c := range map[string]func(){
-		"an episode":                 func() { h.silo.item = strings.Replace(film, `"movie"`, `"episode"`, 1) },
-		"no logo":                    func() { h.silo.item = strings.Replace(film, `"/api/v2/artwork/logo?sig=1"`, `""`, 1) },
+		"an episode": func() { h.silo.item = strings.Replace(film, `"movie"`, `"episode"`, 1) },
+		"no logo and no name": func() {
+			h.silo.item = strings.NewReplacer(`"/api/v2/artwork/logo?sig=1"`, `""`, "A Film", "").Replace(film)
+		},
+		"no logo and a name in other letters": func() {
+			h.silo.item = strings.NewReplacer(`"/api/v2/artwork/logo?sig=1"`, `null`, "A Film", "賭ケグルイ").Replace(film)
+		},
 		"not JSON":                   func() { h.silo.kind = "text/plain" },
 		"nothing to show":            func() { h.silo.item = `{"type":"movie","logo_url":"/api/v2/artwork/logo"}` },
 		"details that are too large": func() { h.silo.item = `{"type":"movie","x":"` + strings.Repeat("x", maxAppItem) + `"}` },

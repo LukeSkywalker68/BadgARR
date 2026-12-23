@@ -27,12 +27,14 @@ import (
 // title's logo, a picture whose address Silo gives with the title's details
 // (GET /api/v2/catalog/items/{id}). On its way through the Silo proxy that
 // address becomes one of BadgARR's: the same logo with the badges and scores
-// below or beside it. What the picture shows is taken out of the details, so the app
-// doesn't show it a second time as text.
+// below or beside it. A title without a logo gets a picture with its name in
+// type, as the app would show it. What the picture shows is taken out of the
+// details, so the app doesn't show it a second time as text.
 //
 // Whatever goes wrong or takes too long, the app gets Silo's answer as it is.
 // Browsers are left alone (they have the web player script), and so are
-// seasons, episodes and titles without a logo.
+// seasons, episodes and titles that have no logo and a name in letters
+// BadgARR's font lacks.
 
 const (
 	// proxyLogoPath is where the drawn logos are.
@@ -184,8 +186,15 @@ func (a *App) addAppLogo(resp *http.Response, t *appTitle) error {
 // as they are.
 func (a *App) withAppLogo(req *http.Request, t *appTitle, body []byte) []byte {
 	title, err := parseSiloTitle(body)
-	if err != nil || title.LogoURL == "" || title.Type != "movie" && title.Type != "series" {
+	if err != nil || title.Type != "movie" && title.Type != "series" {
 		return nil
+	}
+	var name *titlelogo.Pic
+	if title.LogoURL == "" {
+		if name, err = titlelogo.Name(title.Title); err != nil {
+			slog.Debug("silo apps: no badges for a title without a logo", "err", err)
+			return nil
+		}
 	}
 	// Not cut short when the app stops waiting: the next visit has it then.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(req.Context()), appDrawFor)
@@ -201,7 +210,7 @@ func (a *App) withAppLogo(req *http.Request, t *appTitle, body []byte) []byte {
 			done <- p
 		}()
 		var err error
-		if p, err = a.appLogo(ctx, req, t, title); err != nil {
+		if p, err = a.appLogo(ctx, req, t, title, name); err != nil {
 			slog.Debug("silo apps: no badges for a title", "err", err)
 		}
 	}()
@@ -239,20 +248,29 @@ func (a *App) withAppLogo(req *http.Request, t *appTitle, body []byte) []byte {
 	return out
 }
 
-// appLogo is the picture for a title, drawn or from memory.
-func (a *App) appLogo(ctx context.Context, req *http.Request, t *appTitle, title *siloTitle) (*appPicture, error) {
+// appLogo is the picture for a title, drawn or from memory. name is for one
+// without a logo.
+func (a *App) appLogo(ctx context.Context, req *http.Request, t *appTitle, title *siloTitle, name *titlelogo.Pic) (*appPicture, error) {
 	rows := appRows(t.icons, title, a.appOverlays(ctx, req), a.appRankCharts(ctx, t.icons))
 	if len(rows) == 0 {
 		return nil, errors.New("nothing to show for it")
 	}
 	// Silo signs a logo's address anew each time; the path is what names it.
 	logo, _, _ := strings.Cut(title.LogoURL, "?")
+	words := ""
+	if name != nil {
+		words = title.Title
+	}
 	sum := sha256.New()
-	if err := json.NewEncoder(sum).Encode([]any{version, t.layout, logo, rows}); err != nil {
+	if err := json.NewEncoder(sum).Encode([]any{version, t.layout, logo, words, rows}); err != nil {
 		return nil, err
 	}
 	key := hex.EncodeToString(sum.Sum(nil))
 	return a.appLogos.picture(ctx, key, func() (*appPicture, error) {
+		if name != nil {
+			drawn, missing := a.appPictures(ctx, rows)
+			return composeLogo(name, drawn, t.layout, missing)
+		}
 		type got struct {
 			b   []byte
 			err error
@@ -267,17 +285,17 @@ func (a *App) appLogo(ctx context.Context, req *http.Request, t *appTitle, title
 		if file.err != nil {
 			return nil, file.err
 		}
-		return composeLogo(file.b, drawn, t.layout, missing)
+		pic, err := titlelogo.Open(file.b)
+		if err != nil {
+			return nil, err
+		}
+		return composeLogo(pic, drawn, t.layout, missing)
 	})
 }
 
-// composeLogo draws the logo in file with the rows below it.
-func composeLogo(file []byte, rows []titlelogo.Row, l titlelogo.Layout, missing bool) (*appPicture, error) {
-	pic, err := titlelogo.Open(file)
-	if err != nil {
-		return nil, err
-	}
-	data, shows, err := titlelogo.Compose(pic, rows, l)
+// composeLogo draws a logo, or a name, with the rows below it.
+func composeLogo(logo *titlelogo.Pic, rows []titlelogo.Row, l titlelogo.Layout, missing bool) (*appPicture, error) {
+	data, shows, err := titlelogo.Compose(logo, rows, l)
 	if err != nil {
 		return nil, err
 	}
@@ -756,7 +774,11 @@ func (a *App) appPreview(w http.ResponseWriter, r *http.Request, _ *User) {
 	ctx, cancel := context.WithTimeout(r.Context(), appDrawFor)
 	defer cancel()
 	drawn, missing := a.appPictures(ctx, rows)
-	p, err := composeLogo(logo, drawn, layout, missing)
+	var p *appPicture
+	pic, err := titlelogo.Open(logo)
+	if err == nil {
+		p, err = composeLogo(pic, drawn, layout, missing)
+	}
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, err)
 		return

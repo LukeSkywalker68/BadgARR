@@ -661,7 +661,7 @@ func (g *doc) units(n, cut *node, attr string, m matrix, st style) matrix {
 	if cut.attr[attr] != "objectBoundingBox" {
 		return m
 	}
-	x0, y0, x1, y1 := g.outline(n, st).bounds()
+	x0, y0, x1, y1 := g.outline(n, st).Bounds()
 	if !(x1 > x0 && y1 > y0) {
 		return m
 	}
@@ -1002,7 +1002,7 @@ func (g *doc) gradient(ref string, box Shape, m matrix, opacity float64) painter
 		return f
 	}
 	if boxed {
-		x0, y0, x1, y1 := box.bounds()
+		x0, y0, x1, y1 := box.Bounds()
 		if !(x1 > x0 && y1 > y0) {
 			return last
 		}
