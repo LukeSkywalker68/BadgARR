@@ -46,7 +46,7 @@ const ACCENTS: Record<string, string> = { rating_imdb: "#f5c518", rating_tmdb: "
 /** What Silo writes before a score that has no logo. */
 export const MARKS: Record<string, string> = { rating_imdb: "IMDb", rating_tmdb: "TMDB", rating_rt: "RT", rating_rt_audience: "RT Audience" };
 
-const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+const channels = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255);
 function brightness(hex: string) {
   const [r, g, b] = channels(hex).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -58,7 +58,7 @@ function contrast(a: string, b: string) {
 }
 /** inkOn is black or white, whichever reads better on a colour. */
 const inkOn = (hex: string) => (contrast(hex, "#000000") > contrast(hex, "#ffffff") ? "#000000" : "#ffffff");
-const alpha = (hex: string) => (hex.length === 9 ? parseInt(hex.slice(7), 16) / 255 : 1);
+const alpha = (hex: string) => (hex.length === 9 ? Number.parseInt(hex.slice(7), 16) / 255 : 1);
 
 function presetOf(s?: SiloStyle): Preset {
   if (!s) return UNKNOWN;

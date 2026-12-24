@@ -845,6 +845,20 @@ button.url:hover svg { opacity: 1; }
 .coverage { width: 100%; border-collapse: collapse; font-size: 14px; }
 .coverage th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12.5px; padding: 0 8px 6px; }
 .coverage td { padding: 7px 8px; border-top: 1px solid var(--line); white-space: nowrap; }
+/* Too narrow for the table (a phone, or beside the right column): each badge has its numbers below its name. */
+.cov { container-type: inline-size; }
+@container (max-width: 560px) {
+  .coverage, .coverage tbody { display: block; }
+  .coverage thead { display: none; }
+  .coverage tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 3px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+  .coverage td { padding: 0; border: 0; white-space: normal; }
+  .coverage td:nth-child(1) { grid-area: 1 / 1 / auto / span 2; font-weight: 600; }
+  .coverage td:nth-child(3)::after { content: " of titles"; }
+  .coverage .cov-bar { width: 56px; }
+  .coverage td:nth-child(4) { grid-area: 3 / 1 / auto / span 2; }
+  .coverage td:nth-child(4)::before { content: "The others: "; }
+  .coverage td:nth-child(5) { grid-area: 1 / 3 / span 3 / auto; }
+}
 .cov-bar { display: inline-block; width: 110px; height: 7px; border-radius: 4px; background: var(--raise); overflow: hidden; vertical-align: middle; margin-right: 6px; }
 .cov-bar i { display: block; height: 100%; background: var(--accent); }
 

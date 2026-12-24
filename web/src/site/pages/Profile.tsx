@@ -850,20 +850,22 @@ function BadgeCoveragePanel({ lib, assigned, imageOnly, kit }: { lib: Record<str
       {rows.length === 0 ? (
         <p className="muted small" style={{ margin: 0 }}>Your Silo's library values show here once the BadgARR plug-in (0.9.15 or later) has sent them.</p>
       ) : (
-        <table className="coverage">
-          <thead><tr><th>Badge</th><th>Values with an image</th><th>Titles</th><th>The others</th><th /></tr></thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.badge}>
-                <td>{kit.badges[r.badge] || r.badge}</td>
-                <td><span className="cov-bar"><i style={{ width: `${r.total ? (100 * r.has) / r.total : 0}%` }} /></span> {r.has} of {r.total}</td>
-                <td>{r.titles ? Math.round((100 * r.covered) / r.titles) : 0}%</td>
-                <td className="muted small">{[r.text && `${r.text} show Silo's text`, r.hidden && `${r.hidden} hidden`].filter(Boolean).join(", ") || "None"}</td>
-                <td><button className="btn sm" onClick={() => document.getElementById("badge-" + r.badge)?.scrollIntoView({ behavior: "smooth", block: "start" })}>Go to</button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="cov">
+          <table className="coverage">
+            <thead><tr><th>Badge</th><th>Values with an image</th><th>Titles</th><th>The others</th><th /></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.badge}>
+                  <td>{kit.badges[r.badge] || r.badge}</td>
+                  <td><span className="cov-bar"><i style={{ width: `${r.total ? (100 * r.has) / r.total : 0}%` }} /></span> {r.has} of {r.total}</td>
+                  <td>{r.titles ? Math.round((100 * r.covered) / r.titles) : 0}%</td>
+                  <td className="muted small">{[r.text && `${r.text} show Silo's text`, r.hidden && `${r.hidden} hidden`].filter(Boolean).join(", ") || "None"}</td>
+                  <td><button className="btn sm" onClick={() => document.getElementById("badge-" + r.badge)?.scrollIntoView({ behavior: "smooth", block: "start" })}>Go to</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );
