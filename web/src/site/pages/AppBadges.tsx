@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { errText } from "../../shared/api";
+import { AppScreen, Stage, useWidth, type Layout } from "../../shared/Devices";
 import { modeOf } from "../../shared/player";
+import { APP_SAMPLES } from "../samplePreviews";
 import type { RatingIcons, RatingIconsState } from "../types";
 
 // Badges and scores on title pages in Silo's own apps: BadgARR's Silo proxy
@@ -43,7 +45,7 @@ type Screen = "phone" | "mac" | "tv";
 type Props = { ri: RatingIcons; state: RatingIconsState; change: (patch: Partial<RatingIcons>) => void };
 
 export function AppBadges({ ri, state, change }: Props) {
-  const [screen, setScreen] = useState<Screen>("phone");
+  const [screen, setScreen] = useState<"all" | Screen>("all");
   const [series, setSeries] = useState(false);
   const chosen = ri.appBadges || [];
   const toggle = (id: string) => change({ appBadges: chosen.includes(id) ? chosen.filter((b) => b !== id) : [...chosen, id] });
@@ -84,11 +86,11 @@ export function AppBadges({ ri, state, change }: Props) {
       </p>
       {ri.app && (
         <>
-          <div className="ri-look">
+          <div className="ri-look" style={{ marginBottom: 0 }}>
             <div className="seg" role="group" aria-label="Preview screen">
-              <button className={screen === "phone" ? "on" : ""} aria-pressed={screen === "phone"} onClick={() => setScreen("phone")}>Phone</button>
-              <button className={screen === "mac" ? "on" : ""} aria-pressed={screen === "mac"} onClick={() => setScreen("mac")}>Mac</button>
-              <button className={screen === "tv" ? "on" : ""} aria-pressed={screen === "tv"} onClick={() => setScreen("tv")}>TV</button>
+              {([["all", "All"], ["phone", "Phone"], ["mac", "Mac"], ["tv", "TV"]] as const).map(([id, name]) => (
+                <button key={id} className={screen === id ? "on" : ""} aria-pressed={screen === id} onClick={() => setScreen(id)}>{name}</button>
+              ))}
             </div>
             <div className="seg" role="group" aria-label="Preview title">
               <button className={!series ? "on" : ""} aria-pressed={!series} onClick={() => setSeries(false)}>Movie</button>
@@ -112,26 +114,48 @@ export function AppBadges({ ri, state, change }: Props) {
   );
 }
 
-/** Preview is a made-up title drawn by BadgARR just as for the app. */
-function Preview({ ri, screen, series }: { ri: RatingIcons; screen: Screen; series: boolean }) {
-  const [src, setSrc] = useState("");
+/** The devices of the preview; a chosen one is in front, the others dimmed behind it. */
+const LAYOUTS: Record<"all" | Screen, Layout> = {
+  all: { w: 858, h: 540, places: { tv: { x: 184, y: 30, w: 580 }, mac: { x: 456, y: 262, w: 364, at: "front" }, phone: { x: 40, y: 176, w: 168, at: "front" } } },
+  phone: { w: 858, h: 540, places: { tv: { x: 34, y: 92, w: 400, at: "back" }, mac: { x: 520, y: 200, w: 330, at: "back" }, phone: { x: 307, y: 16, w: 244, at: "front" } } },
+  mac: { w: 858, h: 540, places: { tv: { x: 16, y: 60, w: 380, at: "back" }, mac: { x: 82, y: 30, w: 694, at: "front" }, phone: { x: 734, y: 190, w: 140, at: "back" } } },
+  tv: { w: 858, h: 540, places: { tv: { x: 58, y: 34, w: 742, at: "front" }, mac: { x: 10, y: 280, w: 300, at: "back" }, phone: { x: 730, y: 190, w: 140, at: "back" } } },
+};
+// The same on a phone's narrow page.
+const SMALL: Record<"all" | Screen, Layout> = {
+  all: { w: 360, h: 430, places: { tv: { x: 14, y: 16, w: 332 }, mac: { x: 128, y: 226, w: 218, at: "front" }, phone: { x: 22, y: 150, w: 122, at: "front" } } },
+  phone: { w: 360, h: 430, places: { phone: { x: 82, y: 12, w: 196, at: "front" } } },
+  mac: { w: 360, h: 430, places: { mac: { x: 14, y: 92, w: 332, at: "front" } } },
+  tv: { w: 360, h: 430, places: { tv: { x: 8, y: 104, w: 344, at: "front" } } },
+};
+const SCREENS: Screen[] = ["tv", "mac", "phone"];
+
+/** Preview is a made-up title on each device, its logo drawn by BadgARR just as for the app. */
+function Preview({ ri, screen, series }: { ri: RatingIcons; screen: "all" | Screen; series: boolean }) {
+  const [pics, setPics] = useState<Partial<Record<Screen, string>>>({});
   const [err, setErr] = useState("");
-  const shown = useRef("");
+  const [box, width] = useWidth();
+  const shown = useRef<string[]>([]);
   // The posters' drawn logos are large and not part of it.
-  const body = JSON.stringify({ icons: { ...ri, drawn: {} }, screen, series });
+  const icons = JSON.stringify({ ...ri, drawn: {} });
   useEffect(() => {
     const stop = new AbortController();
+    const draw = async (screen: Screen) => {
+      const res = await fetch("/api/rating-icons/app-preview", {
+        method: "POST", credentials: "same-origin", signal: stop.signal, headers: { "Content-Type": "application/json", "X-Badgarr": "1" },
+        body: `{"icons":${icons},"screen":"${screen}","series":${series}}`,
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || "The preview could not be drawn.");
+      return URL.createObjectURL(await res.blob());
+    };
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch("/api/rating-icons/app-preview", {
-          method: "POST", credentials: "same-origin", signal: stop.signal, headers: { "Content-Type": "application/json", "X-Badgarr": "1" }, body,
-        });
-        if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || "The preview could not be drawn.");
-        const url = URL.createObjectURL(await res.blob());
-        if (stop.signal.aborted) return URL.revokeObjectURL(url);
-        URL.revokeObjectURL(shown.current);
-        shown.current = url;
-        setSrc(url);
+        const urls = await Promise.all(SCREENS.map(draw));
+        const old = stop.signal.aborted ? urls : shown.current;
+        old.forEach((u) => URL.revokeObjectURL(u));
+        if (stop.signal.aborted) return;
+        shown.current = urls;
+        setPics(Object.fromEntries(SCREENS.map((s, i) => [s, urls[i]])));
         setErr("");
       } catch (e) {
         if (!stop.signal.aborted) setErr(errText(e));
@@ -141,11 +165,17 @@ function Preview({ ri, screen, series }: { ri: RatingIcons; screen: Screen; seri
       clearTimeout(timer);
       stop.abort();
     };
-  }, [body]);
-  useEffect(() => () => URL.revokeObjectURL(shown.current), []);
+  }, [icons, series]);
+  useEffect(() => () => shown.current.forEach((u) => URL.revokeObjectURL(u)), []);
+  const t = APP_SAMPLES[series ? "series" : "movie"];
+  const on = { all: "a phone, a Mac and a TV", phone: "a phone", mac: "a Mac", tv: "a TV" }[screen];
   return (
-    <div className={"ab-screen " + screen}>
-      {err ? <span className="small">{err}</span> : src ? <img src={src} alt={`A made-up ${series ? "series" : "movie"} as Silo's ${{ phone: "phone", mac: "Mac", tv: "TV" }[screen]} app shows it`} /> : <span className="small">Drawing…</span>}
+    <div ref={box} style={{ margin: "12px 0 16px" }}>
+      {err && <div className="msg bad" style={{ marginBottom: 8 }}>{err}</div>}
+      {width > 0 && (
+        <Stage layout={(width < 560 ? SMALL : LAYOUTS)[screen]} width={width} label={`${t.text.name}, a made-up ${series ? "series" : "film"}, in Silo's app on ${on}`}
+          screens={Object.fromEntries(SCREENS.map((kind) => [kind, <AppScreen key={kind} kind={kind} art={t.art} picture={pics[kind]} text={t.text} />]))} />
+      )}
     </div>
   );
 }

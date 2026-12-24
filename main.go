@@ -369,6 +369,7 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST /sync/{token}/logs", a.syncLogs)
 	mux.HandleFunc("POST /sync/{token}/ratings", a.syncRatings)
 	mux.HandleFunc("POST /sync/{token}/player", a.syncPlayer)
+	mux.HandleFunc("POST /sync/{token}/app", a.syncApp)
 	mux.HandleFunc("GET /rating-icons/{file}", a.ratingIconsAddon)
 	// The age rating marks for the add-on, which loads them on Silo's page.
 	mux.HandleFunc("GET /age-marks/{system}/{file}", serveAgeMark)

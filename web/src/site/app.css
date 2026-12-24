@@ -735,16 +735,6 @@ button.url:hover svg { opacity: 1; }
 .ab-group { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
 .ab-group .pill { height: 30px; font-size: 12.5px; }
 .ab-group .pill:disabled { opacity: .45; text-decoration: line-through; }
-.ab-screen { display: flex; align-items: flex-end; min-height: 190px; padding: 22px 18px; border-radius: 12px; border: 1px solid var(--line); color: #c9ced8;
-  background: linear-gradient(to top, #0b0d12 12%, rgba(11,13,18,.35) 75%), linear-gradient(120deg, #27435a, #5b4a6e 55%, #a0615a); }
-.ab-screen.phone { justify-content: center; }
-.ab-screen.tv { min-height: 260px; padding: 28px; }
-.ab-screen.mac { padding: 28px; }
-.ab-screen img { display: block; max-width: 100%; height: auto; }
-.ab-screen.phone img { max-height: 124px; width: auto; }
-.ab-screen.mac img { max-height: 114px; width: auto; }
-.ab-screen.tv img { max-height: 118px; width: auto; }
-.ab-screen .small { margin: auto; }
 .ri-check { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13.5px; }
 .ri-check-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ri-check-form select { width: auto; }

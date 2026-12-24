@@ -445,6 +445,13 @@ func errorResponse(status int, err error) *pluginv1.HandleHTTPResponse {
 	return jsonResponse(status, map[string]string{"error": sentence(err.Error())})
 }
 
+// pictureResponse is a title's picture, which the browser keeps a while.
+func pictureResponse(data []byte, contentType string) *pluginv1.HandleHTTPResponse {
+	return &pluginv1.HandleHTTPResponse{StatusCode: http.StatusOK, Body: data, Headers: map[string]string{
+		"Content-Type": contentType, "Cache-Control": "private, max-age=600", "X-Content-Type-Options": "nosniff",
+	}}
+}
+
 func message(msg string) map[string]string { return map[string]string{"message": msg} }
 
 func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPRequest) (*pluginv1.HandleHTTPResponse, error) {
@@ -483,9 +490,27 @@ func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPReque
 		if err != nil {
 			return errorResponse(http.StatusNotFound, err), nil
 		}
-		return &pluginv1.HandleHTTPResponse{StatusCode: http.StatusOK, Body: data, Headers: map[string]string{
-			"Content-Type": ct, "Cache-Control": "private, max-age=600", "X-Content-Type-Options": "nosniff",
-		}}, nil
+		return pictureResponse(data, ct), nil
+	case get && strings.HasPrefix(path, "/api/title-art/"):
+		cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		data, ct, err := r.rt.posters.Art(cctx, r.rt.siloClient(ctx), strings.TrimPrefix(path, "/api/title-art/"))
+		if err != nil {
+			return errorResponse(http.StatusNotFound, err), nil
+		}
+		return pictureResponse(data, ct), nil
+	case get && strings.HasPrefix(path, "/api/app-pictures/"):
+		n, err := strconv.Atoi(strings.TrimPrefix(path, "/api/app-pictures/"))
+		if err != nil {
+			return errorResponse(http.StatusNotFound, errNoTitle), nil
+		}
+		cctx, cancel := context.WithTimeout(ctx, appPicturesFor)
+		defer cancel()
+		pics, err := r.sync.AppPictures(cctx, r.rt.siloClient(ctx), &r.rt.posters, n)
+		if err != nil {
+			return errorResponse(http.StatusBadGateway, err), nil
+		}
+		return jsonResponse(http.StatusOK, pics), nil
 	case get && path == "/api/poster":
 		client := r.rt.siloClient(ctx)
 		if !client.HasCredentials() {
@@ -497,7 +522,7 @@ func (r *routesServer) Handle(ctx context.Context, req *pluginv1.HandleHTTPReque
 		if err != nil {
 			return errorResponse(http.StatusBadGateway, err), nil
 		}
-		p.dress(cctx, client, r.sync)
+		p.dress(cctx, client, r.sync, &r.rt.posters)
 		return jsonResponse(http.StatusOK, p), nil
 	case get && strings.HasPrefix(path, "/api/badge-image/"):
 		return r.badgeImage(ctx, strings.TrimPrefix(path, "/api/badge-image/")), nil

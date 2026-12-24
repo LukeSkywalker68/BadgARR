@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -117,21 +118,8 @@ func (a *App) badgeArt(w http.ResponseWriter, r *http.Request) {
 	if f, b, s := q.Get("f"), q.Get("b"), q.Get("s"); f != "" || b != "" || s != "" {
 		plate = &badgekit.Plate{Fill: f, Border: b, Style: s}
 	}
-	key := strings.Join([]string{src, q.Get("f"), q.Get("b"), q.Get("s"), look.Plate, look.Border, look.Shape}, "\x00")
 	ip := a.rateKey(r)
-	data, err := a.art.get(key, func() ([]byte, error) {
-		// Only new drawings count: a pack page asks for every badge once.
-		if !a.artLimit.Allow(ip) {
-			return nil, errArtBusy
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		raw, err := a.fetch.Get(ctx, src, artMaxSource)
-		if err != nil {
-			return nil, err
-		}
-		return a.art.draw(raw, plate, look)
-	})
+	data, err := a.linkedArt(src, plate, look, func() bool { return a.artLimit.Allow(ip) })
 	if errors.Is(err, errArtBusy) {
 		writeError(w, http.StatusTooManyRequests, err)
 		return
@@ -146,6 +134,59 @@ func (a *App) badgeArt(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cache-Control", "public, max-age=86400")
 	h.Set("Content-Security-Policy", "sandbox; default-src 'none'")
 	w.Write(data)
+}
+
+// linkedArt is a badge image from its address, drawn with the look, or from
+// memory. Only new drawings ask allow: a pack page wants every badge once.
+func (a *App) linkedArt(src string, plate *badgekit.Plate, look badgekit.Look, allow func() bool) ([]byte, error) {
+	return a.art.get(artKey(src, plate, look), func() ([]byte, error) {
+		if !allow() {
+			return nil, errArtBusy
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		raw, err := a.fetch.Get(ctx, src, artMaxSource)
+		if err != nil {
+			return nil, err
+		}
+		return a.art.draw(raw, plate, look)
+	})
+}
+
+// artKey names a drawing: the image, its plate and the look.
+func artKey(image string, plate *badgekit.Plate, look badgekit.Look) string {
+	p := badgekit.Plate{}
+	if plate != nil {
+		p = *plate
+	}
+	return strings.Join([]string{image, p.Fill, p.Border, p.Style, look.Plate, look.Border, look.Shape}, "\x00")
+}
+
+// assignedArt is an assignment's image as Silo gets it: drawn with the
+// profile's look, or as it is without one.
+func (a *App) assignedArt(ctx context.Context, as Assignment, look *badgekit.Look, allow func() bool) ([]byte, error) {
+	made, isMade := madePNG(cmp.Or(as.ImageData, as.ImageURL))
+	if look == nil || !look.Standard {
+		if isMade {
+			return made, nil
+		}
+		return a.fetch.Get(ctx, as.ImageURL, artMaxSource)
+	}
+	if !isMade {
+		return a.linkedArt(as.ImageURL, as.Plate, *look, allow)
+	}
+	return a.madeArtFor(made, as.Plate, *look, allow)
+}
+
+// madeArtFor is a made badge's drawing.
+func (a *App) madeArtFor(raw []byte, plate *badgekit.Plate, look badgekit.Look, allow func() bool) ([]byte, error) {
+	sum := sha256.Sum256(raw)
+	return a.art.get(artKey("made\x00"+hex.EncodeToString(sum[:]), plate, look), func() ([]byte, error) {
+		if !allow() {
+			return nil, errArtBusy
+		}
+		return a.art.draw(raw, plate, look)
+	})
 }
 
 // madePNG decodes a made badge's image: a base64 PNG data: URI.
@@ -187,7 +228,6 @@ func (a *App) madeArt(w http.ResponseWriter, r *http.Request, u *User) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	var f, b, s string
 	if p := in.Plate; p != nil {
 		for _, c := range []string{p.Fill, p.Border} {
 			if _, ok := badgekit.ParseColor(c); c != "" && !ok {
@@ -195,17 +235,9 @@ func (a *App) madeArt(w http.ResponseWriter, r *http.Request, u *User) {
 				return
 			}
 		}
-		f, b, s = p.Fill, p.Border, p.Style
 	}
-	sum := sha256.Sum256(raw)
-	key := strings.Join([]string{"made", hex.EncodeToString(sum[:]), f, b, s, look.Plate, look.Border, look.Shape}, "\x00")
 	ip := a.rateKey(r)
-	data, err := a.art.get(key, func() ([]byte, error) {
-		if !a.artLimit.Allow(ip) {
-			return nil, errArtBusy
-		}
-		return a.art.draw(raw, in.Plate, look)
-	})
+	data, err := a.madeArtFor(raw, in.Plate, look, func() bool { return a.artLimit.Allow(ip) })
 	if errors.Is(err, errArtBusy) {
 		writeError(w, http.StatusTooManyRequests, err)
 		return

@@ -6,7 +6,7 @@ import { ArtImg } from "./ArtImg";
 import { useArtRedraw } from "./art";
 import { copyAs } from "./copyProfile";
 import { usePosters } from "./posters";
-import { posterBadgesOf, withLibrary, type Shown } from "./profileKit";
+import { byTarget, posterBadgesOf, shownOf, withLibrary } from "./profileKit";
 import { api, useApp, useLoad } from "./state";
 import type { Assignment, Kit, Profile, RatingIconsState, Server } from "./types";
 
@@ -40,13 +40,6 @@ function counts(r: Row): string {
   const parts = [r.added && `${r.added} added`, r.replaced && `${r.replaced} replaced`, r.removed && `${r.removed} removed`].filter(Boolean);
   return parts.length ? parts.join(", ") : plural(r.badges, "badge");
 }
-
-const byTarget = (p: Profile) => Object.fromEntries(p.data.assignments.map((a) => [a.target, a])) as Record<string, Assignment>;
-
-const shownOf = (p: Profile, assigned: Record<string, Assignment>): Shown => ({
-  assigned, look: p.data.look || null, positions: p.data.positions || {}, badgeOn: p.data.badgeOn || {}, order: p.data.order || [],
-  manageRatings: p.data.manageRatings, ratings: p.data.ratings || [],
-});
 
 /** ProfileHistory (a profile's History tab) lists its versions, compares one
  * with the profile as it is, and goes back to it. */

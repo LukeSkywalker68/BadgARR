@@ -101,21 +101,30 @@ func (c *SiloClient) fileName(ctx context.Context, contentID string) string {
 	return ""
 }
 
-// posterData downloads a poster as a data: URI. Silo's poster links are
-// signed, so they need no credentials; the credentials are only tried on
-// Silo's own address, never sent to another host.
+// posterData downloads a poster as a data: URI.
 func (c *SiloClient) posterData(ctx context.Context, raw string) (string, error) {
+	data, ct, err := c.picture(ctx, raw, badgekit.MaxSamplePoster)
+	if err != nil {
+		return "", err
+	}
+	return "data:" + ct + ";base64," + base64.StdEncoding.EncodeToString(data), nil
+}
+
+// picture downloads a title's artwork. Silo's links to it are signed, so
+// they need no credentials; the credentials are only tried on Silo's own
+// address, never sent to another host.
+func (c *SiloClient) picture(ctx context.Context, raw string, limit int) ([]byte, string, error) {
 	if raw == "" {
-		return "", errors.New("no poster")
+		return nil, "", errors.New("no picture")
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
 	base, _ := url.Parse(c.BaseURL)
 	abs := base.ResolveReference(u)
 	if abs.Scheme != "http" && abs.Scheme != "https" {
-		return "", errors.New("not a web address")
+		return nil, "", errors.New("not a web address")
 	}
 	get := func(auth bool) (*http.Response, []byte, error) {
 		if auth {
@@ -132,7 +141,7 @@ func (c *SiloClient) posterData(ctx context.Context, raw string) (string, error)
 			return nil, nil, err
 		}
 		defer resp.Body.Close()
-		data, err := io.ReadAll(io.LimitReader(resp.Body, badgekit.MaxSamplePoster+1))
+		data, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
 		return resp, data, err
 	}
 	resp, data, err := get(false)
@@ -141,21 +150,21 @@ func (c *SiloClient) posterData(ctx context.Context, raw string) (string, error)
 		resp, data, err = get(true)
 	}
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("poster answered %d", resp.StatusCode)
+		return nil, "", fmt.Errorf("the picture answered %d", resp.StatusCode)
 	}
-	if len(data) > badgekit.MaxSamplePoster {
-		return "", errors.New("poster too large")
+	if len(data) > limit {
+		return nil, "", errors.New("the picture is too large")
 	}
 	ct := http.DetectContentType(data)
 	switch ct {
 	case "image/jpeg", "image/png", "image/webp":
 	default:
-		return "", fmt.Errorf("poster is %s", ct)
+		return nil, "", fmt.Errorf("the picture is %s", ct)
 	}
-	return "data:" + ct + ";base64," + base64.StdEncoding.EncodeToString(data), nil
+	return data, ct, nil
 }
 
 // releaseWords turn Silo's badge values into the words release names use,
@@ -367,10 +376,14 @@ func (s *Syncer) maybeSamples(f fence, force bool) {
 // card, and what only the page has.
 type catalogDetail struct {
 	catalogCard
-	Countries []string `json:"countries"`
-	Seasons   int      `json:"season_count"`
-	Episodes  int      `json:"episode_count"`
-	Sources   []struct {
+	Overview    string   `json:"overview"`
+	Genres      []string `json:"genres"`
+	BackdropURL string   `json:"backdrop_url"`
+	LogoURL     string   `json:"logo_url"`
+	Countries   []string `json:"countries"`
+	Seasons     int      `json:"season_count"`
+	Episodes    int      `json:"episode_count"`
+	Sources     []struct {
 		Source string  `json:"source"`
 		Score  float64 `json:"score"` // of 100, whatever the source's own scale
 		Votes  int64   `json:"votes"`
@@ -378,12 +391,9 @@ type catalogDetail struct {
 }
 
 func (c *SiloClient) catalogDetail(ctx context.Context, contentID string) (*catalogDetail, error) {
-	resp, data, err := c.do(ctx, http.MethodGet, "/api/v2/catalog/items/"+url.PathEscape(contentID), nil, "", nil)
+	data, err := c.itemDetail(ctx, contentID)
 	if err != nil {
 		return nil, err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, &apiError{resp.StatusCode, string(data)}
 	}
 	var out catalogDetail
 	if err := json.Unmarshal(data, &out); err != nil {
@@ -395,6 +405,7 @@ func (c *SiloClient) catalogDetail(ctx context.Context, contentID string) (*cata
 // previewPoster is a random title for the plug-in page's previews: its
 // poster, and its page in Silo's web player.
 type previewPoster struct {
+	ID      int                `json:"id"` // its number in the pool
 	Title   string             `json:"title"`
 	Year    int                `json:"year,omitempty"`
 	Kind    string             `json:"kind"`
@@ -413,6 +424,11 @@ type previewPoster struct {
 	Scores   map[string]badgekit.RatingScore `json:"scores,omitempty"` // by source, of 100
 	Player   *badgekit.PlayerLook            `json:"player,omitempty"` // BadgARR's look; none when it did not answer
 	IconsDir string                          `json:"iconsDir"`
+	Backdrop string                          `json:"backdrop,omitempty"` // both as Image
+	Logo     string                          `json:"logo,omitempty"`
+	Overview string                          `json:"overview,omitempty"`
+	Genres   []string                        `json:"genres,omitempty"`
+	Studio   string                          `json:"studio,omitempty"` // a series' network
 
 	card catalogCard
 }
@@ -423,7 +439,7 @@ const dressFor = 5 * time.Second
 // dress adds what the web player preview needs: the title's own page in
 // Silo, and the look chosen on BadgARR. Without either the preview shows
 // what the card has, in the default look.
-func (p *previewPoster) dress(ctx context.Context, c *SiloClient, s *Syncer) {
+func (p *previewPoster) dress(ctx context.Context, c *SiloClient, s *Syncer, pool *posterPool) {
 	p.IconsDir = badgekit.RatingIconsDir
 	d := &catalogDetail{catalogCard: p.card}
 	dctx, cancel := context.WithTimeout(ctx, dressFor)
@@ -439,6 +455,17 @@ func (p *previewPoster) dress(ctx context.Context, c *SiloClient, s *Syncer) {
 		if p.Badges[id] == "" {
 			p.Badges[id] = v
 		}
+	}
+	pool.keepArt(p.ID, titleArt{backdrop: d.BackdropURL, logo: d.LogoURL})
+	if d.BackdropURL != "" {
+		p.Backdrop = fmt.Sprintf("api/title-art/%d-backdrop", p.ID)
+	}
+	if d.LogoURL != "" {
+		p.Logo = fmt.Sprintf("api/title-art/%d-logo", p.ID)
+	}
+	p.Overview, p.Genres, p.Studio = d.Overview, d.Genres, p.Badges["studio"]
+	if d.Type == "series" {
+		p.Studio = or(p.Badges["network"], p.Studio)
 	}
 	p.Scores = map[string]badgekit.RatingScore{}
 	for id, v := range p.Ratings {
@@ -559,6 +586,7 @@ type posterPool struct {
 	gen    int // counts refreshes; a poster's number names its generation
 	cards  []catalogCard
 	images map[int][]byte
+	art    map[int]titleArt // by the title's number
 }
 
 const (
@@ -590,7 +618,7 @@ func (p *posterPool) Random(ctx context.Context, c *SiloClient, skip string) (*p
 		if len(all) == 0 {
 			return nil, errors.New("Silo has no titles with posters yet")
 		}
-		p.cards, p.at, p.images = all, time.Now(), map[int][]byte{}
+		p.cards, p.at, p.images, p.art = all, time.Now(), map[int][]byte{}, nil
 		p.gen++
 	}
 	// Any title but skip; skip itself only when the pool has nothing else.
@@ -606,8 +634,9 @@ func (p *posterPool) Random(ctx context.Context, c *SiloClient, skip string) (*p
 	}
 	pick := p.cards[i]
 	s := sampleOf(pick)
-	return &previewPoster{Title: s.Title, Year: s.Year, Kind: s.Kind, Series: s.Series, Season: s.Season, Episode: s.Episode,
-		Image: fmt.Sprintf("api/poster-image/%d?at=%d", p.gen*posterSlots+i, p.at.Unix()), Badges: s.Badges, Ratings: s.Ratings, card: pick}, nil
+	n := p.gen*posterSlots + i
+	return &previewPoster{ID: n, Title: s.Title, Year: s.Year, Kind: s.Kind, Series: s.Series, Season: s.Season, Episode: s.Episode,
+		Image: fmt.Sprintf("api/poster-image/%d?at=%d", n, p.at.Unix()), Badges: s.Badges, Ratings: s.Ratings, card: pick}, nil
 }
 
 // Image is the poster numbered n (Random's image address), read from

@@ -171,6 +171,8 @@ All routes are `access: admin` and relative to the plug-in's page.
 | --- | --- |
 | `GET /` | the page (`plugin/ui/plugin.html`, built from `web/`) |
 | `GET /assets/*` | the page's scripts, styles and images |
+| `GET /api/title-art/*` | a previewed title's backdrop or logo (`<number>-backdrop`, `<number>-logo`), read from Silo |
+| `GET /api/app-pictures/*` | the pictures Silo's apps show for a previewed title, drawn by BadgARR |
 | `GET /api/status` | `Status`, below |
 | `GET /api/current` | `Current`, below; 412 `{"error"}` while the plug-in cannot reach Silo |
 | `GET /api/badge-image/{ref}` | one image of Silo's badge library |
@@ -252,6 +254,15 @@ asks for each title it previews: `{"rating":"TV-MA","language":"en","countries":
 {"saved": true, "icons": {"look": "reception", "titleBadges": "on"},
  "age": {"src": "data:image/svg+xml;base64,…", "label": "TV-MA", "title": "…"}}
 ```
+
+The phone and the TV there show the picture Silo's apps get in place of the title's logo, which BadgARR
+draws (`internal/badgekit/apppictures.go`). The plug-in asks `POST /sync/{token}/app` twice. First with
+the screens, the title's details as Silo gives them (without the cast) and Silo's poster badge settings,
+each as JSON in a string; the answer names
+the images it takes from Silo's library: `{"on": true, "need": ["abc.png"]}`. Then again with those
+images and the title's logo, as `data:` URIs; the answer has a PNG for each screen:
+`{"on": true, "pictures": {"phone": "data:image/png;base64,…"}}`. With badges in Silo's apps turned off,
+`on` is false. Plug-ins and websites before 0.9.33 don't have this: the page shows Silo's own look then.
 
 `icons` are the saved Rating Icons (the defaults, with `saved` false, until then) and `age` is the
 rating's official mark, left out when it has none. Without an answer, such as from an older website,

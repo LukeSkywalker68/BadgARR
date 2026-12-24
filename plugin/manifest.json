@@ -146,6 +146,18 @@
       "access": "admin"
     },
     {
+      "id": "title-art",
+      "method": "GET",
+      "path": "/api/title-art/*",
+      "access": "admin"
+    },
+    {
+      "id": "app-pictures",
+      "method": "GET",
+      "path": "/api/app-pictures/*",
+      "access": "admin"
+    },
+    {
       "id": "badge-image",
       "method": "GET",
       "path": "/api/badge-image/*",

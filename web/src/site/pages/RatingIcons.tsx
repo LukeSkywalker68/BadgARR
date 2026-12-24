@@ -2,17 +2,15 @@ import { useEffect, useState } from "react";
 import { Icon } from "../../shared/icons";
 import { copyText } from "../../shared/format";
 import { errText } from "../../shared/api";
-import { Poster, type PosterBadge } from "../../shared/Poster";
-import { posterScore } from "../../shared/siloStyle";
 import { api, useApp, useLoad } from "../state";
 import { NeedUser } from "../App";
 import { AppBadges } from "./AppBadges";
 import { usePosters } from "../posters";
 import { svgToPng } from "../svg";
-import { artSrc, fallback, useArtRedraw } from "../art";
-import type { Assignment, Kit, Look, Profile, ProfileSummary, RatingIcons, RatingIconsState, Server } from "../types";
-import { AGE_BOARDS, AGE_CREDITS, AGE_KIT_URL, ageBoard, ageBoardMarks, ageSampleMark, type AgeMarkPic } from "../ageRatings";
-import { ageMarkStyle, badgeScales, JUSTWATCH_ICON, modeOf, MODES, MDBLIST_ICON, MUST_SEE, PlayerPage, scaleKey, scaleOf, SOURCES, TitleBadges, votesText, type Mode, type PlayerTitle } from "../../shared/player";
+import { useOwnProfile, WebPreview } from "../samplePreviews";
+import type { Kit, RatingIcons, RatingIconsState } from "../types";
+import { AGE_BOARDS, AGE_CREDITS, AGE_KIT_URL, ageBoard, ageBoardMarks, ageSampleMark } from "../ageRatings";
+import { ageMarkStyle, badgeScales, JUSTWATCH_ICON, modeOf, MODES, MDBLIST_ICON, MUST_SEE, scaleKey, scaleOf, SOURCES, votesText, type Mode } from "../../shared/player";
 
 // One set of rating icons for all the user's Silo servers: Silo's poster
 // rating badges (every Silo app, set by the plug-in) and the settings of
@@ -22,20 +20,6 @@ import { ageMarkStyle, badgeScales, JUSTWATCH_ICON, modeOf, MODES, MDBLIST_ICON,
 const USERSCRIPT = "https://raw.githubusercontent.com/jonatronnn/silo-rating-icons/main/silo-rating-icons.user.js";
 const USERSCRIPT_HOME = "https://github.com/jonatronnn/silo-rating-icons";
 const EXTRA_RATINGS = "https://github.com/jonatronnn/silo-extra-ratings";
-
-/** Two made-up titles for the preview: one well liked, one not, each score on its site's own scale. */
-const SAMPLES: PlayerTitle[] = [
-  {
-    title: "Northern Lights (2025)", rank: 43, popular: [13, -4], streaming: [28, -2], voted: [6, 2],
-    scores: { imdb: 8.5, tmdb: 82, rt_critic: 93, rt_audience: 95, metacritic: 84, letterboxd: 4.2, trakt: 86, tvdb: 8.4, rogerebert: 3.5 },
-    votes: { imdb: 412000, tmdb: 3900, rt_critic: 286, rt_audience: 2500, metacritic: 52, letterboxd: 304400, trakt: 1800 },
-  },
-  {
-    title: "Paper Moon Club (2025)",
-    scores: { imdb: 5.1, tmdb: 56, rt_critic: 38, rt_audience: 49, metacritic: 41, letterboxd: 2.3, trakt: 54, tvdb: 5.6, rogerebert: 1.5 },
-    votes: { imdb: 18300, tmdb: 392, rt_critic: 61, rt_audience: 1000, metacritic: 21, letterboxd: 9100, trakt: 240 },
-  },
-];
 
 export function RatingIconsPage() {
   const { me } = useApp();
@@ -68,7 +52,8 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
   const setMode = (id: string, mode: Mode) => change({ modes: { ...ri.modes, [id]: mode } });
   const setScale = (key: string, v: number) => change({ scales: { ...ri.scales, [key]: v } });
   const setPos = (badge: string, pos: string) => change({ positions: { ...ri.positions, [badge]: pos } });
-  const titleImgs = useTitleImages();
+  const own = useOwnProfile();
+  const [low, setLow] = useState(false);
   const { style: silo } = usePosters();
 
   // Warn before leaving with unsaved changes.
@@ -127,10 +112,6 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
   const { badge: badgeSize, chip: chipSize } = badgeScales(ri);
   const board = ageBoard(ri.ageBoard);
   const fromCommons = AGE_BOARDS.filter((b) => b.from);
-  const posterBadges = iconPosterBadges(ri, dir, kit, (badge) => {
-    const s = SOURCES.find((x) => x.badge === badge);
-    return s ? posterScore(badge, SAMPLES[0].scores[s.id]) : undefined;
-  });
 
   return (
     <>
@@ -157,14 +138,25 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
       <div className="layout">
         <div className="stackp">
           <section className="panel">
-            <div className="phd"><h2>Preview</h2><span className="muted small">Made-up titles</span></div>
+            <div className="phd"><h2>Preview</h2><span className="sub">A made-up title, with your choices</span></div>
             <div className="ri-look">
-              <span>Title pages in the web player</span>
-              <div className="seg" role="group" aria-label="Ratings look">
+              <div className="seg" role="group" aria-label="Preview title">
+                <button className={low ? "" : "on"} aria-pressed={!low} onClick={() => setLow(false)}>Good scores</button>
+                <button className={low ? "on" : ""} aria-pressed={low} onClick={() => setLow(true)}>Low scores</button>
+              </div>
+              <div className="seg" role="group" aria-label="Ratings on title pages in the web player">
                 <button className={look === "row" ? "on" : ""} aria-pressed={look === "row"} onClick={() => change({ look: "row" })}>Silo's row</button>
                 <button className={look === "reception" ? "on" : ""} aria-pressed={look === "reception"} onClick={() => change({ look: "reception" })}>Reception</button>
               </div>
             </div>
+            <WebPreview ri={ri} dir={dir} kit={kit} own={own} low={low} mark={ageSampleMark(board)} silo={silo} />
+            <p className="muted small" style={{ margin: "10px 0 16px" }}>
+              {look === "reception"
+                ? "The title page in Silo's web player with a Reception like MDBList's: each score with its scale and the votes behind it, in place of Silo's row. In the web player each one opens the title on its review site. Overall icon size sets its size; the icons need Silo Rating Icons."
+                : "The title page in Silo's web player, with Silo Rating Icons and this add-on."}{" "}
+              {ri.posters ? "Beside it a poster, as every Silo app shows it." : "Beside it a poster: its ratings are left as Silo has them."}
+              {titleBadges && " Title page badges: the year and runtime with a calendar and a clock, the age rating's official mark, and above the ratings your profile's badge images for the title (4K, DV, Atmos, its studio...), the ones your posters use. Silo's 2160P-style chips step aside for them. 1.00x is as tall as Silo's chips."}
+            </p>
             <div className="ri-look">
               <span title="Year, age rating, runtime and a series' seasons and episodes as badges, and the images your profile gives Silo's poster badges for the title (4K, Dolby Vision, Atmos, its studio or network...) right above the ratings.">
                 Title page badges
@@ -249,26 +241,6 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
                 </p>
               </>
             )}
-            <div className="ri-preview">
-              <div className="ri-rows">
-                {SAMPLES.map((t, i) => {
-                  // The title page badges, on the first title, at the size chosen.
-                  const top = i === 0 && titleBadges ? <TitleBadgesPreview ri={ri} imgs={titleImgs} mark={ageSampleMark(board)} /> : null;
-                  return <PlayerPage key={t.title} ri={ri} dir={dir} sample={t} top={top} />;
-                })}
-                <p className="muted small" style={{ margin: 0 }}>
-                  {look === "reception"
-                    ? "Like MDBList's Reception: each score with its scale and the votes behind it, in place of Silo's row. In the web player each one opens the title on its review site. Overall icon size sets its size; the icons need Silo Rating Icons."
-                    : "The web player's title pages, with Silo Rating Icons and this add-on."}
-                  {titleBadges &&
-                    " Title page badges: the year and runtime with a calendar and a clock, the age rating's official mark, and above the ratings your profile's badge images for the title (4K, DV, Atmos, its studio...), the ones your posters use. Silo's 2160P-style chips step aside for them. 1.00x is as tall as Silo's chips."}
-                </p>
-              </div>
-              <div className="ri-poster">
-                <Poster width={170} title={SAMPLES[0].title} badges={posterBadges} silo={silo} />
-                <span className="muted small">{ri.posters ? "Silo's posters, every app" : "Posters: left as Silo has them"}</span>
-              </div>
-            </div>
           </section>
 
           <AppBadges ri={ri} state={state} change={change} />
@@ -448,22 +420,6 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
   );
 }
 
-/** iconPosterBadges are Silo's poster rating badges as the rating icons set
- * them, for a poster preview; score gives each badge's score. */
-export function iconPosterBadges(ri: RatingIcons, dir: string, kit: Kit, score: (badge: string) => string | undefined): PosterBadge[] {
-  const out: PosterBadge[] = [];
-  if (!ri.posters) return out;
-  for (const s of SOURCES.filter((x) => x.badge)) {
-    const mode = modeOf(ri, s.id);
-    if (mode === "hide") continue;
-    const pos = ri.positions?.[s.badge!] || kit.ratings.find((b) => b.id === s.badge)?.defaultPosition || "left-edge";
-    out.push(mode === "text"
-      ? { key: s.badge!, text: s.mark, score: score(s.badge!), position: pos }
-      : { key: s.badge!, image: dir + (mode === "logo" ? s.logo : s.alt), text: s.name, score: score(s.badge!), position: pos });
-  }
-  return out;
-}
-
 /** withMaps gives every map a value, so the page never reads a missing one. */
 const withMaps = (i: RatingIcons): RatingIcons => ({ ...i, modes: i.modes || {}, scales: i.scales || {}, positions: i.positions || {}, drawn: i.drawn || {} });
 
@@ -637,60 +593,5 @@ function RatingsCheck() {
         </div>
       )}
     </div>
-  );
-}
-
-/** The badges the title page preview shows: the age rating, then a row like
- * the web player's, from the profile of the user's first Silo server (or
- * their first profile). */
-type TitleImages = { row: Assignment[]; look: Look | null };
-
-// Values a 4K movie's row would show, badge by badge (the first that the
-// profile has an image for).
-const PREVIEW_ROW: [string, RegExp][][] = [
-  [["resolution_hdr_audio", /^2160p/i], ["resolution_hdr", /^2160p/i], ["resolution", /^2160p$/i], ["resolution", /./]],
-  [["audio", /atmos/i], ["audio", /./]],
-  [["audio_channels", /^5\.1$/], ["audio_channels", /./]],
-  [["video_codec", /hevc|h\.?265/i], ["video_codec", /./]],
-  [["container", /^mkv$/i], ["container", /./]],
-];
-
-function useTitleImages(): TitleImages | null {
-  const [imgs, setImgs] = useState<TitleImages | null>(null);
-  useEffect(() => {
-    let gone = false;
-    (async () => {
-      const { servers } = await api.get<{ servers: Server[] }>("/api/servers");
-      let id = servers.find((s) => s.profileId)?.profileId;
-      if (!id) id = (await api.get<{ profiles: ProfileSummary[] }>("/api/profiles")).profiles[0]?.id;
-      if (!id) return;
-      const p = await api.get<Profile>("/api/profiles/" + id);
-      const as = p.data.assignments || [];
-      const pick = (badge: string, want: RegExp) => as.find((a) => a.target.startsWith(badge + "|") && want.test(a.target.slice(badge.length + 1)));
-      const row: Assignment[] = [];
-      for (const choices of PREVIEW_ROW) {
-        const a = choices.map(([b, w]) => pick(b, w)).find(Boolean);
-        // A combined badge stands for the resolution, HDR and audio, as in the web player.
-        if (a && !(row.length && /^resolution_hdr_audio\|/.test(row[0].target) && a.target.startsWith("audio|"))) row.push(a);
-      }
-      if (!gone) setImgs({ row, look: p.data.look || null });
-    })().catch(() => {
-      /* drawn samples instead */
-    });
-    return () => {
-      gone = true;
-    };
-  }, []);
-  return imgs;
-}
-
-/** TitleBadgesPreview is the made-up titles' badges, with the images of the user's own profile. */
-function TitleBadgesPreview({ ri, imgs, mark }: { ri: RatingIcons; imgs: TitleImages | null; mark?: AgeMarkPic }) {
-  useArtRedraw();
-  const img = (a: Assignment) => <img key={a.target} src={artSrc(a, imgs?.look)} onError={fallback(a.imageData || a.imageURL)} alt={a.name} title={a.name} />;
-  return (
-    <TitleBadges ri={ri} year={2025} rating="PG-13" mark={mark} runtime={124}>
-      {imgs?.row.length ? imgs.row.map(img) : ["4K", "Atmos", "5.1", "HEVC", "MKV"].map((t) => <span className="tb-chip" key={t}>{t}</span>)}
-    </TitleBadges>
   );
 }

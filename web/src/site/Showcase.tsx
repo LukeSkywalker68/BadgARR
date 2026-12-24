@@ -7,7 +7,7 @@ import { Poster, type PosterBadge } from "../shared/Poster";
 import { MARKS, posterScore } from "../shared/siloStyle";
 import { api, useApp } from "./state";
 import { artURL, plateOf, STANDARD } from "./art";
-import { iconPosterBadges } from "./pages/RatingIcons";
+import { iconPosterBadges } from "./profileKit";
 import { usePosters } from "./posters";
 import type { CatalogPack, Filter, Look, Pack, PosterItem, ProfileSummary, RatingIconsState } from "./types";
 

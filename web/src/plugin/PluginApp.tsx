@@ -5,9 +5,10 @@ import { Wordmark } from "../shared/Logo";
 import { Icon } from "../shared/icons";
 import { Poster, type PosterBadge } from "../shared/Poster";
 import { posterScore } from "../shared/siloStyle";
-import { PlayerPage, TitleBadges, type AgeMark, type PlayerTitle } from "../shared/player";
+import { PlayerPage, TitleBadges, type PlayerTitle } from "../shared/player";
 import type { RatingIcons } from "../site/types";
-import type { Current, CurrentBadge, Job, Status } from "./types";
+import type { Current, CurrentBadge, Job, Status, Title } from "./types";
+import { TitleStage } from "./TitleStage";
 
 // Paths are relative: the page lives under /api/v2/plugin-content/plugins/<id>/.
 const api = makeApi();
@@ -152,6 +153,7 @@ export function PluginApp() {
         <div className="brand"><Wordmark size={34} /></div>
         <span className="pfor">for Silo</span>
         {status && <span className="pver">v{status.version}</span>}
+        <span className="pgap" />
         <a className="btn ghost sm" href="https://github.com/LukeSkywalker68/BadgARR#readme" target="_blank" rel="noopener"><Icon name="ext" />Help</a>
         <a className="btn ghost sm" href="licenses" target="_blank" rel="noopener">Licences</a>
       </header>
@@ -229,13 +231,13 @@ function SiloCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
         </CodeBox>
       ) : silo.method === "apikey" ? (
         <>
-          {silo.ok && <div className="pok"><Icon name="check" />Connected to Silo with the Silo API key</div>}
+          {silo.ok && <div className="pok"><Icon name="check" /><span>Connected to Silo with the Silo API key</span></div>}
           <p className="pline">Set once in this plug-in's settings (Admin › Plugins › BadgARR). Nothing else to do here.</p>
           {silo.message && <div className={"rmsg" + (silo.ok ? "" : " bad")}>{silo.message}</div>}
         </>
       ) : silo.method === "session" ? (
         <>
-          {silo.ok && <div className="pok"><Icon name="check" />Connected to Silo{silo.account ? <> as <b>{silo.account}</b></> : null}</div>}
+          {silo.ok && <div className="pok"><Icon name="check" /><span>Connected to Silo{silo.account ? <> as <b>{silo.account}</b></> : null}</span></div>}
           <p className="pline">BadgARR uses this sign-in to upload badge images and save the Poster badges.</p>
           {silo.message && <div className={"rmsg" + (silo.ok ? "" : " bad")}>{silo.message}</div>}
           <div className="pbtns">
@@ -318,7 +320,7 @@ function BadgarrCard({ s, busy, act }: { s: Status; busy: string; act: Act }) {
         </CodeBox>
       ) : b.linked ? (
         <>
-          {b.ok && <div className="pok"><Icon name="check" />{b.source === "settings" ? "Connected to BadgARR with the BadgARR key" : "Paired with BadgARR"}{b.badgarrName ? <> at <b>{b.badgarrName}</b></> : null}</div>}
+          {b.ok && <div className="pok"><Icon name="check" /><span>{b.source === "settings" ? "Connected to BadgARR with the BadgARR key" : "Paired with BadgARR"}{b.badgarrName ? <> at <b>{b.badgarrName}</b></> : null}</span></div>}
           {b.warning && <div className="rmsg warn" role="alert">{b.warning}</div>}
           <div className="facts pfacts">
             <div className="stat"><b>{b.server || "—"}</b><span>server in BadgARR</span></div>
@@ -381,16 +383,6 @@ function JobBar({ job }: { job: Job }) {
 }
 
 const SCORES: Record<string, string> = { rating_imdb: "8.4", rating_tmdb: "7.9", rating_rt: "91%", rating_rt_audience: "88%" };
-
-type Title = {
-  title: string; year?: number; kind: string; series?: string; image: string;
-  badges?: Record<string, string>; ratings?: Record<string, number>;
-  /** Its page in the web player: the age rating, minutes, a series' counts and its scores (of 100) by source. */
-  rating?: string; runtime?: number; seasons?: number; episodes?: number;
-  scores?: Record<string, { score: number; votes?: number }>;
-  player?: { saved: boolean; icons: RatingIcons; age?: AgeMark };
-  iconsDir: string;
-};
 
 /** The look before BadgARR's Rating Icons are saved, or when it did not say. */
 const PLAIN = {
@@ -540,6 +532,10 @@ function CurrentCard({ s }: { s: Status }) {
     }
   }
   const label = title ? (title.kind === "episode" && title.series ? title.series : title.title) + (title.year ? ` (${title.year})` : "") : "A poster in Silo";
+  const poster = (width: number) => <Poster badges={badges} level={cur?.level} silo={cur?.style} width={width} title={label} image={title?.image} />;
+  const another = (
+    <button className="btn ghost sm" onClick={() => shuffle(title?.title)} disabled={shuffling} title="Show another title from Silo"><Icon name="sync" />Shuffle</button>
+  );
   return (
     <section className="panel">
       <div className="phd">
@@ -556,27 +552,10 @@ function CurrentCard({ s }: { s: Status }) {
       ) : !cur ? (
         <p className="muted" style={{ margin: 0 }}>Loading…</p>
       ) : (
-        <div className="pnow">
-          <div className="pposter">
-            <h3 className="pview">Poster</h3>
-            <Poster badges={badges} level={cur.level} silo={cur.style} width={200} title={label} image={title?.image} />
-            <div className="pptitle">
-              {!title && <span>{label}</span>}
-              <button className="btn ghost sm" onClick={() => shuffle(title?.title)} disabled={shuffling} title="Show another title from Silo"><Icon name="sync" />Shuffle</button>
-            </div>
-          </div>
-          {title && (
-            <div className="pplayer">
-              <h3 className="pview">Web player</h3>
-              <PlayerPreview cur={cur} title={title} label={label} />
-              <p className="muted small" style={{ margin: 0 }}>
-                {!title.player
-                  ? "The usual look: BadgARR did not say which one you chose. It needs the BadgARR website of this plug-in's version."
-                  : <>The look you chose under <b>Rating Icons</b> on BadgARR{title.player.saved ? "" : " (not saved there yet: these are the defaults)"}. It shows in Silo's web player when you open it through BadgARR or with BadgARR's add-on.</>}
-              </p>
-            </div>
-          )}
-        </div>
+        <>
+          {title && <TitleStage title={title} label={label} poster={poster(185)} player={<PlayerPreview cur={cur} title={title} label={label} />} shuffle={another} />}
+          {!title && <div className="pflat">{poster(200)}<span className="muted small">{label}</span>{another}</div>}
+        </>
       )}
     </section>
   );

@@ -268,7 +268,7 @@ func (a *App) appLogo(ctx context.Context, req *http.Request, t *appTitle, title
 	key := hex.EncodeToString(sum.Sum(nil))
 	return a.appLogos.picture(ctx, key, func() (*appPicture, error) {
 		if name != nil {
-			drawn, missing := a.appPictures(ctx, rows)
+			drawn, missing := a.appPictures(ctx, rows, nil)
 			return composeLogo(name, drawn, t.layout, missing)
 		}
 		type got struct {
@@ -280,7 +280,7 @@ func (a *App) appLogo(ctx context.Context, req *http.Request, t *appTitle, title
 			b, err := a.siloLogo(ctx, req, title.LogoURL)
 			wait <- got{b, err}
 		}()
-		drawn, missing := a.appPictures(ctx, rows)
+		drawn, missing := a.appPictures(ctx, rows, nil)
 		file := <-wait
 		if file.err != nil {
 			return nil, file.err
@@ -577,7 +577,8 @@ func (a *App) siloLogo(ctx context.Context, app *http.Request, address string) (
 
 // appPictures are the rows with their pictures. A score whose icon can't be
 // had shows its site's name; another badge is left out. missing says so.
-func (a *App) appPictures(ctx context.Context, rows []appRow) (out []titlelogo.Row, missing bool) {
+// given are pictures already at hand, by their source.
+func (a *App) appPictures(ctx context.Context, rows []appRow, given map[string]*titlelogo.Pic) (out []titlelogo.Row, missing bool) {
 	other := map[string]string{} // each picture once, with its stand-in
 	for _, r := range rows {
 		for _, b := range r.Badges {
@@ -591,7 +592,10 @@ func (a *App) appPictures(ctx context.Context, rows []appRow) (out []titlelogo.R
 	var wg sync.WaitGroup
 	for src, instead := range other {
 		wg.Go(func() {
-			p := a.appIcon(ctx, src)
+			p, known := given[src]
+			if !known {
+				p = a.appIcon(ctx, src)
+			}
 			if p == nil && instead != "" {
 				p = a.appIcon(ctx, instead)
 			}
@@ -691,101 +695,4 @@ func (a *App) appIconFile(ctx context.Context, src string) ([]byte, error) {
 		return a.appLogos.web(ctx, src, maxAppIcon)
 	}
 	return nil, errors.New("there is no such picture")
-}
-
-// ---------- the preview on the Rating Icons page
-
-// sampleOverlays has an image for each of the made-up titles' values: a
-// plain badge with these words, as the user's own images are in Silo.
-var sampleOverlays = map[string][2]string{ // badge -> value, words
-	"resolution": {"2160p", "4K"}, "hdr": {"DV", "DOLBY VISION"}, "audio": {"Atmos", "ATMOS"}, "audio_channels": {"7.1", "7.1"},
-	"video_codec": {"H.265", "HEVC"}, "container": {"MKV", "MKV"}, "release_type": {"BluRay", "BLU-RAY"}, "edition": {"IMAX", "IMAX"},
-	"studio": {"Studio", "STUDIO"}, "network": {"Network", "NETWORK"},
-}
-
-const sampleOverlayPic = "silo:sample-"
-
-// sampleTitle is a made-up film or series, its logo and its places on the charts.
-func sampleTitle(tv bool) (*siloTitle, *overlayDoc, map[string]rankChart, []byte) {
-	score := func(src string, v, votes float64) siloScore { return siloScore{src, v, votes} }
-	t := &siloTitle{
-		Type: "movie", IMDb: "tt0000001", Year: 2025, Rating: "PG-13", Studios: []string{"Studio"}, Countries: []string{"US"},
-		Overlay: siloOverlay{Resolution: "2160p", HDR: "DV", Audio: "Atmos", Channels: "7.1", Codec: "H.265", Container: "MKV", ReleaseType: "BluRay", Edition: "IMAX"},
-		RatingValues: []siloScore{score("imdb", 85, 412000), score("tmdb", 82, 3900), score("rt_critic", 93, 286), score("rt_audience", 95, 2500), score("metacritic", 84, 52),
-			score("letterboxd", 84, 304400), score("trakt", 86, 1800), score("rogerebert", 87.5, 0), score("tvdb", 84, 0)},
-	}
-	name, wide := "NORTHERN LIGHTS", 860
-	if tv {
-		t.Type, t.Rating, t.Episodes, t.FirstAired, t.LastAired, t.Networks = "series", "TV-MA", 12, "2024-01-01", "2026-01-01", []string{"Network"}
-		t.RatingValues = slices.DeleteFunc(t.RatingValues, func(s siloScore) bool { return s.Source == "letterboxd" || s.Source == "rogerebert" })
-		t.Overlay = siloOverlay{}
-		name, wide = "PAPER MOON", 600
-	}
-	doc := &overlayDoc{items: map[string]overlayEntry{}}
-	for badge, v := range sampleOverlays {
-		doc.items[badge] = overlayEntry{Enabled: true, ValueImages: map[string]any{v[0]: strings.TrimPrefix(sampleOverlayPic, "silo:") + badge}}
-	}
-	place := func(n int) rankChart {
-		return rankChart{"movie": {t.IMDb: {n}}, "show": {t.IMDb: {n}}}
-	}
-	logo := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d 78"><text x="%d" y="76" text-anchor="middle" font-size="104" font-weight="700" textLength="%d" fill="#fff">%s</text></svg>`, wide, wide/2, wide-6, name)
-	return t, doc, map[string]rankChart{"popular": place(13), "streaming": place(28), "voted": place(6)}, []byte(logo)
-}
-
-// POST /api/rating-icons/app-preview {icons, screen, series}: a made-up
-// title's logo with the badges as chosen, saved or not.
-func (a *App) appPreview(w http.ResponseWriter, r *http.Request, _ *User) {
-	var in struct {
-		Icons  RatingIcons `json:"icons"`
-		Screen string      `json:"screen"` // phone, mac or tv
-		Series bool        `json:"series"`
-	}
-	in.Icons = defaultRatingIcons()
-	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&in); err != nil {
-		writeError(w, http.StatusBadRequest, errors.New("bad request"))
-		return
-	}
-	ri := in.Icons
-	ri.App, ri.Posters, ri.Drawn = true, false, nil // the posters' logos don't matter here
-	if err := ri.check(); err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	if !a.artLimit.Allow(a.rateKey(r)) {
-		writeError(w, http.StatusTooManyRequests, errArtBusy)
-		return
-	}
-	layout := titlelogo.Phone
-	switch in.Screen {
-	case "mac":
-		layout = titlelogo.Mac
-	case "tv":
-		layout = titlelogo.TV
-	}
-	title, doc, charts, logo := sampleTitle(in.Series)
-	rows := appRows(ri, title, doc, charts)
-	for _, row := range rows {
-		for i := range row.Badges {
-			if badge, ok := strings.CutPrefix(row.Badges[i].Pic, sampleOverlayPic); ok {
-				row.Badges[i] = appBadge{ID: row.Badges[i].ID, Chip: "image", Text: sampleOverlays[badge][1]}
-			}
-		}
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), appDrawFor)
-	defer cancel()
-	drawn, missing := a.appPictures(ctx, rows)
-	var p *appPicture
-	pic, err := titlelogo.Open(logo)
-	if err == nil {
-		p, err = composeLogo(pic, drawn, layout, missing)
-	}
-	if err != nil {
-		writeError(w, http.StatusUnprocessableEntity, err)
-		return
-	}
-	h := w.Header()
-	h.Set("Content-Type", "image/png")
-	h.Set("Cache-Control", "no-store")
-	h.Set("Content-Security-Policy", "sandbox; default-src 'none'")
-	_, _ = w.Write(p.data)
 }

@@ -1,8 +1,8 @@
 import type { PosterBadge } from "../shared/Poster";
+import { modeOf, SOURCES } from "../shared/player";
 import { posterScore } from "../shared/siloStyle";
 import { artSrc } from "./art";
-import { iconPosterBadges } from "./pages/RatingIcons";
-import type { Assignment, Kit, LibraryValue, Look, RatingIconsState, RatingSetting } from "./types";
+import type { Assignment, Kit, LibraryValue, Look, Profile, RatingIcons, RatingIconsState, RatingSetting } from "./types";
 
 // What the profile page and its history share: the values a profile can
 // name, and the badges a poster shows with it.
@@ -88,3 +88,28 @@ export function posterBadgesOf(p: Shown, kit: Kit, icons: RatingIconsState | nul
   };
   return out.sort((a, b) => rank(a.key) - rank(b.key));
 }
+
+/** iconPosterBadges are Silo's poster rating badges as the rating icons set
+ * them, for a poster preview; score gives each badge's score. */
+export function iconPosterBadges(ri: RatingIcons, dir: string, kit: Kit, score: (badge: string) => string | undefined): PosterBadge[] {
+  const out: PosterBadge[] = [];
+  if (!ri.posters) return out;
+  for (const s of SOURCES.filter((x) => x.badge)) {
+    const mode = modeOf(ri, s.id);
+    if (mode === "hide") continue;
+    const pos = ri.positions?.[s.badge!] || kit.ratings.find((b) => b.id === s.badge)?.defaultPosition || "left-edge";
+    out.push(mode === "text"
+      ? { key: s.badge!, text: s.mark, score: score(s.badge!), position: pos }
+      : { key: s.badge!, image: dir + (mode === "logo" ? s.logo : s.alt), text: s.name, score: score(s.badge!), position: pos });
+  }
+  return out;
+}
+
+/** byTarget is a profile's images by badge value. */
+export const byTarget = (p: Profile) => Object.fromEntries(p.data.assignments.map((a) => [a.target, a])) as Record<string, Assignment>;
+
+/** shownOf is the part of a profile that a poster shows, with these images. */
+export const shownOf = (p: Profile, assigned: Record<string, Assignment>): Shown => ({
+  assigned, look: p.data.look || null, positions: p.data.positions || {}, badgeOn: p.data.badgeOn || {}, order: p.data.order || [],
+  manageRatings: p.data.manageRatings, ratings: p.data.ratings || [],
+});

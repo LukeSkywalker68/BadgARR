@@ -25,6 +25,7 @@ func TestManifestLoads(t *testing.T) {
 	// Exactly the routes of docs/connect.md.
 	want := []string{
 		"GET /", "GET /assets/*", "GET /api/status", "GET /api/current", "GET /api/poster", "GET /api/poster-image/*", "GET /api/badge-image/*",
+		"GET /api/title-art/*", "GET /api/app-pictures/*",
 		"POST /api/silo/connect", "POST /api/silo/cancel", "POST /api/silo/disconnect",
 		"POST /api/badgarr/pair", "POST /api/badgarr/pair/cancel", "POST /api/badgarr/unlink",
 		"POST /api/badgarr/sync", "GET /api/jobs/*",

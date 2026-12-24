@@ -1,4 +1,6 @@
+import type { AgeMark } from "../shared/player";
 import type { SiloStyle } from "../shared/siloStyle";
+import type { RatingIcons } from "../site/types";
 
 export type Waiting = { userCode: string; expiresAt: string; state: string; message: string };
 export type SiloConnect = Waiting & { code: string; activatePath: string };
@@ -47,3 +49,17 @@ export type Current = {
   badges: CurrentBadge[]; ratings: CurrentRating[]; images: number; imageLimit: number;
 };
 export type Job = { state: string; total: number; uploaded: number; log: string[]; summary?: string; error?: string };
+
+/** A title of this Silo, for the preview (api/poster). */
+export type Title = {
+  id: number;
+  title: string; year?: number; kind: string; series?: string; image: string;
+  badges?: Record<string, string>; ratings?: Record<string, number>;
+  /** Its page in the web player: the age rating, minutes, a series' counts and its scores (of 100) by source. */
+  rating?: string; runtime?: number; seasons?: number; episodes?: number;
+  scores?: Record<string, { score: number; votes?: number }>;
+  player?: { saved: boolean; icons: RatingIcons; age?: AgeMark };
+  iconsDir: string;
+  /** For its page: the artwork (relative to this page), and what Silo says of it. */
+  backdrop?: string; logo?: string; overview?: string; genres?: string[]; studio?: string;
+};

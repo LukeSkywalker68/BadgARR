@@ -401,9 +401,10 @@ connections and the last sync:
 
 ![The BadgARR plug-in page in Silo](images/silo-plugin.jpg)
 
-Further down, it previews one of your own titles with its badges: the poster in Silo, and the title's
-page in Silo's web player with the look you chose under **Rating Icons**. **Shuffle** picks another
-title.
+Further down, it previews one of your own titles with its badges: the poster in Silo, the title's page
+in Silo's web player with the look you chose under **Rating Icons**, and the same page in Silo's apps on
+a phone and a TV, drawn by BadgARR just as for the apps. Pick one to see it larger; **Shuffle** picks
+another title.
 
 Silo draws the plate behind a poster's scores itself, in the poster badge style chosen in Silo. BadgARR
 leaves that style as it is and shows it in its previews, here and on the website; the website learns
@@ -419,7 +420,8 @@ and approve the code on the website.
 
 **Rating Icons** in the side bar sets the rating icons for all your Silo servers at once, with the
 options of [Silo Rating Icons](https://github.com/jonatronnn/silo-rating-icons). The preview at the
-top shows your choices on two made-up titles, in the web player and on a poster.
+top shows your choices on a made-up title: its page in Silo's web player, and a poster beside it with
+your own profile's badges. **Low scores** shows a title that was not liked, with the other icons.
 
 ![The Rating Icons page](images/ratings.png)
 
@@ -526,7 +528,10 @@ top shows your choices on two made-up titles, in the web player and on a poster.
   Mac, Android, Apple TV, Android TV and Roku apps. BadgARR draws them below the title's logo and
   hands the app that picture; nothing in Silo changes.
   1. An admin turns on **Show badges and scores on title pages in Silo's apps**, picks the badges
-     and saves. The preview shows a made-up movie and series on a phone, a Mac and a TV.
+     and saves. The preview shows a made-up movie and series on a phone, a Mac and a TV, with your own
+     profile's badges.
+
+     ![A made-up film in Silo's apps on a TV, a Mac and a phone](images/ratings-apps.jpg)
   2. In Silo's app, connect to the address the page shows (BadgARR's Silo proxy) as the server. On
      Silo's own address the app looks as before. For an https address, or to keep the one your
      apps already use, see [Behind Nginx Proxy Manager](#behind-nginx-proxy-manager).

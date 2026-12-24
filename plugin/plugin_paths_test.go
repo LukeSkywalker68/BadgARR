@@ -2383,13 +2383,13 @@ func TestPosterData(t *testing.T) {
 	for _, tc := range []struct{ raw, want, err string }{
 		{"/p/signed.png", want, ""},
 		{srv.URL + "/p/private.png", want, ""}, // credentials only on Silo's own address
-		{"", "", "no poster"},
+		{"", "", "no picture"},
 		{"%zz", "", "invalid URL escape"},
 		{"ftp://silo/p.png", "", "not a web address"},
-		{"/p/missing.png", "", "poster answered 404"},
-		{"/p/text", "", "poster is text/plain; charset=utf-8"},
-		{"/p/big.png", "", "poster too large"},
-		{other.URL + "/p.png", "", "poster answered 401"},
+		{"/p/missing.png", "", "the picture answered 404"},
+		{"/p/text", "", "the picture is text/plain; charset=utf-8"},
+		{"/p/big.png", "", "the picture is too large"},
+		{other.URL + "/p.png", "", "the picture answered 401"},
 		{ppClosedURL() + "/p.png", "", "connect"},
 	} {
 		got, err := c.posterData(ctx, tc.raw)
@@ -2432,7 +2432,7 @@ func TestCatalogFailures(t *testing.T) {
 	}
 	faults.set("GET /posters/", 404)
 	img := strings.SplitN(fmt.Sprint(out["image"]), "?", 2)[0]
-	if resp, out := call(t, rt, http.MethodGet, "/"+img, nil); resp.GetStatusCode() != http.StatusNotFound || out["error"] != "Poster answered 404." {
+	if resp, out := call(t, rt, http.MethodGet, "/"+img, nil); resp.GetStatusCode() != http.StatusNotFound || out["error"] != "The picture answered 404." {
 		t.Fatalf("poster image: %d %s", resp.GetStatusCode(), resp.GetBody())
 	}
 }
