@@ -69,7 +69,7 @@ export function useOwnProfile(): Profile | null {
       const { servers } = await api.get<{ servers: Server[] }>("/api/servers");
       let id = servers.find((s) => s.profileId)?.profileId;
       if (!id) id = (await api.get<{ profiles: ProfileSummary[] }>("/api/profiles")).profiles[0]?.id;
-      const p = id && (await api.get<Profile>("/api/profiles/" + id));
+      const p = id && (await api.get<Profile>("/api/profiles/" + encodeURIComponent(id)));
       if (live && p) setProfile(p);
     })().catch(() => {
       /* drawn samples instead */

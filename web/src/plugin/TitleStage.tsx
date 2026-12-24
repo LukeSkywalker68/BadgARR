@@ -37,7 +37,7 @@ function useAppPictures(title: Title) {
   useEffect(() => {
     if (!want) return;
     let live = true;
-    api.get<AppPictures>("api/app-pictures/" + title.id).then(
+    api.get<AppPictures>("api/app-pictures/" + encodeURIComponent(title.id)).then(
       (pics) => live && setGot({ id: title.id, pics }),
       (e) => live && setGot({ id: title.id, err: errText(e) }),
     );
