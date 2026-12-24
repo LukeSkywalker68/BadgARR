@@ -69,7 +69,8 @@ function route(h: string) {
   if (path === "/logs") return <Settings section="logs" />;
   if (path === "/profiles") return <Profiles />;
   if (path === "/studio") return <Studio />;
-  if ((m = path.match(/^\/profile\/(\d+)$/))) return <ProfileEditor key={m[1]} id={+m[1]} />;
+  // The history is a tab of the profile page: the same page, so its unsaved changes stay.
+  if ((m = path.match(/^\/profile\/(\d+)(\/history)?$/))) return <ProfileEditor key={m[1]} id={+m[1]} history={!!m[2]} />;
   if (path === "/pair") return <PairPage code={params.get("code") || ""} />;
   return (
     <div className="empty">

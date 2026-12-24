@@ -297,6 +297,23 @@ servers. On **Profiles**, **Export**
 downloads a profile as a file, **Import a profile…** makes a new one from such a file (on this or
 another BadgARR), and **Duplicate** copies one.
 
+### Go back to an earlier version
+
+The **History** tab of a profile lists its versions: each save that changes something keeps the one
+before it, up to the newest 30 (fewer when a profile's own images are very big). Pick one to see
+what going back to it changes, on a poster and badge by badge.
+
+![A profile's history: its saved versions, and what going back to one changes](images/history.png)
+
+- **Go back to this version** makes the profile what it was then, its name and settings too. It is a
+  save like any other: Silo servers using the profile show it within a minute, and the version you
+  leave joins the list, so you can undo it. If a server's removal guard holds it back, press
+  **Apply anyway** at the top of the page.
+- **Keep it as a copy** makes a new profile from that version and leaves this one as it is.
+
+The history starts with the first save after updating to a BadgARR that has it. It is part of
+BadgARR's backups, and deleting a profile deletes its history.
+
 ## 5. Fill in the badges a pack lacks
 
 Most packs miss some of Silo's values: combined ones like **DV HDR10+** or **DV HLG**, for

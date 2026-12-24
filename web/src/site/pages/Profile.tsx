@@ -4,7 +4,6 @@ import { Poster, type PosterBadge } from "../../shared/Poster";
 import { Icon } from "../../shared/icons";
 import { api, useApp, useLoad } from "../state";
 import { profileBody, type Assignment, type Kit, type LibraryValue, type Look, type MappingRow, type Pack, type Plate, type Profile, type RatingIconsState, type RatingSetting } from "../types";
-import { iconPosterBadges } from "./RatingIcons";
 import { NeedUser } from "../App";
 import { defaultRatings, withPngs, withRatingLogos } from "../svg";
 import { useApply } from "../apply";
@@ -12,7 +11,9 @@ import { posterLabel, usePosters } from "../posters";
 import { PosterStrip } from "../PosterStrip";
 import { BadgeLookPanel } from "../LookPanels";
 import { ArtImg } from "../ArtImg";
-import { artSrc, isMade, plateOf, useArtRedraw } from "../art";
+import { isMade, plateOf, useArtRedraw } from "../art";
+import { ProfileHistory, type Held } from "../ProfileHistory";
+import { pageOnlyOf, placeOf, posterBadgesOf, withLibrary } from "../profileKit";
 import type { Made } from "../maker/MakeBadge";
 import type { ManyItem } from "../maker/MakeMany";
 import type { Design } from "../maker/draw";
@@ -27,45 +28,18 @@ const MakeMany = lazy(() => import("../maker/MakeMany").then((m) => ({ default: 
 const madeDesign = (d: unknown): Design | null => (d && typeof d === "object" && typeof (d as Design).txt === "string" && typeof (d as Design).pic === "string" ? (d as Design) : null);
 const packBadge = (a?: Assignment) => (a && !isMade(a.imageURL) && /^https?:\/\//i.test(a.imageURL) ? { name: a.name, imageURL: a.imageURL } : undefined);
 
-type Loaded = { prof: Profile; kit: Kit; pack: Pack | null; rows: MappingRow[]; lib: Record<string, LibraryValue[]> };
-
-/** The language a code names, in English ("ja": Japanese). */
-function languageName(code: string) {
-  try {
-    const n = new Intl.DisplayNames(["en"], { type: "language" }).of(code);
-    return n && n !== code ? n : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** withLibrary adds the values the user's Silo libraries have for the open
- * badges (their studios and networks, and languages and age ratings beyond
- * the listed ones) to the kit's values, and the values the profile has an
- * image for that the library no longer lists: Silo counts those too. */
-function withLibrary(kit: Kit, lib: Record<string, LibraryValue[]>, saved: Assignment[] = []): Kit {
-  const have = new Set(kit.targets.map((t) => t.badge + "|" + t.key));
-  const extra: Kit["targets"] = [];
-  const add = (badge: string, key: string) => {
-    if (!kit.open?.[badge] || have.has(badge + "|" + key)) return;
-    have.add(badge + "|" + key);
-    extra.push({ badge, key, label: badge === "original_language" ? languageName(key) || key : key });
-  };
-  for (const [badge, vals] of Object.entries(lib)) for (const v of vals) add(badge, v.key);
-  for (const a of saved) {
-    const i = a.target.indexOf("|");
-    if (i > 0) add(a.target.slice(0, i), a.target.slice(i + 1));
-  }
-  return extra.length ? { ...kit, targets: [...kit.targets, ...extra] } : kit;
-}
+/** load numbers each time the profile was loaded: going back to a version loads it again. */
+type Loaded = { load: number; prof: Profile; kit: Kit; pack: Pack | null; rows: MappingRow[]; lib: Record<string, LibraryValue[]> };
 
 /** logoFor finds a studio's or network's logo through BadgARR (TMDB): its address, or null. */
 const logoFor = (badge: string, name: string, tmdb?: string) =>
   api.get<{ image: string }>(`/api/logo?badge=${badge}&name=${encodeURIComponent(name)}${tmdb ? "&tmdb=" + tmdb : ""}`).then((r) => r.image || null, () => null);
 
-export function ProfileEditor({ id }: { id: number }) {
+export function ProfileEditor({ id, history }: { id: number; history: boolean }) {
   const { me, kit } = useApp();
-  const { data, error } = useLoad<Loaded>(async () => {
+  const loads = useRef(0);
+  const [held, setHeld] = useState<Held[]>([]);
+  const { data, error, reload } = useLoad<Loaded>(async () => {
     const [prof, k, lib] = await Promise.all([
       api.get<Profile>("/api/profiles/" + id),
       kit(),
@@ -79,7 +53,7 @@ export function ProfileEditor({ id }: { id: number }) {
         api.post<{ rows: MappingRow[] }>("/api/mapping", { url: prof.packUrl }).then((m) => m.rows).catch(() => []),
       ]);
     }
-    return { prof, kit: withLibrary(k, lib, prof.data?.assignments), pack, rows, lib };
+    return { load: ++loads.current, prof, kit: withLibrary(k, lib, prof.data?.assignments), pack, rows, lib };
   }, [id, me.user]);
   if (!me.user) return <NeedUser what="edit profiles" />;
   if (error)
@@ -96,22 +70,10 @@ export function ProfileEditor({ id }: { id: number }) {
         <p className="muted">Loading the profile…</p>
       </>
     );
-  return <Editor {...data} />;
+  return <Editor key={data.load} {...data} history={history} held={held} onBack={(h) => (setHeld(h), reload())} />;
 }
 
-const SCORES: Record<string, string> = { rating_imdb: "8.4", rating_tmdb: "79%", rating_rt: "91%", rating_rt_audience: "88%" };
-
-/** scoreOf shows a title's real score when its poster came from Silo: IMDb
- * out of 10, the others as a percentage. Rotten Tomatoes is always a
- * percentage; only TMDb may come out of 10. */
-function scoreOf(id: string, ratings?: Record<string, number>) {
-  const v = ratings?.[id];
-  if (v === undefined) return SCORES[id];
-  if (id === "rating_imdb") return v.toFixed(1);
-  return `${Math.round(id === "rating_tmdb" && v <= 10 ? v * 10 : v)}%`;
-}
-
-function Editor({ prof, kit, pack, rows, lib }: Loaded) {
+function Editor({ prof, kit, pack, rows, lib, history, held, onBack }: Loaded & { history: boolean; held: Held[]; onBack: (held: Held[]) => void }) {
   const { toast } = useApp();
   const { apply, element } = useApply();
   const { silo, samples } = usePosters();
@@ -353,31 +315,9 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
   };
 
   // The poster shows one image per badge, as a title with those values would.
-  const posterBadges: PosterBadge[] = [];
-  const placeOf = (badge: string) => positions[badge] || kit.defaultPositions[badge] || "top-left";
-  // Studio and Network on title pages only (Rating Icons page): off on posters.
-  const pageOnly = icons?.saved && icons.icons.titleBadges !== "off" ? (icons.icons.pageOnly || []) : [];
-  for (const badge of kit.order) {
-    if (badgeOn[badge] === false || pageOnly.includes(badge)) continue; // turned off in Silo
-    const t = kit.targets.find((t) => t.badge === badge && assigned[badge + "|" + t.key]);
-    if (!t) continue;
-    const a = assigned[badge + "|" + t.key];
-    posterBadges.push({ key: badge, image: artSrc(a, look), text: a.name, position: placeOf(badge) });
-  }
-  if (icons?.saved) posterBadges.push(...iconPosterBadges(icons.icons, icons.dir, kit, (id) => scoreOf(id, sample?.ratings)));
-  else if (manageRatings)
-    for (const r of ratings.filter((r) => r.enabled)) {
-      const b = kit.ratings.find((x) => x.id === r.id)!;
-      const logo = b.logos.find((l) => l.key === r.logo);
-      posterBadges.push({ key: r.id, image: logo?.url, text: b.label.replace(/ \(.*\)$/, ""), position: r.position || b.defaultPosition, score: scoreOf(r.id, sample?.ratings), rating: true });
-    }
-  // The profile's order, top to bottom where badges share a place; the
-  // others follow in Silo's own order (the sort keeps theirs).
-  const rank = (id: string) => {
-    const i = order.indexOf(id);
-    return i < 0 ? order.length + 1000 : i;
-  };
-  posterBadges.sort((a, b) => rank(a.key) - rank(b.key));
+  const placed = (badge: string) => placeOf(kit, positions, badge);
+  const pageOnly = pageOnlyOf(icons);
+  const posterBadges = posterBadgesOf({ assigned, look, positions, badgeOn, order, manageRatings, ratings }, kit, icons, sample?.ratings);
 
   const save = async (): Promise<boolean> => {
     setSaving(true);
@@ -437,7 +377,7 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
       <a className="back" href="#/profiles">← Profiles</a>
       <div className="phead">
         <div className="grow">
-          <input className="field title-input" value={name} maxLength={80} onChange={(e) => change(setName)(e.target.value)} aria-label="Profile name" />
+          {history ? <h1>{name}</h1> : <input className="field title-input" value={name} maxLength={80} onChange={(e) => change(setName)(e.target.value)} aria-label="Profile name" />}
           <div className="meta" style={{ marginTop: 8 }}>
             <span>From <b>{prof.packName || "a pack"}</b></span>
             <span className="dot">{count} badge values</span>
@@ -445,7 +385,11 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
           </div>
         </div>
       </div>
-      <div className="layout">
+      <nav className="stabs" aria-label="Profile sections">
+        <a href={"#/profile/" + prof.id} className={history ? "" : "on"} aria-current={history ? undefined : "page"}>Badges</a>
+        <a href={`#/profile/${prof.id}/history`} className={history ? "on" : ""} aria-current={history ? "page" : undefined}>History</a>
+      </nav>
+      {history ? <ProfileHistory id={prof.id} kit={kit} icons={icons} dirty={dirty} held={held} onBack={onBack} /> : <div className="layout">
         <div className="stackp">
           <section className="panel">
             <div className="phd"><h2>Look on posters</h2><span className="sub">A preview of a poster in Silo with this profile</span></div>
@@ -513,7 +457,7 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
             onUseKometa={useKometa} onSwitchKometa={switchKometa} onKometaOnly={kometaOnly}
             badgeOn={badgeOn} onBadgeOn={onBadgeOn} enableBadges={opts.enableBadges} pageOnly={pageOnly}
             imageOnly={imageOnly} onImageOnly={(badge, on) => (setImageOnly((cur) => (on ? [...cur.filter((b) => b !== badge), badge] : cur.filter((b) => b !== badge))), touched())}
-            placeOf={placeOf} onPlace={(badge, pos) => (setPositions((p) => ({ ...p, [badge]: pos })), touched())} />
+            placeOf={placed} onPlace={(badge, pos) => (setPositions((p) => ({ ...p, [badge]: pos })), touched())} />
         </div>
         <aside className="sidecol">
           <section className="panel">
@@ -533,7 +477,7 @@ function Editor({ prof, kit, pack, rows, lib }: Loaded) {
             <p className="muted small" style={{ margin: "10px 0 0" }}>{saveMsg}</p>
           </section>
         </aside>
-      </div>
+      </div>}
       {element}
       {making && (
         <Suspense fallback={<div className="modal"><div className="sheet"><p className="muted">Opening the badge maker…</p></div></div>}>

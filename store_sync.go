@@ -220,13 +220,35 @@ func (s *Store) SaveProfile(ctx context.Context, userID int64, p *Profile) error
 		p.ID, _ = res.LastInsertId()
 		p.Created = unix(now.Unix())
 	} else {
-		var created int64
-		err := s.db.QueryRowContext(ctx, `UPDATE profiles SET name = ?, pack_url = ?, pack_name = ?, data = ?, updated_at = ? WHERE id = ? AND user_id = ? RETURNING created_at`,
-			p.Name, p.PackURL, p.PackName, string(data), now.Unix(), p.ID, userID).Scan(&created)
+		// The version this save replaces goes to the profile's history, both
+		// or neither.
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		old := Profile{ID: p.ID}
+		var was string
+		var updated, created int64
+		err = tx.QueryRowContext(ctx, `SELECT name, pack_url, pack_name, data, updated_at, created_at FROM profiles WHERE id = ? AND user_id = ?`, p.ID, userID).
+			Scan(&old.Name, &old.PackURL, &old.PackName, &was, &updated, &created)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
+			return err
+		}
+		if old.Name != p.Name || old.PackURL != p.PackURL || old.PackName != p.PackName || was != string(data) {
+			old.Updated = unix(updated)
+			if err := keepVersion(ctx, tx, &old, was); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE profiles SET name = ?, pack_url = ?, pack_name = ?, data = ?, updated_at = ? WHERE id = ?`,
+			p.Name, p.PackURL, p.PackName, string(data), now.Unix(), p.ID); err != nil {
+			return err
+		}
+		if err := tx.Commit(); err != nil {
 			return err
 		}
 		p.Created = unix(created) // the stored one, whatever the request said

@@ -91,7 +91,7 @@ func OpenStore(dir string) (*Store, error) {
 // prepare makes every table and adds the columns newer versions use; a
 // backup being restored goes through it too.
 func prepare(db *sql.DB) error {
-	if _, err := db.Exec(schema + syncSchema + pairSchema + samplesSchema + ratingIconsSchema + extraRatingsSchema + logsSchema + appSettingsSchema + alertsSchema + twoStepSchema + passwordSchema + invitesSchema); err != nil { // NOSONAR: the schema is constant
+	if _, err := db.Exec(schema + syncSchema + pairSchema + samplesSchema + ratingIconsSchema + extraRatingsSchema + logsSchema + appSettingsSchema + alertsSchema + twoStepSchema + passwordSchema + invitesSchema + historySchema); err != nil { // NOSONAR: the schema is constant
 		return fmt.Errorf("preparing the database: %w", err)
 	}
 	if err := migrate(db); err != nil {

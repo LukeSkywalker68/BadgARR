@@ -1,7 +1,8 @@
 import { ago } from "../../shared/format";
 import { errText } from "../../shared/api";
 import { api, useApp, useLoad } from "../state";
-import { profileBody, type Profile, type ProfileSummary } from "../types";
+import { copyAs } from "../copyProfile";
+import type { Profile, ProfileSummary } from "../types";
 import { NeedUser } from "../App";
 
 export function Profiles() {
@@ -24,13 +25,6 @@ export function Profiles() {
     } catch (e) {
       toast(errText(e));
     }
-  };
-  const copyAs = async (name: string, packUrl: string, packName: string, data: Profile["data"]) => {
-    // A name already in use gets a number.
-    const taken = new Set((await api.get<{ profiles: ProfileSummary[] }>("/api/profiles")).profiles.map((x) => x.name));
-    let n = name, i = 2;
-    while (taken.has(n)) n = `${name} (${i++})`;
-    return api.post<Profile>("/api/profiles", profileBody(n, packUrl, packName, data));
   };
   const duplicate = async (p: ProfileSummary) => {
     try {

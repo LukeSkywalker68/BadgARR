@@ -61,6 +61,16 @@ Silo's sign-in.
 **Worth reporting:** a code that never connects, an error you don't understand, a server that
 stays **Waiting for Silo** for more than two minutes.
 
+### A profile's history (new)
+
+1. Open a profile, change something you can see (the badge size, a few studios), press **Save
+   changes**, and open its **History** tab.
+2. Pick the version before it. Its poster and the list show what going back changes.
+3. Press **Go back to this version**, and look at a poster in Silo a minute later.
+
+**What to expect:** the profile is what it was before your change, on the **Badges** tab and in Silo,
+and the history has one more version, **Back to …**, so you can undo that too.
+
 ### Age ratings on title pages (new)
 
 1. Open **Rating Icons**. Under **Title page badges**, check **Age ratings: first** (the country

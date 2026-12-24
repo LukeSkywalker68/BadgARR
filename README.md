@@ -25,6 +25,8 @@
 > (**Admin › Server › Appearance › Poster badges**) before you apply your first profile, and
 > back up the `badgarr-data` volume.
 
+<p align="center"><img src="docs/images/devices.jpg" width="100%" alt="Silo with BadgARR's badges and ratings: a library on a laptop, a movie on a tablet and one in the iPhone app"></p>
+
 ## What is BadgARR?
 
 BadgARR is a self-hosted companion for Silo that puts badge packs on your posters: 4K, Dolby
@@ -104,6 +106,8 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
   address, Silo's address, email (SMTP, Gmail included) and sign-in with Google, GitHub or
   OpenID Connect.
 - **Sync now preview**: what a sync changes on each server before it goes.
+- **History**: each save that changes a profile keeps the version before it (the newest 30). Compare
+  one with now, on a poster and badge by badge, go back to it, or keep it as a profile of its own.
 - **Badge order**: which badge is on top, in the middle and at the bottom where badges share a
   corner or an edge, set per profile with the poster preview following it.
 - **On or off in Silo**: each badge can be turned on or off from the profile (**In Silo**), and
