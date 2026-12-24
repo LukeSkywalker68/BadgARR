@@ -37,14 +37,13 @@ type Sample struct {
 // Silo lists it twice (two files of a movie, or two servers sending it). A
 // movie or series without a year adds its file name: two different films
 // called the same, with no year to tell them apart, stay two. An episode
-// with a season and an episode number is those, not its display title, so
-// two servers that name it differently ("Pilot", "Episode 1") show it once.
+// is its series: all of a show's episodes have the show's poster, and a new
+// season would fill the list with it.
 func (s Sample) Key() string {
-	title := strings.TrimSpace(s.Title)
-	if s.Kind == "episode" && s.Season > 0 && s.Episode > 0 {
-		title = ""
+	if series := strings.TrimSpace(s.Series); s.Kind == "episode" && series != "" {
+		return "episode|" + strings.ToLower(series)
 	}
-	k := fmt.Sprintf("%s|%s|%d|%s|%d|%d", s.Kind, title, s.Year, strings.TrimSpace(s.Series), s.Season, s.Episode)
+	k := fmt.Sprintf("%s|%s|%d|%d|%d", s.Kind, strings.TrimSpace(s.Title), s.Year, s.Season, s.Episode)
 	if s.Year == 0 && s.Kind != "episode" {
 		k += "|" + s.FileName
 	}

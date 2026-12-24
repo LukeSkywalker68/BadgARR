@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -90,12 +91,15 @@ func (a *App) getPack(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, packResponse{URL: packURL, Groups: groups, Filters: cp.Pack.Filters, Broken: cp.Broken})
 }
 
-// POST /api/test {url, names: [...]} → {matches: [[badge index...], ...]}
+// POST /api/test {url, names: [...], kinds?} → {matches: [[badge index...], ...]}
+// and, with kinds, {kinds: {badge index: Silo badge id}} of the matches: where
+// on a poster each goes.
 // runs the pack's patterns against release names, the way Nuvio does.
 func (a *App) testPack(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		URL   string   `json:"url"`
 		Names []string `json:"names"`
+		Kinds bool     `json:"kinds"`
 	}
 	if err := readJSON(r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, err)
@@ -133,7 +137,30 @@ func (a *App) testPack(w http.ResponseWriter, r *http.Request) {
 		writePatternError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"matches": out})
+	answer := map[string]any{"matches": out}
+	if body.Kinds {
+		// Without them (the patterns are busy) the matches still count.
+		if rows, err := a.packRows(r.Context(), cp); err == nil {
+			answer["kinds"] = badgeKinds(rows, out)
+		}
+	}
+	writeJSON(w, http.StatusOK, answer)
+}
+
+// badgeKinds says which of Silo's badges each matching badge is one of: by
+// the value it is mapped to, else the first one its pattern matches. A badge
+// for something Silo has no badge for (a debrid service) is left out.
+func badgeKinds(rows []Row, matches [][]int) map[int]string {
+	kinds := map[int]string{}
+	for _, i := range slices.Concat(matches...) {
+		if i >= len(rows) {
+			continue
+		}
+		if t := slices.Concat(rows[i].Targets, rows[i].Candidates); len(t) > 0 {
+			kinds[i], _, _ = strings.Cut(t[0], "|")
+		}
+	}
+	return kinds
 }
 
 // writePatternError answers a request whose pack patterns did not finish.

@@ -104,30 +104,26 @@ func TestSampleKey(t *testing.T) {
 	if a.Key() == b.Key() {
 		t.Errorf("year-less films merged: %q", a.Key())
 	}
-	// An episode is its series, season and number, whatever the file.
-	e1 := Sample{Kind: "episode", Title: "Pilot", Series: "MobLand", Season: 1, Episode: 1, FileName: "x.mkv"}
-	e2 := e1
-	e2.FileName = "y.mkv"
-	e3 := e1
-	e3.Series = "Other"
-	if e1.Key() != e2.Key() || e1.Key() == e3.Key() {
-		t.Errorf("episodes: %q %q %q", e1.Key(), e2.Key(), e3.Key())
+	// All episodes of a show are the show, specials included.
+	pilot := Sample{Kind: "episode", Title: "Pilot", Year: 2025, Series: "MobLand", Season: 1, Episode: 1, FileName: "x.mkv"}
+	for _, same := range []Sample{
+		{Kind: "episode", Title: "Episode 2", Year: 2026, Series: " mobland ", Season: 2, Episode: 2, FileName: "y.mkv"},
+		{Kind: "episode", Title: "Special", Series: "MobLand"},
+	} {
+		if pilot.Key() != same.Key() {
+			t.Errorf("one show: %q and %q", pilot.Key(), same.Key())
+		}
 	}
-	// Two servers name one episode differently: still one.
-	e4 := e1
-	e4.Title = "Episode 1"
-	if e1.Key() != e4.Key() {
-		t.Errorf("one episode, two titles: %q and %q", e1.Key(), e4.Key())
+	other := pilot
+	other.Series = "Other"
+	film := Sample{Kind: "movie", Title: "MobLand", Year: 2025}
+	if pilot.Key() == other.Key() || pilot.Key() == film.Key() {
+		t.Errorf("merged with the show: %q %q", other.Key(), film.Key())
 	}
-	// Without both numbers the title still tells episodes apart.
-	s1 := Sample{Kind: "episode", Title: "Special A", Series: "MobLand", Season: 0, Episode: 1}
-	s2 := s1
-	s2.Title = "Special B"
-	n1 := Sample{Kind: "episode", Title: "Part A", Series: "MobLand", Season: 1}
-	n2 := n1
-	n2.Title = "Part B"
-	if s1.Key() == s2.Key() || n1.Key() == n2.Key() {
-		t.Errorf("unnumbered episodes merged: %q %q", s1.Key(), n1.Key())
+	// Episodes that name no show stay apart.
+	a1, a2 := Sample{Kind: "episode", Title: "Pilot", Season: 1, Episode: 1}, Sample{Kind: "episode", Title: "Pilot", Season: 1, Episode: 2}
+	if a1.Key() == a2.Key() {
+		t.Errorf("episodes of no show merged: %q", a1.Key())
 	}
 }
 

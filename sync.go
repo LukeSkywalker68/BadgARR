@@ -73,13 +73,7 @@ func (a *App) mapping(w http.ResponseWriter, r *http.Request, u *User) {
 		writeError(w, http.StatusBadGateway, err)
 		return
 	}
-	rows, err := cp.mapping(func() (rows []Row, err error) {
-		err = a.patterns.run(r.Context(), func(ctx context.Context) (err error) {
-			rows, err = BuildMapping(ctx, cp.Pack)
-			return err
-		})
-		return rows, err
-	})
+	rows, err := a.packRows(r.Context(), cp)
 	if err != nil {
 		writePatternError(w, err)
 		return
@@ -89,6 +83,17 @@ func (a *App) mapping(w http.ResponseWriter, r *http.Request, u *User) {
 		rows = MatchLibrary(rows, lib)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"rows": rows})
+}
+
+// packRows is a pack's mapping, made once for as long as the pack is kept.
+func (a *App) packRows(ctx context.Context, cp *compiledPack) ([]Row, error) {
+	return cp.mapping(func() (rows []Row, err error) {
+		err = a.patterns.run(ctx, func(ctx context.Context) (err error) {
+			rows, err = BuildMapping(ctx, cp.Pack)
+			return err
+		})
+		return rows, err
+	})
 }
 
 // GET /api/image?url=: a badge image, so the page can draw SVG badges to

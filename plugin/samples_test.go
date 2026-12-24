@@ -5,12 +5,15 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
+	"net/http"
 	"net/http/httptest"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"google.golang.org/protobuf/types/known/structpb"
@@ -199,5 +202,60 @@ func TestApplyLook(t *testing.T) {
 	hdr := items["hdr"].(map[string]any)["valueImages"].(map[string]any)
 	if res["2160p"] == res["1080p"] || res["2160p"] != hdr["DV"] || hdr["DV HLG"] == nil || hdr["DV HLG"] == hdr["DV"] {
 		t.Fatalf("refs: %v %v", res, hdr)
+	}
+}
+
+// A season added at once does not fill the samples: each show is there
+// once, by its newest episode, and movies take the places left.
+func TestSamplesShowsOnce(t *testing.T) {
+	poster, _ := base64.StdEncoding.DecodeString(strings.TrimPrefix(testPNG(t, color.RGBA{10, 20, 30, 255}), "data:image/png;base64,"))
+	var asked atomic.Int32
+	silo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/posters/") {
+			asked.Add(1)
+			if strings.Contains(r.URL.Path, "broken") {
+				http.Error(w, "gone", http.StatusNotFound)
+				return
+			}
+			w.Write(poster)
+			return
+		}
+		items := []map[string]any{}
+		switch r.URL.Query().Get("type") {
+		case "movie":
+			for i := range 15 {
+				items = append(items, map[string]any{"content_id": fmt.Sprint("m", i), "type": "movie", "title": fmt.Sprint("Film ", i), "year": 2000 + i, "poster_url": "/posters/film.png"})
+			}
+		case "episode":
+			for _, show := range []string{"Broken", "Long", "Short"} {
+				for ep := 20; ep > 0; ep-- {
+					items = append(items, map[string]any{"content_id": fmt.Sprint(show, ep), "type": "episode", "title": fmt.Sprint("Part ", ep), "series_title": show,
+						"season_number": 1, "episode_number": ep, "series_poster_url": "/posters/" + strings.ToLower(show) + ".png"})
+				}
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"items": items})
+	}))
+	defer silo.Close()
+	got, err := CollectSamples(context.Background(), &SiloClient{BaseURL: silo.URL, Creds: APIKey("k"), HTTP: silo.Client()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, s := range got {
+		if s.Kind == "episode" {
+			names = append(names, fmt.Sprintf("%s %d", s.Series, s.Episode))
+		} else {
+			names = append(names, s.Title)
+		}
+	}
+	want := "Film 0, Film 1, Film 2, Film 3, Film 4, Film 5, Film 6, Long 20, Short 20, Film 7, Film 8, Film 9"
+	if list := strings.Join(names, ", "); list != want {
+		t.Errorf("samples:\n%s\nwant\n%s", list, want)
+	}
+	// One request for each poster: a show whose poster fails is not tried
+	// again for every episode.
+	if n := asked.Load(); n != 13 {
+		t.Errorf("%d posters asked for, want 13", n)
 	}
 }

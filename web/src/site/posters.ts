@@ -12,8 +12,8 @@ export const SAMPLES: PosterItem[] = [
   { id: "s-bd", kind: "movie", title: "Godzilla Minus One", year: 2023, fileName: "Godzilla.Minus.One.2023.1080p.BluRay.x264.DTS-HD.MA.5.1-GROUP" },
 ];
 
-export const posterLabel = (p: PosterItem) =>
-  p.kind === "episode" && p.series ? `${p.series}${p.season ? ` S${String(p.season).padStart(2, "0")}E${String(p.episode || 0).padStart(2, "0")}` : ""}` : `${p.title}${p.year ? ` (${p.year})` : ""}`;
+/** posterLabel names a poster: a movie with its year, an episode by its show, whose poster it has. */
+export const posterLabel = (p: PosterItem) => (p.kind === "episode" && p.series ? p.series : `${p.title}${p.year ? ` (${p.year})` : ""}`);
 
 // Looked-up posters: an answer (a poster, or none) is kept for the visit; a
 // failure that may pass (too many lookups, server or network trouble) only

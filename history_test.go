@@ -70,6 +70,13 @@ func TestProfileHistory(t *testing.T) {
 	c := newClient()
 	h.signIn(c, "owner@x.test")
 	red, blue := madeImage(200), madeImage(20)
+	defer func() {
+		// The list of profiles has each one's badge look, for the start page.
+		_, out := h.do(c, "GET", "/api/profiles", "", false)
+		if look, _ := out["profiles"].([]any)[0].(map[string]any)["look"].(map[string]any); look["plate"] != "pack" {
+			t.Errorf("the look in the list of profiles: %v", out)
+		}
+	}()
 	first := ProfileData{BadgeSize: 1, EnableBadges: true, Look: &badgekit.Look{Standard: true, Plate: "pack"}, Assignments: []Assignment{
 		{Target: "resolution|2160p", Name: "4K", ImageURL: "https://packs.example/4k.png"},
 		{Target: "studio|A24", Name: "A24", ImageURL: red, Design: json.RawMessage(`{"txt": "A24", "pic": "<b>"}`), Plate: &badgekit.Plate{Fill: "#112233"}},

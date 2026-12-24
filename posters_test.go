@@ -46,6 +46,7 @@ func TestSamplesApplyAndPending(t *testing.T) {
 	 {"title":"Heat","year":1995,"kind":"movie","fileName":"Heat.1995.2160p.UHD.BluRay.REMUX.DV.mkv","poster":"` + poster + `","badges":{"resolution":"4K"},"ratings":{"rating_imdb":8.3,"rating_nope":5}},
 	 {"title":"Bad","kind":"movie","fileName":"x","poster":"data:image/png;base64,bm90IGFuIGltYWdl"},
 	 {"title":"Pilot","kind":"episode","series":"MobLand","season":1,"episode":2,"fileName":"MobLand.S01E02","poster":"` + poster + `"},
+	 {"title":"The Next One","kind":"episode","series":"MobLand","season":1,"episode":1,"fileName":"MobLand.S01E01","poster":"` + poster + `"},
 	 {"title":"Heat","year":1995,"kind":"movie","fileName":"Heat.1995.1080p.BluRay.mkv","poster":"` + poster + `","badges":{"resolution":"1080p"}}]}`
 	if st := post("/samples", body); st != 200 {
 		t.Fatalf("samples: %d", st)
@@ -60,6 +61,9 @@ func TestSamplesApplyAndPending(t *testing.T) {
 	posters := list["posters"].([]any)
 	if len(posters) != 2 {
 		t.Fatalf("posters: %v", list)
+	}
+	if show := posters[1].(map[string]any); show["series"] != "MobLand" || show["fileName"] != "MobLand.S01E02" {
+		t.Errorf("a show is there once, by its newest episode: %v", show)
 	}
 	heat := posters[0].(map[string]any)
 	if heat["title"] != "Heat" || heat["server"] != "Living room" || heat["fileName"] != "Heat.1995.2160p.UHD.BluRay.REMUX.DV.mkv" ||

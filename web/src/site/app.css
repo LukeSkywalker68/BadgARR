@@ -612,7 +612,8 @@ button.url:hover svg { opacity: 1; }
 .streams-col { flex: 1 1 440px; max-width: 600px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .hero-card.streams { width: 100%; }
 /* The Silo window stays dark, like Silo's own pages, in the light theme too. */
-.hero-card.streams { --text: #f6f4fa; --muted: #a8a1b2; --dim: #787181; --line: rgba(232,214,255,.08); --line2: rgba(232,214,255,.16); --accent2: #d79cf7; --surface2: #201928; color: var(--text); }
+.hero-card.streams { --text: #f6f4fa; --muted: #a8a1b2; --dim: #787181; --line: rgba(232,214,255,.08); --line2: rgba(232,214,255,.16); --accent2: #d79cf7; --surface2: #201928;
+  --accentInk: #ead5f6; --accentSoft: rgba(170,50,223,.18); --accentLine: rgba(200,106,242,.42); color: var(--text); }
 .streams-bar { display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 16px; border-bottom: 1px solid var(--line); }
 .win-dots { display: flex; gap: 6px; }
 .win-dots i { width: 10px; height: 10px; border: 1.5px solid var(--line2); border-radius: 50%; }
@@ -620,19 +621,16 @@ button.url:hover svg { opacity: 1; }
 .streams-pack { margin-left: auto; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 12px; border: 1px solid var(--accentLine);
   border-radius: 99px; background: var(--accentSoft); color: var(--accentInk); font: 600 12.5px var(--mono); text-decoration: none; }
 .streams-pack:hover { border-color: var(--brandLight); }
-.hsr { display: flex; gap: 14px; padding: 16px 18px; border-bottom: 1px solid var(--line); }
-.hsr:last-child { border-bottom: 0; }
-.hsr-poster { width: 46px; height: 69px; flex: none; border-radius: 6px; object-fit: cover; background: var(--surface2); }
-.hsr-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.hsr-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 16px; }
-.hsr-title b { font-weight: 700; }
-.hsr-title span { color: var(--muted); font: 13.5px var(--mono); }
-.hsr-title .sep::before { content: "·"; margin-right: 8px; color: var(--dim); }
-.hsr-file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 12.5px var(--mono); }
-.hsr-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 22px; }
-.hsr-badges .bimg { height: 22px; max-width: 120px; }
-.hsr-badges .ttag { --badgeH: 22px; }
-.hsr-note { color: var(--dim); font-size: 12.5px; }
+.car { padding: 18px; }
+.car-box { position: relative; overflow: hidden; margin: -6px; padding: 6px; box-sizing: content-box; }
+.car-item { position: absolute; margin: 0; }
+.car-item.moves { transition: transform .8s cubic-bezier(.45,.05,.2,1); }
+.car-item .poster-card { border-radius: 12px; box-shadow: 0 10px 24px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.08); }
+.car-item .pc-col { bottom: 6px; }
+.car-item figcaption { margin-top: 10px; }
+.car-item figcaption b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 700; line-height: 1.35; }
+.car-item figcaption span { color: var(--muted); font-size: 13.5px; }
+.car-note { margin: 0; padding: 0 18px 16px; color: var(--muted); font-size: 13px; }
 .streams-dots { display: flex; gap: 6px; }
 .streams-dots button { position: relative; width: 34px; height: 18px; padding: 0; border: 0; background: none; cursor: pointer; }
 .streams-dots button::before { content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 5px; border-radius: 99px; background: var(--line2); transition: background .2s; }
@@ -677,8 +675,8 @@ button.url:hover svg { opacity: 1; }
 @media (max-width: 640px) {
   .hero-stats { gap: 20px; }
   .hero-stats b { font-size: 24px; }
-  .hsr { padding: 14px; }
-  .hsr-poster { width: 38px; height: 57px; }
+  .car { padding: 14px; }
+  .streams-dots button { width: 28px; }
   .streams-btns { width: 100%; }
   .streams-btns .btn { flex: 1; }
   .silo-banner { margin-bottom: 32px; }
@@ -687,6 +685,10 @@ button.url:hover svg { opacity: 1; }
   .sb-wall { flex-basis: auto; min-height: 300px; }
   .sb-grid { left: 0; }
 }
+.streams-dots .car-play { width: 24px; height: 18px; margin-left: 4px; color: var(--muted); }
+.streams-dots .car-play::before { content: none; }
+.streams-dots .car-play:hover { color: var(--text); }
+.car-play svg { width: 14px; height: 14px; display: block; margin: 2px auto; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 @media (prefers-reduced-motion: reduce) { .streams-dots button::before { transition: none; } }
 
 /* ---------- Rating Icons page ---------- */

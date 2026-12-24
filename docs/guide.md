@@ -208,9 +208,11 @@ sign up.
 ## 3. Pick a badge pack
 
 The **Packs** page opens with a search box and the number of packs, badges and creators. The
-**From your Silo** card runs your newest Silo titles (or samples, until Silo is connected) through
-popular packs one after another, so you see each pack's badges on real release names. Below it,
-**Quick start** sums up the steps, and a wall of posters shows badges the way Silo draws them.
+**From your Silo** card turns through your newest movies and shows (or samples, until Silo is
+connected) and puts one popular pack after another on their posters, with your profile's badge look
+and each title's scores. The bars under it pick a pack, and the button beside them stops the
+posters. Below it, **Quick start** sums up the steps, and a wall of posters shows badges the way
+Silo draws them.
 
 ![The Packs page](images/home.png)
 

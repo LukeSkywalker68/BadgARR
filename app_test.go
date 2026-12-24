@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -224,6 +225,27 @@ func TestPackAndLiveTest(t *testing.T) {
 	// 4K+DV; 1080p (the disabled HDR badge never shows); 4K only (DV pattern excludes HDR10).
 	if want := `[[0,2],[1],[0]]`; string(got) != want {
 		t.Fatalf("matches = %s, want %s", got, want)
+	}
+	if out["kinds"] != nil {
+		t.Errorf("kinds nobody asked for: %v", out["kinds"])
+	}
+	// With kinds, also which of Silo's badges the matches are: 1080p has no
+	// image, so it is none.
+	_, out = h.do(c, "POST", "/api/test", strings.Replace(body, `"names"`, `"kinds":true,"names"`, 1), true)
+	if got, _ := json.Marshal(out["kinds"]); string(got) != `{"0":"resolution","2":"hdr"}` {
+		t.Errorf("kinds = %s", got)
+	}
+}
+
+func TestBadgeKinds(t *testing.T) {
+	rows := []Row{
+		{Targets: []string{"audio|Dolby Atmos"}, Candidates: []string{"audio_channels|7.1", "audio|Dolby Atmos"}},
+		{Candidates: []string{"hdr|DV"}}, // another badge got the value
+		{},                               // nothing Silo has a badge for
+	}
+	got := badgeKinds(rows, [][]int{{0, 2}, {1, 0, 7}})
+	if want := map[int]string{0: "audio", 1: "hdr"}; !maps.Equal(got, want) {
+		t.Errorf("kinds = %v, want %v", got, want)
 	}
 }
 

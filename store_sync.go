@@ -88,6 +88,8 @@ type ProfileSummary struct {
 	Badges   int       `json:"badges"`
 	Servers  int       `json:"servers"`
 	Updated  time.Time `json:"updated"`
+	// Look is how the profile draws its badges; nil leaves them as they are.
+	Look *badgekit.Look `json:"look,omitempty"`
 }
 
 type Server struct {
@@ -167,7 +169,7 @@ func (s *Store) Profiles(ctx context.Context, userID int64) ([]ProfileSummary, e
 		}
 		var d ProfileData
 		_ = json.Unmarshal([]byte(data), &d)
-		p.Badges = len(d.Assignments)
+		p.Badges, p.Look = len(d.Assignments), d.Look
 		p.Updated = unix(updated)
 		out = append(out, p)
 	}

@@ -18,6 +18,7 @@ export type PosterBadge = {
   position?: string; // top-left, bottom-left, bottom-right, left-edge, right-edge
   score?: string; // rating badges show a score beside their logo
   rating?: boolean; // a rating logo: Silo shows it at full size, as the size setting shrinks only badge artwork
+  chip?: string; // the score's colour, for a rating drawn on a dark chip as on Silo's posters
 };
 
 const METRICS: Record<string, [number, number]> = {
@@ -60,13 +61,13 @@ export function Poster({
     by[spot] ? (
       <div className={"pc-group pc-" + spot} style={{ gap: Math.max(2, 3 * unit) }}>
         {by[spot].map((b) => (
-          <span key={b.key} className="pc-badge" style={{ height: boxH }}>
+          <span key={b.key} className={"pc-badge" + (b.chip ? " pc-chip" : "")} style={{ height: boxH * (b.chip ? 0.92 : 1), padding: b.chip ? `0 ${boxH * 0.28}px` : undefined }}>
             {b.image ? (
-              <img src={b.image} alt={b.text || b.key} title={b.text || b.key} style={{ height: boxH * (b.rating ? 1 : artScale), maxWidth: width * 0.6 }} />
+              <img src={b.image} alt={b.text || b.key} title={b.text || b.key} style={{ height: boxH * (b.chip ? 0.54 : b.rating ? 1 : artScale), maxWidth: width * 0.6 }} />
             ) : (
               <span className="pc-text" style={{ fontSize: fontPx, padding: `0 ${fontPx * 0.45}px`, height: boxH * 0.86 }}>{b.text || b.key}</span>
             )}
-            {b.score && <span className="pc-score" style={{ fontSize: fontPx * 1.05 }}>{b.score}</span>}
+            {b.score && <span className="pc-score" style={{ fontSize: b.chip ? boxH * 0.58 : fontPx * 1.05, color: b.chip }}>{b.score}</span>}
           </span>
         ))}
       </div>

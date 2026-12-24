@@ -25,10 +25,13 @@ import (
 // this server's own posters and test packs on its own file names.
 
 const (
-	samplesEvery  = 12 * time.Hour
-	samplesRetry  = time.Hour // after a round that had nothing to send
-	sampleMovies  = 7
-	sampleEpisode = 5
+	samplesEvery = 12 * time.Hour
+	samplesRetry = time.Hour // after a round that had nothing to send
+	sampleMovies = 7
+	sampleShows  = 5
+	// newestEpisodes is how many episodes are looked through for shows: a
+	// season added at once is many of one. It is also the most Silo lists.
+	newestEpisodes = 100
 )
 
 // catalogCard is the part of a Silo catalog card the samples need
@@ -224,15 +227,18 @@ func cardKey(cd catalogCard) string {
 	return k
 }
 
-// CollectSamples reads Silo's newest movies and episodes.
+// CollectSamples reads Silo's newest movies, and the newest episode of each
+// of the shows that got one last. Places the shows leave free go to movies.
 func CollectSamples(ctx context.Context, c *SiloClient) ([]badgekit.Sample, error) {
-	movies, errM := c.catalogCards(ctx, "movie", sampleMovies+3)
-	episodes, errE := c.catalogCards(ctx, "episode", sampleEpisode+3)
+	movies, errM := c.catalogCards(ctx, "movie", badgekit.MaxSamples+3)
+	episodes, errE := c.catalogCards(ctx, "episode", newestEpisodes)
 	if errM != nil && errE != nil {
 		return nil, errM
 	}
 	var out []badgekit.Sample
-	seen := map[string]bool{} // Silo can list one title twice: two files of a movie
+	// Silo lists a title more than once: two files of a movie, a show's
+	// episodes. Each is tried once, whether its poster loads or not.
+	seen := map[string]bool{}
 	take := func(list []catalogCard, n int) {
 		got := 0
 		for _, cd := range list {
@@ -243,6 +249,7 @@ func CollectSamples(ctx context.Context, c *SiloClient) ([]badgekit.Sample, erro
 			if seen[cardKey(cd)] {
 				continue
 			}
+			seen[cardKey(cd)] = true
 			poster := cd.PosterURL
 			if cd.Type == "episode" && cd.SeriesPosterURL != "" {
 				poster = cd.SeriesPosterURL
@@ -251,7 +258,6 @@ func CollectSamples(ctx context.Context, c *SiloClient) ([]badgekit.Sample, erro
 			if err != nil {
 				continue
 			}
-			seen[cardKey(cd)] = true
 			s.Poster = data
 			if s.FileName = c.fileName(ctx, cd.ContentID); s.FileName == "" {
 				s.FileName = madeUpName(cd, s.Badges)
@@ -261,7 +267,8 @@ func CollectSamples(ctx context.Context, c *SiloClient) ([]badgekit.Sample, erro
 		}
 	}
 	take(movies, sampleMovies)
-	take(episodes, sampleEpisode)
+	take(episodes, sampleShows)
+	take(movies, badgekit.MaxSamples)
 	return out, nil
 }
 

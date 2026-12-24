@@ -1,59 +1,51 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "../shared/icons";
 import { copyText } from "../shared/format";
 import { errText } from "../shared/api";
 import { Wordmark } from "../shared/Logo";
 import { Poster, type PosterBadge } from "../shared/Poster";
 import { api, useApp } from "./state";
-import { Badge } from "./Badge";
+import { artURL, plateOf, STANDARD } from "./art";
+import { iconPosterBadges } from "./pages/RatingIcons";
 import { usePosters } from "./posters";
-import type { CatalogPack, Filter, Pack, PosterItem } from "./types";
+import type { CatalogPack, Filter, Look, Pack, PosterItem, ProfileSummary, RatingIconsState } from "./types";
 
-// The top of the packs page: a hero whose Streams card shows popular packs'
-// real badges on release names, quick-start steps for visitors, and a
-// banner with a wall of posters. When the user's Silo servers sent titles,
-// the card and the wall use those (their posters and file names);
-// otherwise the built-in samples.
+// The top of the packs page: a hero whose card turns through posters with
+// popular packs' real badges, quick-start steps for visitors, and a banner
+// with a wall of posters. When the user's Silo servers sent titles, the card
+// and the wall use those (their posters and file names); otherwise the
+// built-in samples.
 
 export const GUIDE = "https://github.com/LukeSkywalker68/BadgARR/blob/main/docs/guide.md";
 
-const FEATURED = 8; // packs the Streams card cycles through
-const NAMES = 8; // release names matched at once (the server takes up to 8)
-const ROWS = 3; // release names the Streams card shows
+const FEATURED = 8; // packs the card cycles through
+const NAMES = 8; // release names matched at once (the server takes up to 8), so the most posters the card turns through
 const COLS = 6; // posters per row on the wall
 const TILES = 2 * COLS; // posters on the wall
-const EVERY = 7000; // ms each pack stays in the card
+const EVERY = 9000; // ms each pack stays in the card
+const TURN = 3000; // ms until the posters move on by one
 
 type ShowItem = {
-  id: string; title: string; meta: string; summary: string; fileName: string; image?: string; server?: string; ratings?: Record<string, number>;
+  id: string; title: string; meta: string; fileName: string; image?: string; server?: string; ratings?: Record<string, number>;
 };
-type Matched = { filters: Filter[]; matches: number[][] };
-
-const pad = (n?: number) => String(n || 0).padStart(2, "0");
-
-/** releaseSummary is the resolution and source of a release name, such as "4K REMUX". */
-export function releaseSummary(name: string): string {
-  const n = name.toLowerCase();
-  const res = /2160p|\b4k\b|\buhd\b/.test(n) ? "4K" : (/\b(1080|720|576|480)p\b/.exec(n)?.[0] ?? "");
-  let src = "";
-  if (n.includes("remux")) src = "REMUX";
-  else if (/web-?dl/.test(n)) src = "WEB-DL";
-  else if (n.includes("webrip")) src = "WEBRip";
-  else if (/blu-?ray|bdrip/.test(n)) src = "BluRay";
-  else if (n.includes("hdtv")) src = "HDTV";
-  return [res, src].filter(Boolean).join(" ");
-}
+/** kinds names the Silo badge each matching badge is one of, by its number in the pack. */
+type Matched = { filters: Filter[]; matches: number[][]; kinds?: Record<string, string> };
 
 const toItem = (p: PosterItem): ShowItem => ({
   id: p.id,
   title: p.kind === "episode" && p.series ? p.series : p.title,
-  meta: p.kind === "episode" ? `S${pad(p.season)}E${pad(p.episode)}` : p.year ? String(p.year) : "",
-  summary: releaseSummary(p.fileName),
+  meta: p.kind === "episode" ? "TV show" : p.year ? String(p.year) : "",
   fileName: p.fileName,
   image: p.image,
   server: p.server,
   ratings: p.ratings,
 });
+
+/** mixed puts movies and shows in turn, so a few titles show both. */
+function mixed(list: PosterItem[]): PosterItem[] {
+  const shows = list.filter((p) => p.kind === "episode"), movies = list.filter((p) => p.kind !== "episode");
+  return Array.from({ length: Math.max(shows.length, movies.length) }, (_, i) => [movies[i], shows[i]]).flat().filter(Boolean);
+}
 
 // One answer per pack and set of names for the visit; a failure may be retried.
 const matched = new Map<string, Promise<Matched>>();
@@ -63,8 +55,8 @@ function loadMatches(url: string, names: string[]): Promise<Matched> {
   if (!hit) {
     hit = Promise.all([
       api.get<Pack>("/api/pack?url=" + encodeURIComponent(url)),
-      api.post<{ matches: number[][] }>("/api/test", { url, names }),
-    ]).then(([pack, test]) => ({ filters: pack.filters, matches: test.matches }));
+      api.post<{ matches: number[][]; kinds?: Record<string, string> }>("/api/test", { url, names, kinds: true }),
+    ]).then(([pack, test]) => ({ filters: pack.filters, ...test }));
     matched.set(key, hit);
     hit.catch(() => matched.delete(key));
   }
@@ -96,6 +88,81 @@ function wallBadges(data: Matched | undefined, row: number, it: ShowItem): Poste
   return out;
 }
 
+// Where Silo's badges go on the card's posters, in this order: what the
+// file is on top, where it comes from and its sound and codec at the bottom.
+const PLACES: Record<string, string[]> = {
+  "top-left": ["resolution_hdr_audio", "resolution_hdr", "resolution", "hdr", "audio"],
+  "bottom-left": ["edition", "release_type", "container"],
+  "bottom-right": ["audio_channels", "video_codec"],
+};
+const CARD_LEVEL = 0.8; // the badges' size on the card's posters
+// The scores' colours on Silo's posters.
+const SCORE_COLOR: Record<string, string> = { rating_imdb: "#f5c518", rating_tmdb: "#01b4e4", rating_rt: "#fa320a", rating_rt_audience: "#fa6400" };
+
+/** cardBadges are a title's badges on the card: the pack's badge for each of
+ * Silo's badges its file has, and the title's scores, where Silo shows them. */
+function cardBadges(data: Matched | undefined, row: number, it: ShowItem, marks: PosterBadge[], look: Look | null): PosterBadge[] {
+  const out: PosterBadge[] = [];
+  const hits = [...(data?.matches[row] || [])].sort((a, b) => a - b);
+  const add = (i: number, position: string) => {
+    const f = data!.filters[i];
+    out.push({ key: "b" + i, image: f.imageURL ? artURL(f.imageURL, plateOf(f), look) : undefined, text: f.name, position });
+  };
+  if (data?.kinds) {
+    for (const [position, kinds] of Object.entries(PLACES))
+      for (const kind of kinds) {
+        const i = hits.find((i) => data.kinds![i] === kind);
+        if (i !== undefined) add(i, position);
+      }
+  } else for (const i of hits.slice(0, 3)) add(i, "top-left");
+  for (const m of marks) {
+    const v = it.ratings?.[m.key];
+    if (typeof v !== "number" || v <= 0) continue;
+    // Silo's posters show IMDb and TMDB out of 10, Rotten Tomatoes in percent.
+    const ten = m.key === "rating_imdb" || m.key === "rating_tmdb";
+    out.push({ ...m, position: "right-edge", rating: true, chip: SCORE_COLOR[m.key], score: ten ? (v > 10 ? v / 10 : v).toFixed(1) : `${Math.round(v)}%` });
+  }
+  return out;
+}
+
+/** useMarks are the rating logos on the card's posters: the ones the user
+ * chose for posters on the Rating Icons page, else the official ones. */
+function useMarks(): PosterBadge[] {
+  const { me, kit } = useApp();
+  const [marks, setMarks] = useState<PosterBadge[]>([]);
+  useEffect(() => {
+    let live = true;
+    const icons = me.user ? api.get<RatingIconsState>("/api/rating-icons").catch(() => null) : Promise.resolve(null);
+    void Promise.all([kit(), icons]).then(([k, ri]) => {
+      const own = ri?.saved ? iconPosterBadges(ri.icons, ri.dir, k, () => undefined) : [];
+      if (live) setMarks(own.length ? own : k.ratings.map((b) => ({ key: b.id, image: b.logos[0]?.url, text: b.label })));
+    }, () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [me.user, kit]);
+  return marks;
+}
+
+/** useCardLook is how the card draws badges: as the profile on the user's
+ * Silo does, which a pack sent to Silo keeps too; undefined until known. */
+function useCardLook(): Look | null | undefined {
+  const { me } = useApp();
+  const [look, setLook] = useState<Look | null | undefined>(me.user ? undefined : STANDARD);
+  useEffect(() => {
+    let live = true;
+    if (!me.user) return setLook(STANDARD);
+    api.get<{ profiles: ProfileSummary[] }>("/api/profiles").then(({ profiles }) => {
+      const used = profiles.find((p) => p.servers) || profiles[0]; // newest first
+      if (live) setLook(used ? used.look || null : STANDARD);
+    }, () => live && setLook(STANDARD));
+    return () => {
+      live = false;
+    };
+  }, [me.user]);
+  return look;
+}
+
 type Showcase = {
   items: ShowItem[];
   fromSilo: boolean;
@@ -111,7 +178,7 @@ type Showcase = {
 function useShowcase(packs: CatalogPack[]): Showcase {
   const { silo, samples } = usePosters();
   const fromSilo = silo.some((p) => p.image);
-  const items = useMemo(() => (fromSilo ? silo.filter((p) => p.image) : samples).slice(0, NAMES).map(toItem), [fromSilo, silo, samples]);
+  const items = useMemo(() => mixed(fromSilo ? silo.filter((p) => p.image) : samples).slice(0, NAMES).map(toItem), [fromSilo, silo, samples]);
   const featured = useMemo(
     () => packs.filter((p) => p.badges > 0).sort((a, b) => (b.popularity || 0) - (a.popularity || 0)).slice(0, FEATURED),
     [packs],
@@ -135,6 +202,7 @@ function useShowcase(packs: CatalogPack[]): Showcase {
     };
     // key names the pack and the release names, so it is the only dependency.
   }, [key]);
+
 
   // The card moves to the next pack on its own, but not while the pointer
   // or focus is on it, the tab is hidden, or the user asks for less motion.
@@ -167,7 +235,7 @@ export function PacksTop({ packs, totalBadges, creators, search }: { packs: Cata
               Every badge pack.<br />
               <span className="grad-text">Ready for Silo.</span>
             </h1>
-            <p>Every Nuvio badge pack in one place. Test them on real release names, then send your pick to Silo.</p>
+            <p>Every Nuvio badge pack in one place. See them on {show.fromSilo ? "your own" : "real"} posters, then send your pick to Silo.</p>
             {search}
             <div className="hero-stats">
               <div><b>{packs.length}</b><span>packs</span></div>
@@ -192,49 +260,95 @@ export function PacksTop({ packs, totalBadges, creators, search }: { packs: Cata
 
 function StreamsCard({ show }: { show: Showcase }) {
   const { toast } = useApp();
-  const { pack, items, data, error, featured, idx, setIdx, setPaused, fromSilo } = show;
+  const { pack, error, featured, idx, setIdx, setPaused, fromSilo } = show;
+  const still = !!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const [turning, setTurning] = useState(!still);
   if (!pack) return null;
   const link = "#/pack/" + encodeURIComponent(pack.url);
-  const badgeRow = (row: number) => {
-    if (error) return <span className="hsr-note">{error}</span>;
-    if (!data) return <span className="hsr-note">Matching badges…</span>;
-    const list = badgesFor(data, row, 6);
-    if (!list.length) return <span className="hsr-note">No badge in this pack fits this release.</span>;
-    return list.map(({ i, f }) => <Badge key={i} f={f} />);
-  };
   return (
     <div className="streams-col" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
       <div className="hero-card streams">
         <div className="streams-bar">
           <span className="win-dots" aria-hidden="true"><i /><i /><i /></span>
-          <b>{fromSilo ? "From your Silo" : "Streams"}</b>
+          <b>{fromSilo ? "From your Silo" : "Sample titles"}</b>
           <a className="streams-pack" href={link} title={"Open " + pack.name}>{pack.name}</a>
         </div>
-        {items.slice(0, ROWS).map((it, row) => (
-          <div className="hsr" key={it.id}>
-            {it.image && <img className="hsr-poster" src={it.image} alt="" loading="lazy" />}
-            <div className="hsr-body">
-              <div className="hsr-title">
-                <b>{it.title}</b>
-                {it.meta && <span>{it.meta}</span>}
-                {it.summary && <span className="sep">{it.summary}</span>}
-              </div>
-              <div className="hsr-file" title={it.fileName}>{it.fileName}</div>
-              <div className="hsr-badges" aria-live="polite">{badgeRow(row)}</div>
-            </div>
-          </div>
-        ))}
+        <Carousel show={show} turning={turning} />
+        {error && <p className="car-note">{error}</p>}
       </div>
       <div className="streams-dots" role="group" aria-label="Featured packs">
         {featured.map((p, i) => (
           <button key={p.url} className={i === idx ? "on" : ""} aria-label={"Show " + p.name} aria-pressed={i === idx} onClick={() => setIdx(i)} />
         ))}
+        <button className="car-play" aria-label={turning ? "Stop the posters" : "Let the posters turn"} title={turning ? "Stop the posters" : "Let the posters turn"} onClick={() => setTurning(!turning)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">{turning ? <path d="M8 5v14M16 5v14" /> : <path d="M8 5.5v13L18.5 12z" />}</svg>
+        </button>
       </div>
       <div className="streams-btns">
         <button className="btn primary" onClick={() => void copyText(pack.url, toast, "Badge URL copied.")}>Copy badge URL</button>
         <a className="btn" href={link}>Preview &amp; edit</a>
       </div>
-      <p className="streams-caption">Real badges from each pack, matched live against these release names.</p>
+      <p className="streams-caption">Real badges from each pack, on {fromSilo ? "titles from your Silo" : "sample titles"}.</p>
+    </div>
+  );
+}
+
+/** Carousel turns through the posters without an end: each step moves them
+ * one place to the left, and the one that left joins again on the right. */
+function Carousel({ show, turning }: { show: Showcase; turning: boolean }) {
+  const { items, data, fromSilo, pack, featured, idx } = show;
+  const marks = useMarks();
+  const look = useCardLook();
+  // The next pack's badges load while this one shows, so they are there when
+  // its turn comes.
+  const next = data && look !== undefined && featured.length > 1 ? featured[(idx + 1) % featured.length].url : "";
+  useEffect(() => {
+    if (!next) return;
+    const t = setTimeout(() => {
+      loadMatches(next, items.map((i) => i.fileName)).then((d) => {
+        for (const [n, it] of items.entries()) for (const b of cardBadges(d, n, it, [], look!)) if (b.image) new Image().src = b.image;
+      }, () => undefined);
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [next, items, look]);
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const [at, setAt] = useState(0);
+  useEffect(() => {
+    if (!box.current) return;
+    const watch = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
+    watch.observe(box.current);
+    return () => watch.disconnect();
+  }, []);
+  const [side, gap] = width < 440 ? [2, 12] : [3, 16]; // posters side by side, and the space between them
+  const seen = Math.min(side, items.length);
+  const w = Math.floor((width - gap * (side - 1)) / side);
+  const turns = items.length >= side;
+  useEffect(() => {
+    if (!turning || !turns) return;
+    const t = setInterval(() => !document.hidden && setAt((i) => i + 1), TURN);
+    return () => clearInterval(t);
+  }, [turning, turns]);
+  // A short list goes round more than once, so a poster is out of sight
+  // while it goes from the left end to the right one.
+  const slots = turns ? Math.ceil((seen + 2) / items.length) * items.length : items.length;
+  return (
+    <div className="car" role="group" aria-roledescription="carousel" aria-label={(fromSilo ? "Titles from your Silo" : "Sample titles") + (pack ? ` with ${pack.name}'s badges` : "")}>
+      <div ref={box} className="car-box" style={{ height: w > 0 ? w * 1.5 + 56 : undefined }}>
+        {w > 0 && Array.from({ length: slots }, (_, slot) => {
+          const n = slot % items.length, it = items[n];
+          let place = (((slot - at) % slots) + slots) % slots;
+          if (turns && place === slots - 1) place = -1; // on its way out
+          const shown = place >= 0 && place < seen;
+          return (
+            <figure key={slot} className={"car-item" + (place < seen ? " moves" : "")} aria-hidden={!shown}
+              style={{ width: w, transform: `translateX(${place * (w + gap)}px)`, visibility: place > seen ? "hidden" : undefined }}>
+              <Poster width={w} image={it.image} title={it.title} level={CARD_LEVEL} badges={cardBadges(look === undefined ? undefined : data, n, it, marks, look || null)} />
+              <figcaption><b>{it.title}</b>{it.meta && <span>{it.meta}</span>}</figcaption>
+            </figure>
+          );
+        })}
+      </div>
     </div>
   );
 }

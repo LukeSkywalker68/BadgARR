@@ -71,7 +71,7 @@ export type Profile = { id: number; name: string; packUrl: string; packName: str
  * more than about a thousand fields, which a profile with many made badges has. */
 export const profileBody = (name: string, packUrl: string, packName: string, data: Partial<ProfileData>) =>
   ({ name, packUrl, packName, dataJSON: JSON.stringify(data) });
-export type ProfileSummary = { id: number; name: string; packUrl: string; packName: string; badges: number; servers: number; updated: string };
+export type ProfileSummary = { id: number; name: string; packUrl: string; packName: string; badges: number; servers: number; updated: string; look?: Look | null };
 export type MappingRow = { name: string; imageURL: string; targets: string[]; candidates: string[]; plate?: Plate };
 
 export type Report = { ok: boolean; message: string; applied: number; plugin: string; at: string; held?: boolean };
