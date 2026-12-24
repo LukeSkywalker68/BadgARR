@@ -130,6 +130,13 @@ hours, and on **Sync now**. The website keeps the latest set per server and list
 signed-in owner at `GET /api/posters` (images at `GET /api/posters/{server}/{index}`): the live
 preview picks from them.
 
+`style` in the same report (`internal/badgekit/posterstyle.go`) is how this Silo draws the poster
+badges it makes itself: the ratings with their scores, and a value without an image. It is Silo's
+own setting (its poster badges' `preset` and `style`, and `accents`, the colours of single badges).
+BadgARR reads it and never changes it; each poster of `GET /api/posters` carries its server's, and
+the previews draw those badges with it (`web/src/shared/siloStyle.ts`). Plug-ins before 0.9.33 send
+none: the previews then show a plain dark pill.
+
 Without them, the preview offers sample releases (with them, only samples that have a picture). With `TMDB_API_KEY` set, the website also finds
 posters for the samples and for typed file names (`GET /api/poster-lookup?q=`).
 
@@ -256,6 +263,7 @@ the page shows the default look.
 {
   "preset": "classic", "level": 1, "size": 1, "imageScale": 1,
   "metrics": {"fontSize": 10, "paddingBlock": 2},
+  "style": {"preset": "classic", "shape": "rounded", "background": "#262632e6"},
   "badges": [
     {"id": "resolution", "label": "Resolution", "enabled": true, "position": "top-left",
      "values": [{"key": "2160p", "image": "api/badge-image/abc.webp"}]}

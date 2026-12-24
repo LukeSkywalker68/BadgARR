@@ -1,3 +1,5 @@
+import type { SiloStyle } from "../shared/siloStyle";
+
 export type Waiting = { userCode: string; expiresAt: string; state: string; message: string };
 export type SiloConnect = Waiting & { code: string; activatePath: string };
 export type Pair = Waiting & { badgarrUrl: string; verifyUrl: string };
@@ -41,7 +43,7 @@ export type Status = {
 export type CurrentBadge = { id: string; label: string; enabled: boolean; position: string; values: { key: string; image: string }[] };
 export type CurrentRating = { id: string; label: string; enabled: boolean; position: string; image?: string };
 export type Current = {
-  preset: string; level: number; size: number; imageScale: number;
+  preset: string; level: number; size: number; imageScale: number; style: SiloStyle;
   badges: CurrentBadge[]; ratings: CurrentRating[]; images: number; imageLimit: number;
 };
 export type Job = { state: string; total: number; uploaded: number; log: string[]; summary?: string; error?: string };

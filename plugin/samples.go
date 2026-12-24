@@ -272,9 +272,10 @@ func CollectSamples(ctx context.Context, c *SiloClient) ([]badgekit.Sample, erro
 	return out, nil
 }
 
-// sendSamples posts the samples and library values to the website's sync link.
-func (s *Syncer) sendSamples(ctx context.Context, link string, items []badgekit.Sample, lib map[string][]badgekit.LibraryValue) error {
-	body, err := json.Marshal(badgekit.SamplesReport{Items: items, Library: lib})
+// sendSamples posts the samples, library values and poster badge style to
+// the website's sync link.
+func (s *Syncer) sendSamples(ctx context.Context, link string, rep badgekit.SamplesReport) error {
+	body, err := json.Marshal(rep)
 	if err != nil {
 		return err
 	}
@@ -305,7 +306,7 @@ func (s *Syncer) maybeSamples(f fence, force bool) {
 		return
 	}
 	s.mu.Lock()
-	due := s.st.OK && (force || time.Since(s.st.SamplesSent) > samplesEvery || (s.library != nil && s.st.LibrarySent.IsZero()))
+	due := s.st.OK && (force || time.Since(s.st.SamplesSent) > samplesEvery || (s.library != nil && s.st.LibrarySent.IsZero()) || (s.style != nil && s.st.StyleSent.IsZero()))
 	if !due || s.sampling {
 		s.mu.Unlock()
 		return
@@ -314,6 +315,9 @@ func (s *Syncer) maybeSamples(f fence, force bool) {
 	s.st.SamplesSent = time.Now() // a failure waits for the next round too
 	if s.library != nil {
 		s.st.LibrarySent = s.st.SamplesSent
+	}
+	if s.style != nil {
+		s.st.StyleSent = s.st.SamplesSent
 	}
 	// Unlink and a new pairing cancel the job (halt).
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
@@ -347,7 +351,11 @@ func (s *Syncer) maybeSamples(f fence, force bool) {
 			}
 			items = nil
 		}
-		if err := s.guard(ctx, f)(func() error { return s.sendSamples(ctx, link, items, lib) }); err != nil {
+		rep := badgekit.SamplesReport{Items: items, Library: lib}
+		if s.style != nil {
+			rep.Style = s.style(ctx, client)
+		}
+		if err := s.guard(ctx, f)(func() error { return s.sendSamples(ctx, link, rep) }); err != nil {
 			s.logger.Warn("poster samples not sent", "error", err)
 			return
 		}

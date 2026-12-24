@@ -2496,7 +2496,7 @@ func TestSampleJobFailures(t *testing.T) {
 	if collected.Load() != 2 || samplePosts.Load() != 1 || !rt.syncer.Status(ctx).OK {
 		t.Fatalf("website refused: %d collected, %d posts", collected.Load(), samplePosts.Load())
 	}
-	if err := rt.syncer.sendSamples(ctx, ppClosedURL()+"/sync/bgr_x", nil, nil); err == nil {
+	if err := rt.syncer.sendSamples(ctx, ppClosedURL()+"/sync/bgr_x", badgekit.SamplesReport{}); err == nil {
 		t.Fatal("samples sent to nobody")
 	}
 }

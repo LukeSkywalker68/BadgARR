@@ -34,6 +34,8 @@ func TestDatabaseFailures(t *testing.T) {
 		{"server_library", "GET", "/api/library", "", false, 500},
 		{"server_samples", "POST", "/samples", `{"items":[]}`, true, 500},
 		{"server_library", "POST", "/samples", `{"items":[],"library":{"studio":[{"key":"A24","count":1}]}}`, true, 500},
+		{"server_style", "POST", "/samples", `{"items":[],"style":{"preset":"pill"}}`, true, 500},
+		{"server_style", "GET", "/api/posters", "", false, 500},
 		{"server_logs", "GET", "/api/logs", "", false, 500},
 		{"server_logs", "POST", "/logs", `{"entries":[{"level":"info","msg":"x"}]}`, true, 500},
 		{"server_logs", "POST", "/api/logs/bundle", `{"browser":[]}`, false, 500},

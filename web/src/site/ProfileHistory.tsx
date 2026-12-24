@@ -119,7 +119,7 @@ function Compare({ id, row, now, kit: plain, icons, dirty, used, onBack }: {
   id: number; row: Row; now: Profile; kit: Kit; icons: RatingIconsState | null; dirty: boolean; used: boolean; onBack: (held: Held[]) => void;
 }) {
   const { toast } = useApp();
-  const { silo, samples } = usePosters();
+  const { silo, samples, style } = usePosters();
   const { data, error } = useLoad(() => api.get<Version>(`/api/profiles/${id}/versions/${row.id}`), [id, row.id]);
   const [all, setAll] = useState(false);
   const [busy, setBusy] = useState("");
@@ -153,7 +153,7 @@ function Compare({ id, row, now, kit: plain, icons, dirty, used, onBack }: {
   };
   const sample = silo.find((p) => p.image) || samples[0];
   const poster = (p: Profile, assigned: Record<string, Assignment>) => (
-    <Poster badges={posterBadgesOf(shownOf(p, assigned), kit, icons, sample?.ratings, value)} level={p.data.badgeSize || 1} width={narrow ? 146 : 184} title={sample?.title || "Preview"} image={sample?.image} />
+    <Poster badges={posterBadgesOf(shownOf(p, assigned), kit, icons, sample?.ratings, value)} level={p.data.badgeSize || 1} silo={sample?.style || style} width={narrow ? 146 : 184} title={sample?.title || "Preview"} image={sample?.image} />
   );
   const badge = (a: Assignment | undefined, p: Profile) => (a ? <ArtImg a={a} look={p.data.look || null} /> : "Silo's text");
   const settings = ch.other.map((o) => ({ key: o.what, what: o.what, from: o.from as ReactNode, to: o.to as ReactNode }));

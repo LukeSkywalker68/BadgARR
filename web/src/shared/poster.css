@@ -12,10 +12,13 @@
 .pc-right .pc-group { align-items: flex-end; }
 .pc-badge { display: inline-flex; align-items: center; gap: 4px; }
 .pc-badge img { display: block; width: auto; object-fit: contain; }
-.pc-chip { border-radius: 99px; background: rgba(16,17,24,.82); box-shadow: 0 0 0 .5px rgba(255,255,255,.2); }
-.pc-chip .pc-score { text-shadow: none; letter-spacing: .02em; }
-.pc-text { display: inline-flex; align-items: center; border-radius: 4px; background: rgba(0,0,0,.66); color: #fff; font-weight: 700; line-height: 1; white-space: nowrap; }
-.pc-score { color: #fff; font-weight: 800; text-shadow: 0 1px 3px rgba(0,0,0,.8); font-variant-numeric: tabular-nums; }
+/* Silo's own badges (siloStyle.ts): a rating with its score, or a value without an image. */
+.pc-plate { display: inline-flex; align-items: center; box-sizing: border-box; max-width: 100%; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pc-plate > span:last-child { min-width: 0; margin: -.15em 0; padding: .15em 0; overflow: hidden; text-overflow: ellipsis; }
+.pc-plate img { display: block; flex: none; width: auto; object-fit: contain; }
+.pc-mark { padding: .15em .35em; border-radius: .2em; line-height: 1; text-shadow: none; }
+.pc-left .tabs { margin-left: -6px; }
+.pc-right .tabs { margin-right: -6px; }
 .pc-title { position: absolute; left: 10px; right: 10px; bottom: 9px; z-index: 1; color: rgba(255,255,255,.7); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pc-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .poster-card.real::after { height: 22%; background: linear-gradient(transparent, rgba(0,0,0,.35)); }

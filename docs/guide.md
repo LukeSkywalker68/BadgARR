@@ -405,6 +405,10 @@ Further down, it previews one of your own titles with its badges: the poster in 
 page in Silo's web player with the look you chose under **Rating Icons**. **Shuffle** picks another
 title.
 
+Silo draws the plate behind a poster's scores itself, in the poster badge style chosen in Silo. BadgARR
+leaves that style as it is and shows it in its previews, here and on the website; the website learns
+a changed style within 12 hours, or at once with **Sync now**.
+
 ![A title's poster and web player previews](images/silo-plugin-badges.jpg)
 
 **No keys?** Leave **Set up once** empty. On the plug-in's page press **Connect to Silo** and

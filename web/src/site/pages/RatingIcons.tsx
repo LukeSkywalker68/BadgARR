@@ -3,14 +3,16 @@ import { Icon } from "../../shared/icons";
 import { copyText } from "../../shared/format";
 import { errText } from "../../shared/api";
 import { Poster, type PosterBadge } from "../../shared/Poster";
+import { posterScore } from "../../shared/siloStyle";
 import { api, useApp, useLoad } from "../state";
 import { NeedUser } from "../App";
 import { AppBadges } from "./AppBadges";
+import { usePosters } from "../posters";
 import { svgToPng } from "../svg";
 import { artSrc, fallback, useArtRedraw } from "../art";
 import type { Assignment, Kit, Look, Profile, ProfileSummary, RatingIcons, RatingIconsState, Server } from "../types";
 import { AGE_BOARDS, AGE_CREDITS, AGE_KIT_URL, ageBoard, ageBoardMarks, ageSampleMark, type AgeMarkPic } from "../ageRatings";
-import { ageMarkStyle, badgeScales, JUSTWATCH_ICON, modeOf, MODES, MDBLIST_ICON, MUST_SEE, PlayerPage, scaleKey, scaleOf, scoreText, SOURCES, TitleBadges, votesText, type Mode, type PlayerTitle } from "../../shared/player";
+import { ageMarkStyle, badgeScales, JUSTWATCH_ICON, modeOf, MODES, MDBLIST_ICON, MUST_SEE, PlayerPage, scaleKey, scaleOf, SOURCES, TitleBadges, votesText, type Mode, type PlayerTitle } from "../../shared/player";
 
 // One set of rating icons for all the user's Silo servers: Silo's poster
 // rating badges (every Silo app, set by the plug-in) and the settings of
@@ -67,6 +69,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
   const setScale = (key: string, v: number) => change({ scales: { ...ri.scales, [key]: v } });
   const setPos = (badge: string, pos: string) => change({ positions: { ...ri.positions, [badge]: pos } });
   const titleImgs = useTitleImages();
+  const { style: silo } = usePosters();
 
   // Warn before leaving with unsaved changes.
   useEffect(() => {
@@ -126,7 +129,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
   const fromCommons = AGE_BOARDS.filter((b) => b.from);
   const posterBadges = iconPosterBadges(ri, dir, kit, (badge) => {
     const s = SOURCES.find((x) => x.badge === badge);
-    return s ? scoreText(s.id, SAMPLES[0].scores[s.id]) : undefined;
+    return s ? posterScore(badge, SAMPLES[0].scores[s.id]) : undefined;
   });
 
   return (
@@ -262,7 +265,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
                 </p>
               </div>
               <div className="ri-poster">
-                <Poster width={170} title={SAMPLES[0].title} badges={posterBadges} />
+                <Poster width={170} title={SAMPLES[0].title} badges={posterBadges} silo={silo} />
                 <span className="muted small">{ri.posters ? "Silo's posters, every app" : "Posters: left as Silo has them"}</span>
               </div>
             </div>
@@ -455,8 +458,8 @@ export function iconPosterBadges(ri: RatingIcons, dir: string, kit: Kit, score: 
     if (mode === "hide") continue;
     const pos = ri.positions?.[s.badge!] || kit.ratings.find((b) => b.id === s.badge)?.defaultPosition || "left-edge";
     out.push(mode === "text"
-      ? { key: s.badge!, text: s.mark, score: score(s.badge!), position: pos, rating: true }
-      : { key: s.badge!, image: dir + (mode === "logo" ? s.logo : s.alt), text: s.name, score: score(s.badge!), position: pos, rating: true });
+      ? { key: s.badge!, text: s.mark, score: score(s.badge!), position: pos }
+      : { key: s.badge!, image: dir + (mode === "logo" ? s.logo : s.alt), text: s.name, score: score(s.badge!), position: pos });
   }
   return out;
 }

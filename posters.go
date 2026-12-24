@@ -33,6 +33,11 @@ CREATE TABLE IF NOT EXISTS server_library (
   data TEXT NOT NULL,
   updated_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS server_style (
+  server_id INTEGER PRIMARY KEY REFERENCES servers(id) ON DELETE CASCADE,
+  data TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
 `
 
 // SetLibrary keeps the library values a server's sync link sent (its most
@@ -160,17 +165,38 @@ func (s *Store) SetSamples(ctx context.Context, v *Server, items []badgekit.Samp
 	return nil
 }
 
-// serverSamples are one server's samples.
+// SetPosterStyle keeps how a server's Silo draws its own poster badges:
+// ErrNotFound when the sync link that sent it was replaced meanwhile.
+func (s *Store) SetPosterStyle(ctx context.Context, v *Server, style badgekit.PosterStyle) error {
+	data, err := json.Marshal(style)
+	if err != nil {
+		return err
+	}
+	res, err := s.db.ExecContext(ctx, `INSERT INTO server_style (server_id, data, updated_at)
+		SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM servers WHERE id = ? AND token_hash = ?)
+		ON CONFLICT(server_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`, v.ID, string(data), time.Now().Unix(), v.ID, v.tokenHash)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// serverSamples are one server's samples, and how its Silo draws its own
+// poster badges when its plug-in said so.
 type serverSamples struct {
 	ServerID int64
 	Server   string
 	Items    []badgekit.Sample
+	Style    *badgekit.PosterStyle
 }
 
 // Samples lists the samples of a user's servers, newest server first.
 func (s *Store) Samples(ctx context.Context, userID int64) ([]serverSamples, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT v.id, v.name, x.data FROM server_samples x JOIN servers v ON v.id = x.server_id
-		WHERE v.user_id = ? ORDER BY x.updated_at DESC`, userID)
+	rows, err := s.db.QueryContext(ctx, `SELECT v.id, v.name, x.data, COALESCE(y.data, '') FROM server_samples x JOIN servers v ON v.id = x.server_id
+		LEFT JOIN server_style y ON y.server_id = v.id WHERE v.user_id = ? ORDER BY x.updated_at DESC`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -178,9 +204,12 @@ func (s *Store) Samples(ctx context.Context, userID int64) ([]serverSamples, err
 	var out []serverSamples
 	for rows.Next() {
 		var ss serverSamples
-		var data string
-		if err := rows.Scan(&ss.ServerID, &ss.Server, &data); err != nil {
+		var data, style string
+		if err := rows.Scan(&ss.ServerID, &ss.Server, &data, &style); err != nil {
 			return nil, err
+		}
+		if style != "" && json.Unmarshal([]byte(style), &ss.Style) != nil {
+			ss.Style = nil
 		}
 		if json.Unmarshal([]byte(data), &ss.Items) == nil {
 			out = append(out, ss)
@@ -288,6 +317,15 @@ func (a *App) syncSamples(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if rep.Style != nil {
+		if err := a.store.SetPosterStyle(r.Context(), v, rep.Style.Clean()); errors.Is(err, ErrNotFound) {
+			writeError(w, http.StatusNotFound, errLinkInvalid)
+			return
+		} else if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"message": "Thanks.", "kept": len(items)})
 }
 
@@ -305,6 +343,8 @@ type posterItem struct {
 	Image    string             `json:"image"`
 	Badges   map[string]string  `json:"badges,omitempty"`
 	Ratings  map[string]float64 `json:"ratings,omitempty"`
+	// Style is how this Silo draws its own badges on the poster.
+	Style *badgekit.PosterStyle `json:"style,omitempty"`
 }
 
 // GET /api/posters: the posters the user's Silo servers sent.
@@ -325,7 +365,7 @@ func (a *App) listPosters(w http.ResponseWriter, r *http.Request, u *User) {
 			out = append(out, posterItem{
 				ID: fmt.Sprintf("%d-%d", ss.ServerID, i), Server: ss.Server, Title: s.Title, Year: s.Year, Kind: s.Kind,
 				Series: s.Series, Season: s.Season, Episode: s.Episode, FileName: s.FileName,
-				Image: fmt.Sprintf("/api/posters/%d/%d", ss.ServerID, i), Badges: s.Badges, Ratings: s.Ratings,
+				Image: fmt.Sprintf("/api/posters/%d/%d", ss.ServerID, i), Badges: s.Badges, Ratings: s.Ratings, Style: ss.Style,
 			})
 		}
 	}

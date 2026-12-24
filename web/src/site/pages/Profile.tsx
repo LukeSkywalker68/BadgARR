@@ -76,7 +76,7 @@ export function ProfileEditor({ id, history }: { id: number; history: boolean })
 function Editor({ prof, kit, pack, rows, lib, history, held, onBack }: Loaded & { history: boolean; held: Held[]; onBack: (held: Held[]) => void }) {
   const { toast } = useApp();
   const { apply, element } = useApply();
-  const { silo, samples } = usePosters();
+  const { silo, samples, style } = usePosters();
   // The preview uses a poster from your Silo when there is one; any other
   // can be picked under it.
   const [posterId, setPosterId] = useState("");
@@ -395,7 +395,7 @@ function Editor({ prof, kit, pack, rows, lib, history, held, onBack }: Loaded & 
             <div className="phd"><h2>Look on posters</h2><span className="sub">A preview of a poster in Silo with this profile</span></div>
             <div className="lookbox">
               <div className="stackp" style={{ gap: 6 }}>
-                <Poster badges={posterBadges} level={manageSize ? level : 1} title={prof.packName || "Preview"} image={sample?.image} />
+                <Poster badges={posterBadges} level={manageSize ? level : 1} silo={sample?.style || style} title={prof.packName || "Preview"} image={sample?.image} />
                 {sample && <span className="muted small" style={{ maxWidth: 210 }}>{posterLabel(sample)}{sample.server ? ` · from ${sample.server}` : ""}</span>}
               </div>
               <div className="lookctl">

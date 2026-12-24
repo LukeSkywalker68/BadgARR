@@ -39,7 +39,8 @@ export async function lookupPoster(fileName: string): Promise<string | null> {
 }
 
 /** usePosters lists the posters the user's Silo servers sent, then the
- * samples (with looked-up posters when a poster service is set up). */
+ * samples (with looked-up posters when a poster service is set up). style is
+ * how the newest server that said so draws its own poster badges. */
 export function usePosters() {
   const { me } = useApp();
   const [silo, setSilo] = useState<PosterItem[]>([]);
@@ -65,5 +66,5 @@ export function usePosters() {
     };
   }, [me.user, me.posterLookup]);
   // With posters from Silo, samples without a picture would only look blank.
-  return { silo, samples: silo.length ? samples.filter((s) => s.image) : samples, loaded };
+  return { silo, samples: silo.length ? samples.filter((s) => s.image) : samples, style: silo.find((p) => p.style)?.style, loaded };
 }

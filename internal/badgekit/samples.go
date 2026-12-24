@@ -56,6 +56,9 @@ type SamplesReport struct {
 	// Library holds the server's most common values of the open badges
 	// (OpenBadges), most titles first; plug-ins before 0.9.15 send none.
 	Library map[string][]LibraryValue `json:"library,omitempty"`
+	// Style is how this Silo draws the badges it makes itself, for the
+	// previews; plug-ins before 0.9.33 send none.
+	Style *PosterStyle `json:"style,omitempty"`
 }
 
 // LibraryValue is one value of an open badge on a server's titles: how many

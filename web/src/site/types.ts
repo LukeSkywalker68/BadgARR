@@ -1,3 +1,5 @@
+import type { SiloStyle } from "../shared/siloStyle";
+
 export type User = { id: number; email: string; username?: string; name: string; avatar?: string; isAdmin: boolean; created?: string };
 export type Me = {
   user: User | null;
@@ -87,6 +89,8 @@ export type PosterItem = {
   id: string; server?: string; title: string; year?: number; kind: string;
   series?: string; season?: number; episode?: number; fileName: string; image?: string;
   badges?: Record<string, string>; ratings?: Record<string, number>;
+  /** How that server's Silo draws its own poster badges, once its plug-in said so (0.9.33). */
+  style?: SiloStyle;
 };
 
 /** A user's rating icons: Silo's poster rating badges and the Silo Rating Icons userscript's settings. */

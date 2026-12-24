@@ -4,6 +4,7 @@ import { copyText } from "../shared/format";
 import { errText } from "../shared/api";
 import { Wordmark } from "../shared/Logo";
 import { Poster, type PosterBadge } from "../shared/Poster";
+import { MARKS, posterScore } from "../shared/siloStyle";
 import { api, useApp } from "./state";
 import { artURL, plateOf, STANDARD } from "./art";
 import { iconPosterBadges } from "./pages/RatingIcons";
@@ -69,21 +70,13 @@ function badgesFor(data: Matched | undefined, row: number, max: number): { i: nu
   return hits.map((i) => ({ i, f: data!.filters[i] })).filter((x) => x.f);
 }
 
-const RATING_TEXT: Record<string, string> = { rating_imdb: "IMDb", rating_tmdb: "TMDB", rating_rt: "RT", rating_rt_audience: "Audience" };
-
-/** score formats a rating as Silo shows it: IMDb out of 10, the others in percent. */
-function score(id: string, v: number) {
-  if (id === "rating_imdb") return v.toFixed(1);
-  return `${Math.round(id === "rating_tmdb" && v <= 10 ? v * 10 : v)}%`;
-}
-
 /** wallBadges are a wall poster's badges, where Silo would draw them: the
  * pack's first matches in the top corner, the title's ratings on the right
  * edge, clear of a drawn cover's title at the bottom. */
 function wallBadges(data: Matched | undefined, row: number, it: ShowItem): PosterBadge[] {
   const out: PosterBadge[] = badgesFor(data, row, 3).map(({ i, f }) => ({ key: "b" + i, image: f.imageURL, text: f.name, position: "top-left" }));
   for (const [id, v] of Object.entries(it.ratings || {})) {
-    if (RATING_TEXT[id] && typeof v === "number" && v > 0) out.push({ key: id, text: RATING_TEXT[id], score: score(id, v), position: "right-edge", rating: true });
+    if (MARKS[id] && typeof v === "number" && v > 0) out.push({ key: id, score: posterScore(id, v), position: "right-edge" });
   }
   return out;
 }
@@ -96,8 +89,7 @@ const PLACES: Record<string, string[]> = {
   "bottom-right": ["audio_channels", "video_codec"],
 };
 const CARD_LEVEL = 0.8; // the badges' size on the card's posters
-// The scores' colours on Silo's posters.
-const SCORE_COLOR: Record<string, string> = { rating_imdb: "#f5c518", rating_tmdb: "#01b4e4", rating_rt: "#fa320a", rating_rt_audience: "#fa6400" };
+const CARD_SCORES = 1.3; // and its scores', drawn larger than in Silo so they read on a small card
 
 /** cardBadges are a title's badges on the card: the pack's badge for each of
  * Silo's badges its file has, and the title's scores, where Silo shows them. */
@@ -118,9 +110,7 @@ function cardBadges(data: Matched | undefined, row: number, it: ShowItem, marks:
   for (const m of marks) {
     const v = it.ratings?.[m.key];
     if (typeof v !== "number" || v <= 0) continue;
-    // Silo's posters show IMDb and TMDB out of 10, Rotten Tomatoes in percent.
-    const ten = m.key === "rating_imdb" || m.key === "rating_tmdb";
-    out.push({ ...m, position: "right-edge", rating: true, chip: SCORE_COLOR[m.key], score: ten ? (v > 10 ? v / 10 : v).toFixed(1) : `${Math.round(v)}%` });
+    out.push({ ...m, position: "right-edge", score: posterScore(m.key, v) });
   }
   return out;
 }
@@ -343,7 +333,7 @@ function Carousel({ show, turning }: { show: Showcase; turning: boolean }) {
           return (
             <figure key={slot} className={"car-item" + (place < seen ? " moves" : "")} aria-hidden={!shown}
               style={{ width: w, transform: `translateX(${place * (w + gap)}px)`, visibility: place > seen ? "hidden" : undefined }}>
-              <Poster width={w} image={it.image} title={it.title} level={CARD_LEVEL} badges={cardBadges(look === undefined ? undefined : data, n, it, marks, look || null)} />
+              <Poster width={w} image={it.image} title={it.title} level={CARD_LEVEL} scores={CARD_SCORES} badges={cardBadges(look === undefined ? undefined : data, n, it, marks, look || null)} />
               <figcaption><b>{it.title}</b>{it.meta && <span>{it.meta}</span>}</figcaption>
             </figure>
           );

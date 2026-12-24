@@ -4,6 +4,7 @@ import { ago, until } from "../shared/format";
 import { Wordmark } from "../shared/Logo";
 import { Icon } from "../shared/icons";
 import { Poster, type PosterBadge } from "../shared/Poster";
+import { posterScore } from "../shared/siloStyle";
 import { PlayerPage, TitleBadges, type AgeMark, type PlayerTitle } from "../shared/player";
 import type { RatingIcons } from "../site/types";
 import type { Current, CurrentBadge, Job, Status } from "./types";
@@ -379,7 +380,7 @@ function JobBar({ job }: { job: Job }) {
   );
 }
 
-const SCORES: Record<string, string> = { rating_imdb: "8.4", rating_tmdb: "79%", rating_rt: "91%", rating_rt_audience: "88%" };
+const SCORES: Record<string, string> = { rating_imdb: "8.4", rating_tmdb: "7.9", rating_rt: "91%", rating_rt_audience: "88%" };
 
 type Title = {
   title: string; year?: number; kind: string; series?: string; image: string;
@@ -464,14 +465,11 @@ function PlayerPreview({ cur, title, label }: { cur: Current; title: Title; labe
   return <PlayerPage ri={ri} dir={title.iconsDir} sample={sample} top={top} />;
 }
 
-/** scoreOf formats a title's score: IMDb out of 10, the others as a
- * percentage. Rotten Tomatoes is always a percentage; only TMDb may come
- * out of 10. */
+/** scoreOf is a title's score as its poster in Silo shows it. */
 function scoreOf(id: string, t: Title | null) {
   const v = t?.ratings?.[id];
   if (v === undefined) return t ? "" : SCORES[id];
-  if (id === "rating_imdb") return v.toFixed(1);
-  return `${Math.round(id === "rating_tmdb" && v <= 10 ? v * 10 : v)}%`;
+  return posterScore(id, v);
 }
 
 function CurrentCard({ s }: { s: Status }) {
@@ -538,7 +536,7 @@ function CurrentCard({ s }: { s: Status }) {
     for (const r of cur.ratings.filter((r) => r.enabled)) {
       const score = scoreOf(r.id, title);
       if (title && !score) continue;
-      badges.push({ key: r.id, image: r.image || undefined, text: r.label.replace(/ \(.*\)$/, ""), position: r.position, score, rating: true });
+      badges.push({ key: r.id, image: r.image || undefined, text: r.label.replace(/ \(.*\)$/, ""), position: r.position, score });
     }
   }
   const label = title ? (title.kind === "episode" && title.series ? title.series : title.title) + (title.year ? ` (${title.year})` : "") : "A poster in Silo";
@@ -561,7 +559,7 @@ function CurrentCard({ s }: { s: Status }) {
         <div className="pnow">
           <div className="pposter">
             <h3 className="pview">Poster</h3>
-            <Poster badges={badges} level={cur.level} preset={cur.preset} width={200} title={label} image={title?.image} />
+            <Poster badges={badges} level={cur.level} silo={cur.style} width={200} title={label} image={title?.image} />
             <div className="pptitle">
               {!title && <span>{label}</span>}
               <button className="btn ghost sm" onClick={() => shuffle(title?.title)} disabled={shuffling} title="Show another title from Silo"><Icon name="sync" />Shuffle</button>

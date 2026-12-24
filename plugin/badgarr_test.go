@@ -317,6 +317,7 @@ type fakeSite struct {
 	fetches   map[string]int
 	reports   []badgekit.SyncReport
 	samples   []badgekit.Sample
+	style     *badgekit.PosterStyle
 	logs      []badgekit.LogEntry
 	logsCode  int // the logs endpoint answers this status (0: 200)
 	paused    bool
@@ -391,7 +392,7 @@ func (s *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && r.URL.Path == "/sync/bgr_good/samples":
 		var rep badgekit.SamplesReport
 		_ = json.NewDecoder(r.Body).Decode(&rep)
-		s.samples = rep.Items
+		s.samples, s.style = rep.Items, rep.Style
 		reply(http.StatusOK, map[string]string{"message": "Thanks."})
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/sync/") && strings.HasSuffix(r.URL.Path, "/report"):
 		var rep badgekit.SyncReport
@@ -978,7 +979,7 @@ func TestApplySizeAndRatings(t *testing.T) {
 
 	// What Silo shows now.
 	resp, cur := call(t, rt, http.MethodGet, "/api/current", nil)
-	if resp.GetStatusCode() != http.StatusOK || keysOf(cur) != "badges,imageLimit,imageScale,images,level,metrics,preset,ratings,size" {
+	if resp.GetStatusCode() != http.StatusOK || keysOf(cur) != "badges,imageLimit,imageScale,images,level,metrics,preset,ratings,size,style" {
 		t.Fatalf("current: %d %s", resp.GetStatusCode(), resp.GetBody())
 	}
 	if cur["preset"] != "pill" || cur["size"] != 0.75 || cur["imageScale"] != 0.8 || cur["level"] != 0.6 || cur["images"] != float64(2) || cur["imageLimit"] != float64(256) {
@@ -986,6 +987,9 @@ func TestApplySizeAndRatings(t *testing.T) {
 	}
 	if m := cur["metrics"].(map[string]any); m["fontSize"] != float64(10) || m["paddingBlock"] != float64(4) {
 		t.Fatalf("metrics: %v", m)
+	}
+	if st := cur["style"].(map[string]any); st["preset"] != "pill" || st["shape"] != "pill" {
+		t.Fatalf("style: %v", st)
 	}
 	badges := cur["badges"].([]any)
 	if len(badges) != len(badgekit.BadgeLabels) { // every badge, the switch-only ones too

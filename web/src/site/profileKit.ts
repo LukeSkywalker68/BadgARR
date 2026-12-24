@@ -1,4 +1,5 @@
 import type { PosterBadge } from "../shared/Poster";
+import { posterScore } from "../shared/siloStyle";
 import { artSrc } from "./art";
 import { iconPosterBadges } from "./pages/RatingIcons";
 import type { Assignment, Kit, LibraryValue, Look, RatingIconsState, RatingSetting } from "./types";
@@ -36,16 +37,12 @@ export function withLibrary(kit: Kit, lib: Record<string, LibraryValue[]>, saved
   return extra.length ? { ...kit, targets: [...kit.targets, ...extra] } : kit;
 }
 
-const SCORES: Record<string, string> = { rating_imdb: "8.4", rating_tmdb: "79%", rating_rt: "91%", rating_rt_audience: "88%" };
+const SCORES: Record<string, string> = { rating_imdb: "8.4", rating_tmdb: "7.9", rating_rt: "91%", rating_rt_audience: "88%" };
 
-/** scoreOf shows a title's real score when its poster came from Silo: IMDb
- * out of 10, the others as a percentage. Rotten Tomatoes is always a
- * percentage; only TMDb may come out of 10. */
+/** scoreOf shows a title's real score when its poster came from Silo. */
 function scoreOf(id: string, ratings?: Record<string, number>) {
   const v = ratings?.[id];
-  if (v === undefined) return SCORES[id];
-  if (id === "rating_imdb") return v.toFixed(1);
-  return `${Math.round(id === "rating_tmdb" && v <= 10 ? v * 10 : v)}%`;
+  return v === undefined ? SCORES[id] : posterScore(id, v);
 }
 
 /** pageOnlyOf lists the badges shown on title pages only (Studio and Network, on the Rating Icons page): off on posters. */
@@ -81,7 +78,7 @@ export function posterBadgesOf(p: Shown, kit: Kit, icons: RatingIconsState | nul
     for (const r of p.ratings.filter((r) => r.enabled)) {
       const b = kit.ratings.find((x) => x.id === r.id)!;
       const logo = b.logos.find((l) => l.key === r.logo);
-      out.push({ key: r.id, image: logo?.url, text: b.label.replace(/ \(.*\)$/, ""), position: r.position || b.defaultPosition, score: scoreOf(r.id, scores), rating: true });
+      out.push({ key: r.id, image: logo?.url, text: b.label.replace(/ \(.*\)$/, ""), position: r.position || b.defaultPosition, score: scoreOf(r.id, scores) });
     }
   // The profile's order, top to bottom where badges share a place; the
   // others follow in Silo's own order (the sort keeps theirs).

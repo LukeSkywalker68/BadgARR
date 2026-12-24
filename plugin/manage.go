@@ -58,6 +58,42 @@ type BadgeSettings struct {
 	ValueImages int                `json:"valueImages"`
 }
 
+// posterStyleOf reads how Silo draws its own badges from the settings: the
+// preset, the style on top of it and the colours of single badges.
+func posterStyleOf(doc map[string]any) badgekit.PosterStyle {
+	var out badgekit.PosterStyle
+	if style, ok := doc["style"].(map[string]any); ok {
+		// A field that is not as Silo documents it is left out.
+		if data, err := json.Marshal(style); err == nil {
+			_ = json.Unmarshal(data, &out)
+		}
+	}
+	out.Preset, _ = doc["preset"].(string)
+	out.Accents = map[string]string{}
+	items, _ := doc["items"].(map[string]any)
+	for id, raw := range items {
+		if item, ok := raw.(map[string]any); ok {
+			out.Accents[id], _ = item["accentColor"].(string)
+		}
+	}
+	return out.Clean()
+}
+
+// ReadPosterStyle is how Silo draws its own badges now; nil when it cannot
+// be read.
+func ReadPosterStyle(ctx context.Context, client *SiloClient) *badgekit.PosterStyle {
+	stored, _, err := client.StoredCardOverlays(ctx)
+	if err != nil {
+		return nil
+	}
+	doc, err := decodeDocument(stored)
+	if err != nil {
+		return nil
+	}
+	out := posterStyleOf(doc)
+	return &out
+}
+
 func badgeSettingsOf(doc map[string]any) BadgeSettings {
 	size := 1.0
 	if style, ok := doc["style"].(map[string]any); ok {
@@ -557,10 +593,13 @@ type Current struct {
 	Size       float64            `json:"size"`
 	ImageScale float64            `json:"imageScale"`
 	Metrics    map[string]float64 `json:"metrics"`
-	Badges     []CurrentBadge     `json:"badges"`
-	Ratings    []CurrentRating    `json:"ratings"`
-	Images     int                `json:"images"`
-	ImageLimit int                `json:"imageLimit"`
+	// Style is how Silo draws the badges it makes itself (ratings, values
+	// without an image).
+	Style      badgekit.PosterStyle `json:"style"`
+	Badges     []CurrentBadge       `json:"badges"`
+	Ratings    []CurrentRating      `json:"ratings"`
+	Images     int                  `json:"images"`
+	ImageLimit int                  `json:"imageLimit"`
 }
 
 // CurrentBadge is one poster badge and the values that have an image.
@@ -631,6 +670,7 @@ func ReadCurrent(ctx context.Context, client *SiloClient) (*Current, error) {
 	items := doc["items"].(map[string]any)
 	out := &Current{
 		Preset: bs.Preset, Level: bs.Level, Size: bs.Size, ImageScale: bs.ImageScale, Metrics: bs.Metrics,
+		Style:  posterStyleOf(doc),
 		Badges: []CurrentBadge{}, Ratings: []CurrentRating{},
 		Images: len(cfg.Images), ImageLimit: maxLibrarySize,
 	}

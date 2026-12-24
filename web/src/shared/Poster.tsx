@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { imageHeight, MARKS, onEdge, plateFor, type SiloStyle } from "./siloStyle";
 import "./poster.css";
 
 /** coverFor picks two colours from a title, so a poster without a picture
@@ -16,14 +17,9 @@ export type PosterBadge = {
   image?: string; // badge image; without one Silo draws a text badge
   text?: string; // text badge, or the label of an image badge
   position?: string; // top-left, bottom-left, bottom-right, left-edge, right-edge
-  score?: string; // rating badges show a score beside their logo
-  rating?: boolean; // a rating logo: Silo shows it at full size, as the size setting shrinks only badge artwork
-  chip?: string; // the score's colour, for a rating drawn on a dark chip as on Silo's posters
+  score?: string; // a rating's score: Silo draws it beside its logo, on a plate of its own
 };
 
-const METRICS: Record<string, [number, number]> = {
-  minimal: [9, 0], classic: [10, 2], vibrant: [10, 2], pill: [10, 4], square: [9, 2], plate: [12, 4], band: [12.5, 1],
-};
 export const MIN_STYLE_SIZE = 0.75;
 
 /** sizeFor splits a size level as the plug-in does: Silo's own size from
@@ -34,21 +30,22 @@ export function sizeFor(level: number): { style: number; image: number } {
 
 const SPOTS = ["top-left", "left-edge", "bottom-left", "right-edge", "bottom-right"];
 
-
 /** Poster draws a 2:3 poster card with badges where Silo puts them, at the
- * size Silo would draw them (its 185-unit reference card, scaled). */
+ * size Silo would draw them (its 185-unit reference card, scaled). silo is
+ * how that Silo draws its own badges, when known; scores draws the ratings
+ * larger than Silo does, for a small card. */
 export function Poster({
-  badges, level = 1, preset = "classic", width = 210, title = "Preview", light = false, image, limits = true,
-}: { badges: PosterBadge[]; level?: number; preset?: string; width?: number; title?: string; light?: boolean; image?: string; limits?: boolean }) {
-  const [font, pad] = METRICS[preset] || METRICS.classic;
+  badges, level = 1, silo, width = 210, title = "Preview", light = false, image, limits = true, scores = 1,
+}: {
+  badges: PosterBadge[]; level?: number; silo?: SiloStyle; width?: number; title?: string; light?: boolean; image?: string; limits?: boolean; scores?: number;
+}) {
   // A picture that fails to load gets the drawn cover too.
   const [broken, setBroken] = useState("");
   useEffect(() => setBroken(""), [image]);
   const pic = image && broken !== image ? image : undefined;
   const { style, image: artScale } = sizeFor(level || 1);
   const unit = width / 185;
-  const boxH = (font + 2 * pad) * 1.6 * style * unit;
-  const fontPx = font * style * unit;
+  const boxH = imageHeight(silo) * style * unit;
   const by: Record<string, PosterBadge[]> = {};
   for (const b of badges) {
     // Silo draws a stored top-right badge on the right rail.
@@ -57,19 +54,27 @@ export function Poster({
     // A corner shows at most three badges and a rail four; Silo drops the rest.
     if (!limits || list.length < (spot.endsWith("-edge") ? 4 : 3)) list.push(b);
   }
+  // Silo's own badges: a rating with its score, and a value without an image.
+  const plate = (b: PosterBadge, spot: string) => {
+    const side = !onEdge(silo) ? undefined : spot === "right-edge" ? "right" : spot === "left-edge" ? "left" : undefined;
+    const { css, icon, mark } = plateFor(b.key, silo, unit * style * (b.score ? scores : 1), side);
+    const name = (b.score && !b.image && MARKS[b.key]) || b.text || b.key;
+    return (
+      <span key={b.key} className="pc-plate" style={css} title={b.score ? `${name} ${b.score}` : name}>
+        {b.score && b.image && <img src={b.image} alt={name} style={{ height: icon }} />}
+        {b.score && !b.image && mark && <span className="pc-mark" style={mark}>{name}</span>}
+        <span>{!b.score ? name : b.image || mark ? b.score : `${name} ${b.score}`}</span>
+      </span>
+    );
+  };
   const group = (spot: string) =>
     by[spot] ? (
-      <div className={"pc-group pc-" + spot} style={{ gap: Math.max(2, 3 * unit) }}>
-        {by[spot].map((b) => (
-          <span key={b.key} className={"pc-badge" + (b.chip ? " pc-chip" : "")} style={{ height: boxH * (b.chip ? 0.92 : 1), padding: b.chip ? `0 ${boxH * 0.28}px` : undefined }}>
-            {b.image ? (
-              <img src={b.image} alt={b.text || b.key} title={b.text || b.key} style={{ height: boxH * (b.chip ? 0.54 : b.rating ? 1 : artScale), maxWidth: width * 0.6 }} />
-            ) : (
-              <span className="pc-text" style={{ fontSize: fontPx, padding: `0 ${fontPx * 0.45}px`, height: boxH * 0.86 }}>{b.text || b.key}</span>
-            )}
-            {b.score && <span className="pc-score" style={{ fontSize: b.chip ? boxH * 0.58 : fontPx * 1.05, color: b.chip }}>{b.score}</span>}
+      <div className={"pc-group pc-" + spot + (onEdge(silo) && spot.endsWith("-edge") ? " tabs" : "")} style={{ gap: Math.max(2, 3 * unit) }}>
+        {by[spot].map((b) => (b.score || !b.image ? plate(b, spot) : (
+          <span key={b.key} className="pc-badge" style={{ height: boxH }}>
+            <img src={b.image} alt={b.text || b.key} title={b.text || b.key} style={{ height: boxH * artScale, maxWidth: width * 0.6 }} />
           </span>
-        ))}
+        )))}
       </div>
     ) : null;
   // Each side is one column, so a tall top-left stack pushes the edge
