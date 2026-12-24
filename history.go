@@ -227,7 +227,13 @@ type keptVersion struct {
 	Profile
 }
 
-const versionCols = `v.id, v.profile_id, v.name, v.pack_url, v.pack_name, v.data, v.saved_at, p.created_at`
+// The queries for a user's kept versions: all of a profile's, or one.
+const (
+	versionsSQL = `SELECT v.id, v.profile_id, v.name, v.pack_url, v.pack_name, v.data, v.saved_at, p.created_at
+		FROM profile_versions v JOIN profiles p ON p.id = v.profile_id WHERE v.profile_id = ? AND p.user_id = ?`
+	allVersionsSQL = versionsSQL + ` ORDER BY v.id DESC`
+	oneVersionSQL  = versionsSQL + ` AND v.id = ?`
+)
 
 func scanVersion(row interface{ Scan(...any) error }) (*keptVersion, error) {
 	var v keptVersion
@@ -248,8 +254,7 @@ func scanVersion(row interface{ Scan(...any) error }) (*keptVersion, error) {
 
 // ProfileVersions are a profile's earlier versions, newest first.
 func (s *Store) ProfileVersions(ctx context.Context, userID, profileID int64) ([]*keptVersion, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+versionCols+` FROM profile_versions v JOIN profiles p ON p.id = v.profile_id
-		WHERE v.profile_id = ? AND p.user_id = ? ORDER BY v.id DESC`, profileID, userID) // NOSONAR: built only from constants; values go in as ? parameters
+	rows, err := s.db.QueryContext(ctx, allVersionsSQL, profileID, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -267,8 +272,7 @@ func (s *Store) ProfileVersions(ctx context.Context, userID, profileID int64) ([
 
 // ProfileVersion is one earlier version of a profile, its images packed.
 func (s *Store) ProfileVersion(ctx context.Context, userID, profileID, version int64) (*keptVersion, error) {
-	return scanVersion(s.db.QueryRowContext(ctx, `SELECT `+versionCols+` FROM profile_versions v JOIN profiles p ON p.id = v.profile_id
-		WHERE v.id = ? AND v.profile_id = ? AND p.user_id = ?`, version, profileID, userID)) // NOSONAR: built only from constants; values go in as ? parameters
+	return scanVersion(s.db.QueryRowContext(ctx, oneVersionSQL, profileID, userID, version))
 }
 
 // unpackVersion puts a kept version's images back.
