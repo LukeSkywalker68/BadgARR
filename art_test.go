@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBadgeArtAndLook(t *testing.T) {
@@ -94,6 +95,48 @@ func TestBadgeArtAndLook(t *testing.T) {
 	_, m := h.do(c, "POST", "/api/mapping", `{"url":"`+h.pack.URL+`"}`, true)
 	if rows := m["rows"].([]any); len(rows) == 0 {
 		t.Fatal("no rows")
+	}
+}
+
+// A page asks for hundreds of badges at once. While as many are drawn as may
+// be at a time, the others wait their turn, and nothing else on the site does.
+func TestBadgeDrawingsTakeTurns(t *testing.T) {
+	h := newHarness(t)
+	img := wpPNG(40, 20, color.NRGBA{255, 255, 255, 255})
+	src := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(img) }))
+	t.Cleanup(src.Close)
+	get := func(path string) int {
+		resp, err := http.Get(h.srv.URL + path)
+		if err != nil {
+			return 0
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	badge := "/api/badge-art?u=" + url.QueryEscape(src.URL+"/4k.png")
+	if st := get(badge); st != 200 {
+		t.Fatalf("a badge: %d", st)
+	}
+
+	draws := h.app.art.draws
+	for range cap(draws) {
+		draws <- struct{}{}
+	}
+	next := make(chan int, 1)
+	go func() { next <- get(badge + "&shape=pill") }()
+	for what, path := range map[string]string{"a badge drawn before": badge, "another page": "/api/targets", "the health check": "/healthz"} {
+		if st := get(path); st != 200 {
+			t.Errorf("%s while badges are drawn: %d", what, st)
+		}
+	}
+	select {
+	case st := <-next:
+		t.Fatalf("a badge was drawn out of turn (%d)", st)
+	case <-time.After(50 * time.Millisecond):
+	}
+	<-draws
+	if st := <-next; st != 200 {
+		t.Errorf("a badge whose turn came: %d", st)
 	}
 }
 

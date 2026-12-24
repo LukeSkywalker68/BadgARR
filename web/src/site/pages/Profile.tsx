@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { errText } from "../../shared/api";
 import { Poster, type PosterBadge } from "../../shared/Poster";
 import { Icon } from "../../shared/icons";
@@ -11,7 +11,8 @@ import { useApply } from "../apply";
 import { posterLabel, usePosters } from "../posters";
 import { PosterStrip } from "../PosterStrip";
 import { BadgeLookPanel } from "../LookPanels";
-import { artSrc, fallback, isMade, plateOf, useArtRedraw } from "../art";
+import { ArtImg } from "../ArtImg";
+import { artSrc, isMade, plateOf, useArtRedraw } from "../art";
 import type { Made } from "../maker/MakeBadge";
 import type { ManyItem } from "../maker/MakeMany";
 import type { Design } from "../maker/draw";
@@ -65,7 +66,12 @@ const logoFor = (badge: string, name: string, tmdb?: string) =>
 export function ProfileEditor({ id }: { id: number }) {
   const { me, kit } = useApp();
   const { data, error } = useLoad<Loaded>(async () => {
-    const [prof, k] = await Promise.all([api.get<Profile>("/api/profiles/" + id), kit()]);
+    const [prof, k, lib] = await Promise.all([
+      api.get<Profile>("/api/profiles/" + id),
+      kit(),
+      // The values of the user's Silo libraries (plug-in 0.9.15 and later).
+      api.get<{ values: Record<string, LibraryValue[]> }>("/api/library").then((r) => r.values || {}, () => ({})),
+    ]);
     let pack: Pack | null = null, rows: MappingRow[] = [];
     if (prof.packUrl) {
       [pack, rows] = await Promise.all([
@@ -73,8 +79,6 @@ export function ProfileEditor({ id }: { id: number }) {
         api.post<{ rows: MappingRow[] }>("/api/mapping", { url: prof.packUrl }).then((m) => m.rows).catch(() => []),
       ]);
     }
-    // The values of the user's Silo libraries (plug-in 0.9.15 and later).
-    const lib = await api.get<{ values: Record<string, LibraryValue[]> }>("/api/library").then((r) => r.values || {}, () => ({}));
     return { prof, kit: withLibrary(k, lib, prof.data?.assignments), pack, rows, lib };
   }, [id, me.user]);
   if (!me.user) return <NeedUser what="edit profiles" />;
@@ -690,8 +694,8 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
             {list.map((t) => {
               const id = badge + "|" + t.key, cur = assigned[id];
               const sug = new Set(suggested[id] || []);
-              const good = choices.filter((c) => sug.has(c.imageURL)), rest = choices.filter((c) => !sug.has(c.imageURL));
-              const known = cur && !isMade(cur.imageURL) && !choices.some((c) => c.imageURL === cur.imageURL);
+              const fromPack = cur && choices.find((c) => c.imageURL === cur.imageURL);
+              const known = cur && !isMade(cur.imageURL) && !fromPack;
               const kl = badge === "studio" || badge === "network" ? kometaFind(badge, t.key) : null;
               const kometa = kl ? kometaURL(kl, "badge") : "";
               return (
@@ -705,16 +709,22 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
                     )}
                   </span>
                   <span className="vimg">
-                    {cur ? <img className="bimg" src={artSrc({ ...cur, plate: cur.plate || choices.find((c) => c.imageURL === cur.imageURL)?.plate }, look)} onError={fallback(cur.imageData || cur.imageURL)} alt={cur.name} /> : <span className="ttag" style={{ background: "#2a2233", color: "#d3cfd9" }}>{t.label || t.key}</span>}
+                    {cur ? <ArtImg a={{ ...cur, plate: cur.plate || fromPack?.plate }} look={look} /> : <span className="ttag" style={{ background: "#2a2233", color: "#d3cfd9" }}>{t.label || t.key}</span>}
                   </span>
-                  <select className="field" value={cur ? cur.imageURL : ""} onChange={(e) => onChange(id, e.target.value)} aria-label={"Badge for " + (t.label || t.key)}>
-                    <option value="">Silo's own text badge</option>
-                    {known && <option value={cur.imageURL}>{cur.name}</option>}
-                    {good.length > 0 && <optgroup label="Matches this value">{good.map((c, i) => <option key={i} value={c.imageURL}>{c.name}</option>)}</optgroup>}
-                    {made.length > 0 && <optgroup label="Made by you">{made.map((c, i) => <option key={i} value={c.imageURL}>{c.name}</option>)}</optgroup>}
-                    {rest.length > 0 && <optgroup label="Other badges in the pack">{rest.map((c, i) => <option key={i} value={c.imageURL}>{c.name}</option>)}</optgroup>}
-                    {kl && cur?.imageURL !== kometa && <optgroup label="Kometa's logo"><option value={kometa}>{kl.name} (Kometa)</option></optgroup>}
-                  </select>
+                  <BadgeMenu label={"Badge for " + (t.label || t.key)} value={cur?.imageURL || ""} name={fromPack?.name || cur?.name || ""} onPick={(url) => onChange(id, url)}>
+                    {() => {
+                      const good = choices.filter((c) => sug.has(c.imageURL)), rest = choices.filter((c) => !sug.has(c.imageURL));
+                      return (
+                        <>
+                          {known && <option value={cur.imageURL}>{cur.name}</option>}
+                          {good.length > 0 && <optgroup label="Matches this value">{good.map((c, i) => <option key={i} value={c.imageURL}>{c.name}</option>)}</optgroup>}
+                          {made.length > 0 && <optgroup label="Made by you">{made.map((c, i) => <option key={i} value={c.imageURL}>{c.name}</option>)}</optgroup>}
+                          {rest.length > 0 && <optgroup label="Other badges in the pack">{rest.map((c, i) => <option key={i} value={c.imageURL}>{c.name}</option>)}</optgroup>}
+                          {kl && cur?.imageURL !== kometa && <optgroup label="Kometa's logo"><option value={kometa}>{kl.name} (Kometa)</option></optgroup>}
+                        </>
+                      );
+                    }}
+                  </BadgeMenu>
                   <button className="btn ghost sm vmake" onClick={() => onMake(id, t)} title={(!cur ? "Make a badge for " : isMade(cur.imageURL) ? "Edit the badge made for " : "Edit this badge for ") + (t.label || t.key)}>
                     {cur ? "Edit" : "Make"}
                   </button>
@@ -750,6 +760,20 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
     </section>
   );
   return panels.length ? <>{panels}{others}{noLibrary}</> : <><div className="empty">No Silo value has a badge yet. Turn on <b>Show every Silo value</b> to pick some.</div>{others}{noLibrary}</>;
+}
+
+/** BadgeMenu picks the badge a value shows. Until it is used it lists only
+ * the one picked now: a big pack's hundreds of badges, in every row of a big
+ * profile, made the page slow. */
+function BadgeMenu({ label, value, name, onPick, children }: { label: string; value: string; name: string; onPick: (url: string) => void; children: () => ReactNode }) {
+  const [used, setUsed] = useState(false);
+  const use = () => setUsed(true);
+  return (
+    <select className="field" value={value} onPointerDown={use} onFocus={use} onChange={(e) => onPick(e.target.value)} aria-label={label}>
+      <option value="">Silo's own text badge</option>
+      {used ? children() : value && <option value={value}>{name}</option>}
+    </select>
+  );
 }
 
 /** OnInSilo turns a badge on or off in Silo, or leaves it to follow its images (auto names what that does). */

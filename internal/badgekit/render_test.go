@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -119,6 +120,35 @@ func mustRenderScale(t *testing.T, img image.Image, p *Plate, l Look, s float64)
 		t.Fatal(err)
 	}
 	return out
+}
+
+// A preview is the same picture as the file the plug-in uploads, only packed
+// quickly. That file stays packed as it is: Silo knows an image by its bytes
+// and keeps 256, so another packing would upload every synced badge again.
+func TestPreviewBadge(t *testing.T) {
+	plate := &Plate{Fill: "#80000000", Border: "#FFD500", Style: "bordered"}
+	look := Look{Standard: true, Plate: "pack", Shape: "pill"}
+	for name, src := range map[string]image.Image{"bare logo": bareLogo(), "own plate": platedBadge()} {
+		file := mustRender(t, src, plate, look)
+		preview, err := PreviewBadge(pngOf(t, src), plate, look)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		drawn := decode(t, file)
+		if !reflect.DeepEqual(drawn, decode(t, preview)) {
+			t.Errorf("%s: the preview is another picture than the one Silo gets", name)
+		}
+		var again bytes.Buffer
+		if err := (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&again, drawn); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(file, again.Bytes()) {
+			t.Errorf("%s: the file for Silo is no longer packed the same way", name)
+		}
+	}
+	if _, err := PreviewBadge([]byte("no picture"), plate, look); err == nil {
+		t.Error("a preview of something that is no picture")
+	}
 }
 
 func TestParseColorAndLook(t *testing.T) {

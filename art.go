@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"io"
 	"net/http"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -19,8 +20,8 @@ import (
 	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
 )
 
-// Badge art for the pages: a badge image drawn the way the plug-in uploads
-// it (badgekit.RenderBadge), so previews show what Silo will show.
+// Badge art for the pages: a badge image drawn the way the plug-in draws
+// it for Silo (badgekit.PreviewBadge), so previews show what Silo will show.
 //
 //	GET /api/badge-art?u=<image URL>&f=<fill>&b=<border>&s=<tag style>
 //	                  &plate=<pack|glass|…>&border=<pack|…>&shape=<rounded|…>
@@ -42,6 +43,10 @@ type artCache struct {
 	bytes int
 	// inflight shares one render between requests for the same badge.
 	inflight map[string]*artCall
+	// draws holds as many drawings as run at a time. A page can ask for
+	// hundreds of badges at once: drawn all together, they would keep the
+	// rest of the site waiting until the last one is done.
+	draws chan struct{}
 }
 
 type artCall struct {
@@ -51,7 +56,18 @@ type artCall struct {
 }
 
 func newArtCache() *artCache {
-	return &artCache{m: map[string][]byte{}, inflight: map[string]*artCall{}}
+	return &artCache{
+		m: map[string][]byte{}, inflight: map[string]*artCall{},
+		// One processor stays free for everything else, where there are two.
+		draws: make(chan struct{}, max(1, runtime.GOMAXPROCS(0)-1)),
+	}
+}
+
+// draw is a badge's preview, drawn when its turn comes.
+func (c *artCache) draw(raw []byte, plate *badgekit.Plate, look badgekit.Look) ([]byte, error) {
+	c.draws <- struct{}{}
+	defer func() { <-c.draws }()
+	return badgekit.PreviewBadge(raw, plate, look)
 }
 
 func (c *artCache) get(key string, render func() ([]byte, error)) ([]byte, error) {
@@ -114,7 +130,7 @@ func (a *App) badgeArt(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
-		return badgekit.RenderBadge(raw, plate, look, 1)
+		return a.art.draw(raw, plate, look)
 	})
 	if errors.Is(err, errArtBusy) {
 		writeError(w, http.StatusTooManyRequests, err)
@@ -149,7 +165,7 @@ func madePNG(uri string) ([]byte, bool) {
 	return data, true
 }
 
-// POST /api/badge-art: a made badge drawn the way the plug-in uploads it.
+// POST /api/badge-art: a made badge drawn the way the plug-in draws it.
 func (a *App) madeArt(w http.ResponseWriter, r *http.Request, u *User) {
 	var in struct {
 		Image string          `json:"image"`
@@ -188,7 +204,7 @@ func (a *App) madeArt(w http.ResponseWriter, r *http.Request, u *User) {
 		if !a.artLimit.Allow(ip) {
 			return nil, errArtBusy
 		}
-		return badgekit.RenderBadge(raw, in.Plate, look, 1)
+		return a.art.draw(raw, in.Plate, look)
 	})
 	if errors.Is(err, errArtBusy) {
 		writeError(w, http.StatusTooManyRequests, err)

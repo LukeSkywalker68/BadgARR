@@ -23,6 +23,11 @@ type Fetcher struct {
 
 var errPrivate = errors.New("that address is on a private network")
 
+// hostConnections is the most connections to one host. A pack's images all
+// come from one: these few are used again and again, instead of a new one
+// for every badge of a page.
+const hostConnections = 16
+
 func NewFetcher(allowPrivate bool) *Fetcher {
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	if !allowPrivate {
@@ -43,6 +48,8 @@ func NewFetcher(allowPrivate bool) *Fetcher {
 		TLSHandshakeTimeout:   10 * time.Second,
 		ResponseHeaderTimeout: 20 * time.Second,
 		MaxIdleConns:          20,
+		MaxConnsPerHost:       hostConnections,
+		MaxIdleConnsPerHost:   hostConnections,
 		IdleConnTimeout:       60 * time.Second,
 	}
 	return &Fetcher{client: &http.Client{

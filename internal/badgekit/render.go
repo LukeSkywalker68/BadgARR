@@ -104,10 +104,25 @@ func ParseColor(s string) (color.NRGBA, bool) {
 	return color.NRGBA{}, false
 }
 
-// RenderBadge draws one badge image the standard way and answers a PNG.
-// scale (0.4 to 1, 0 means 1) shrinks the badge inside the same canvas
-// height, for badge sizes below Silo's own minimum.
+// RenderBadge draws one badge image the standard way and answers the PNG the
+// plug-in uploads. scale (0.4 to 1, 0 means 1) shrinks the badge inside the
+// same canvas height, for badge sizes below Silo's own minimum.
+//
+// Silo knows an image by its bytes and keeps 256. Packed any other way, the
+// same badges would be new images to it: every synced profile would be
+// uploaded again, next to the images it has. So the packing stays as it is.
 func RenderBadge(data []byte, plate *Plate, look Look, scale float64) ([]byte, error) {
+	return renderBadge(data, plate, look, scale, png.BestCompression)
+}
+
+// PreviewBadge draws the same picture for BadgARR's own pages, packed
+// quickly: RenderBadge takes about twelve times as long, for a file a
+// seventh smaller.
+func PreviewBadge(data []byte, plate *Plate, look Look) ([]byte, error) {
+	return renderBadge(data, plate, look, 1, png.BestSpeed)
+}
+
+func renderBadge(data []byte, plate *Plate, look Look, scale float64, packing png.CompressionLevel) ([]byte, error) {
 	src, _, err := DecodeImage(data)
 	if err != nil {
 		return nil, fmt.Errorf("not a usable PNG, JPEG or WebP image: %w", err)
@@ -129,7 +144,7 @@ func RenderBadge(data []byte, plate *Plate, look Look, scale float64) ([]byte, e
 		out = shrink(out, scale)
 	}
 	var buf bytes.Buffer
-	if err := (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&buf, out); err != nil {
+	if err := (&png.Encoder{CompressionLevel: packing}).Encode(&buf, out); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
