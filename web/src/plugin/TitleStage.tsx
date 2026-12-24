@@ -37,7 +37,8 @@ function useAppPictures(title: Title) {
   useEffect(() => {
     if (!want) return;
     let live = true;
-    api.get<AppPictures>("api/app-pictures/" + encodeURIComponent(title.id)).then(
+    // As a number: whatever an answer says, the address stays this one.
+    api.get<AppPictures>("api/app-pictures/" + Number(title.id)).then(
       (pics) => live && setGot({ id: title.id, pics }),
       (e) => live && setGot({ id: title.id, err: errText(e) }),
     );
