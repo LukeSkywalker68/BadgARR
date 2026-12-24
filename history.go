@@ -254,7 +254,7 @@ func scanVersion(row interface{ Scan(...any) error }) (*keptVersion, error) {
 
 // ProfileVersions are a profile's earlier versions, newest first.
 func (s *Store) ProfileVersions(ctx context.Context, userID, profileID int64) ([]*keptVersion, error) {
-	rows, err := s.db.QueryContext(ctx, allVersionsSQL, profileID, userID)
+	rows, err := s.db.QueryContext(ctx, allVersionsSQL, profileID, userID) // NOSONAR: built only from constants; values go in as ? parameters
 	if err != nil {
 		return nil, err
 	}
@@ -272,7 +272,7 @@ func (s *Store) ProfileVersions(ctx context.Context, userID, profileID int64) ([
 
 // ProfileVersion is one earlier version of a profile, its images packed.
 func (s *Store) ProfileVersion(ctx context.Context, userID, profileID, version int64) (*keptVersion, error) {
-	return scanVersion(s.db.QueryRowContext(ctx, oneVersionSQL, profileID, userID, version))
+	return scanVersion(s.db.QueryRowContext(ctx, oneVersionSQL, profileID, userID, version)) // NOSONAR: built only from constants; values go in as ? parameters
 }
 
 // unpackVersion puts a kept version's images back.
