@@ -524,6 +524,13 @@ your own profile's badges. **Low scores** shows a title that was not liked, with
   add-on then runs only there. Without it, it runs on every website and starts only where a page
   turns out to be Silo. The add-on loads the age rating marks from BadgARR's own address, so
   BadgARR must be reachable from that browser.
+- **Christmas** (off by default): a string of lights, falling snow, a red and green glow and red
+  buttons on every page of Silo's web player. Turn on **Lights and snow in Silo's web player**, pick
+  the first and last day (1 December to 6 January to start with) and save; reload Silo to see it. It
+  comes back each year between those days. It goes away while a video plays, and stands still for
+  people who ask their device for less motion. Everyone who opens Silo through BadgARR's Silo address
+  sees what an admin saved; the add-on shows your own choice. Silo's phone, Mac and TV apps draw their
+  own pages, so they don't show it.
 - **Silo's apps** (off by default): badges and scores on title pages in Silo's own iPhone, iPad,
   Mac, Android, Apple TV, Android TV and Roku apps. BadgARR draws them below the title's logo and
   hands the app that picture; nothing in Silo changes.

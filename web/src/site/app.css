@@ -732,6 +732,9 @@ button.url:hover svg { opacity: 1; }
 .ri-dim { opacity: .5; }
 .ri-look { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; font-size: 13.5px; color: var(--muted); }
 .ri-look .seg button { height: 32px; padding: 0 12px; font-size: 13px; }
+.xmas-days { display: flex; flex-wrap: wrap; gap: 10px 26px; margin-bottom: 12px; }
+.xmas-day { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--muted); }
+.xmas-day .field { width: auto; height: 34px; font-size: 13px; }
 .ab-group { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
 .ab-group .pill { height: 30px; font-size: 12.5px; }
 .ab-group .pill:disabled { opacity: .45; text-decoration: line-through; }

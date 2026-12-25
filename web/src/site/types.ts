@@ -116,6 +116,8 @@ export type RatingIcons = {
   ageBoard?: string;
   /** addonSites: the Silo addresses BadgARR's add-on runs on; every site when empty. */
   addonSites?: string[];
+  /** christmas: lights and snow on Silo's web player, each year from christmasFrom to christmasTo ("12-01"), both included. */
+  christmas?: boolean; christmasFrom?: string; christmasTo?: string;
   /** app: badges and scores below the title's logo in Silo's own apps, through BadgARR's Silo proxy; appBadges: which ones. */
   app?: boolean; appBadges?: string[];
   posters: boolean; positions: Record<string, string>; drawn: Record<string, string>;

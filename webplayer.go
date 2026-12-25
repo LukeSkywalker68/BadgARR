@@ -15,6 +15,12 @@ import (
 //go:embed webplayer/webplayer.js
 var webPlayerJS string
 
+// christmasJS puts lights, snow and red buttons on Silo's web player between
+// two days of the year (webplayer/christmas.js).
+//
+//go:embed webplayer/christmas.js
+var christmasJS string
+
 // Roger Ebert's icons, up from 3 stars of 4 and down below. Official: a
 // solid gold thumb, in rogerebert.com's gold, on a black badge with a gold
 // ring (its own outline thumb was too thin to see at icon size).
@@ -102,5 +108,10 @@ func webPlayerCall(ri RatingIcons, settings, onSilo, marksBase string, proxied b
 		}
 	}
 	b, _ := json.Marshal(opts)
-	return "(" + strings.TrimSpace(webPlayerJS) + ")(" + settings + ", " + onSilo + ", " + string(b) + ");\n"
+	call := "(" + strings.TrimSpace(webPlayerJS) + ")(" + settings + ", " + onSilo + ", " + string(b) + ");\n"
+	if ri.Christmas {
+		days, _ := json.Marshal(map[string]string{"from": ri.ChristmasFrom, "to": ri.ChristmasTo})
+		call += "(" + strings.TrimSpace(christmasJS) + ")(" + onSilo + ", " + string(days) + ");\n"
+	}
+	return call
 }

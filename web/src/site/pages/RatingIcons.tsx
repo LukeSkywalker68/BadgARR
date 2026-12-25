@@ -5,6 +5,7 @@ import { errText } from "../../shared/api";
 import { api, useApp, useLoad } from "../state";
 import { NeedUser } from "../App";
 import { AppBadges } from "./AppBadges";
+import { Christmas } from "./Christmas";
 import { usePosters } from "../posters";
 import { svgToPng } from "../svg";
 import { useOwnProfile, WebPreview } from "../samplePreviews";
@@ -242,6 +243,8 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
               </>
             )}
           </section>
+
+          <Christmas ri={ri} state={state} change={change} />
 
           <AppBadges ri={ri} state={state} change={change} />
 

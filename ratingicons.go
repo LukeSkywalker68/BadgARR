@@ -111,6 +111,13 @@ type RatingIcons struct {
 	// a page shows itself to be Silo.
 	AddonSites []string `json:"addonSites,omitempty"`
 
+	// Christmas puts lights, snow and red buttons on Silo's web player
+	// (webplayer/christmas.js) from one day of the year to another ("12-01",
+	// "01-06"), both included; off by default.
+	Christmas     bool   `json:"christmas"`
+	ChristmasFrom string `json:"christmasFrom"`
+	ChristmasTo   string `json:"christmasTo"`
+
 	// App puts badges and scores below the title's logo in Silo's own apps,
 	// through the Silo proxy (applogo.go); off by default. AppBadges are the
 	// ones to show (appbadges.go), in the order the apps show them.
@@ -147,10 +154,28 @@ func defaultRatingIcons() RatingIcons {
 		Scale: 1.5, Modes: modes, Scales: map[string]float64{},
 		CertifiedFreshAt: 75, VerifiedHotAt: 90, MustSeeAt: 81, Top250Style: "icon", Look: "row", TitleBadges: "on", BadgeSize: 1, ChipSize: 1,
 		PopularRank: true, StreamingRank: true, VotedRank: true, MetaColors: true,
-		AgeBoard:  defaultAgeBoard,
+		AgeBoard:      defaultAgeBoard,
+		ChristmasFrom: christmasFrom, ChristmasTo: christmasTo,
 		AppBadges: defaultAppBadges(),
 		Positions: map[string]string{}, Drawn: map[string]string{},
 	}
+}
+
+// The days the Christmas look starts and ends when none are chosen.
+const (
+	christmasFrom = "12-01"
+	christmasTo   = "01-06"
+)
+
+// dayOfYear checks a day like "12-01"; "" is def. 29 February is one.
+func dayOfYear(v, def string) (string, error) {
+	if v == "" {
+		return def, nil
+	}
+	if d, err := time.Parse(time.DateOnly, "2024-"+v); err != nil || d.Format("01-02") != v {
+		return "", fmt.Errorf("%q is not a day of the year, like 12-01", v)
+	}
+	return v, nil
 }
 
 // roundTo rounds v to a multiple of step, kept to two decimals so the
@@ -271,6 +296,12 @@ func (ri *RatingIcons) check() error {
 		return err
 	}
 	ri.AddonSites = sites
+	if ri.ChristmasFrom, err = dayOfYear(ri.ChristmasFrom, christmasFrom); err != nil {
+		return err
+	}
+	if ri.ChristmasTo, err = dayOfYear(ri.ChristmasTo, christmasTo); err != nil {
+		return err
+	}
 	if ri.AppBadges, err = checkAppBadges(ri.AppBadges); err != nil {
 		return err
 	}
