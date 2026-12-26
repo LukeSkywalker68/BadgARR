@@ -88,7 +88,7 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string, limit int64) ([]byte, 
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "Badgarr (+https://github.com/LukeSkywalker68/BadgARR)")
+	req.Header.Set("User-Agent", "BadgARR/"+version)
 	resp, err := f.client.Do(req)
 	if err != nil {
 		if errors.Is(err, errPrivate) {

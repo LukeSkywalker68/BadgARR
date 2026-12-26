@@ -12,6 +12,17 @@ import (
 	"time"
 )
 
+// A download says it is BadgARR and which version, and nothing about who
+// made or runs it.
+func TestDownloadsName(t *testing.T) {
+	var name string
+	site := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { name = r.UserAgent() }))
+	defer site.Close()
+	if _, err := NewFetcher(true).Get(t.Context(), site.URL, 1<<10); err != nil || name != "BadgARR/"+version {
+		t.Errorf("sent %q (%v)", name, err)
+	}
+}
+
 // Downloads from one host share a few connections, and a host that does not
 // answer keeps no other waiting.
 func TestDownloadsShareConnections(t *testing.T) {
