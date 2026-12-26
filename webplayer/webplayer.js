@@ -1295,11 +1295,14 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   function askPages(data, tv, list) {
     var id = data.imdbId;
     if (!PAGES || pages[id] || !/^tt\d{5,10}$/.test(id) || /season|episode/.test(data.kind)) return;
-    pages[id] = {};
-    var ebert = list.some(function (e) {
-      return e.source === "rogerebert";
+    var want = [];
+    list.forEach(function (e) {
+      var site = { rt_critic: "rt", rt_audience: "rt", metacritic: "metacritic", rogerebert: "ebert" }[e.source];
+      if (site && want.indexOf(site) < 0) want.push(site);
     });
-    fetch(PAGES + "?imdb=" + id + (ebert ? "&ebert=" + (tv ? "show" : "movie") : ""))
+    if (!want.length) return;
+    pages[id] = {};
+    fetch(PAGES + "?imdb=" + id + "&kind=" + (tv ? "show" : "movie") + "&want=" + want.join(","))
       .then(function (res) {
         return res.ok ? res.json() : null;
       })

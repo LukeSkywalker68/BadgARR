@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,7 +10,9 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -17,11 +20,11 @@ import (
 // Review pages: a title's own pages on Rotten Tomatoes, Metacritic and
 // RogerEbert.com, for the links on the web player's Reception look. None of
 // them has an address by IMDb ID, and guessed page names open the wrong
-// title for remakes, so they come from Wikidata, which lists them by IMDb ID
-// (public domain data, no key). BadgARR asks once per title and keeps the
-// answer in memory. Wikidata has few of Roger Ebert's reviews; MDBList names
-// the others (ebertreviews.go). A title without a page keeps the link to the
-// site's search.
+// title for remakes, so they come from MDBList, which names the pages its
+// scores are from (mdblistpages.go), and, where it names none, from Wikidata,
+// which lists them by IMDb ID (public domain data, no key). BadgARR asks
+// Wikidata once per title and keeps the answer in memory. A title without a
+// page keeps the link to the site's search.
 
 const (
 	pagesFor     = 30 * 24 * time.Hour
@@ -33,18 +36,71 @@ const (
 // wikidataAPI is Wikidata's query service (a var for tests).
 var wikidataAPI = "https://query.wikidata.org/sparql"
 
-// The page names Wikidata has (P1258 and P1712; P6932 is ebertReview): only
-// these shapes go in a link.
+// The page names Wikidata (P1258, P1712 and P6932) and MDBList have: only
+// these shapes go in a link. MDBList's are paths ("/m/heat_1995"), without
+// the kind for Metacritic ("/heat").
 var (
-	rtPage         = regexp.MustCompile(`^(?:m|tv)/[A-Za-z0-9_-]{1,150}$`)
-	metacriticPage = regexp.MustCompile(`^(?:movie|tv)/[a-z0-9!+_-]{1,150}$`)
+	rtPage         = regexp.MustCompile(`^(?:https?://(?:www\.)?rottentomatoes\.com)?/?((?:m|tv)/[A-Za-z0-9_-]{1,150})/?$`)
+	metacriticPage = regexp.MustCompile(`^(?:https?://(?:www\.)?metacritic\.com)?/?(?:(movie|tv)/)?([a-z0-9!+_-]{1,150})/?$`)
+	ebertReview    = regexp.MustCompile(`^(?:https?://(?:www\.)?rogerebert\.com)?/?(?:reviews/)?([A-Za-z0-9][A-Za-z0-9._~-]{1,200})/?$`)
 )
+
+// rtURL is the address of a named Rotten Tomatoes page, "" when the name is
+// none.
+func rtURL(name string) string {
+	m := rtPage.FindStringSubmatch(name)
+	if m == nil {
+		return ""
+	}
+	return "https://www.rottentomatoes.com/" + m[1]
+}
+
+// metacriticURL is the address of a named Metacritic page; kind (movie or
+// show) is for a name without its own, "" when there must be one.
+func metacriticURL(name, kind string) string {
+	m := metacriticPage.FindStringSubmatch(name)
+	if m == nil || m[2] == "movie" || m[2] == "tv" {
+		return ""
+	}
+	part := m[1]
+	if part == "" {
+		part = map[string]string{"movie": "movie", "show": "tv"}[kind]
+	}
+	if part == "" {
+		return ""
+	}
+	return "https://www.metacritic.com/" + part + "/" + m[2] + "/"
+}
+
+// ebertURL is the address of a named review by Roger Ebert, "" when the name
+// is none.
+func ebertURL(name string) string {
+	m := ebertReview.FindStringSubmatch(name)
+	if m == nil || m[1] == "reviews" {
+		return ""
+	}
+	return "https://www.rogerebert.com/reviews/" + m[1]
+}
 
 // reviewPages are a title's pages; "" where there is none.
 type reviewPages struct {
 	RT         string `json:"rt,omitempty"`
 	Metacritic string `json:"metacritic,omitempty"`
 	Ebert      string `json:"ebert,omitempty"`
+}
+
+// or fills the pages p lacks from others.
+func (p reviewPages) or(others reviewPages) reviewPages {
+	return reviewPages{cmp.Or(p.RT, others.RT), cmp.Or(p.Metacritic, others.Metacritic), cmp.Or(p.Ebert, others.Ebert)}
+}
+
+// lacks says whether one of the sites asked for has no page.
+func (p reviewPages) lacks(sites []string) bool {
+	have := map[string]string{"rt": p.RT, "metacritic": p.Metacritic, "ebert": p.Ebert}
+	return slices.ContainsFunc(sites, func(site string) bool {
+		page, known := have[site]
+		return known && page == ""
+	})
 }
 
 type keptPages struct {
@@ -138,22 +194,14 @@ func (p *pageLookup) ask(ctx context.Context, imdb string) (pages reviewPages, w
 		return pages, 0, errors.New("its answer could not be read")
 	}
 	for _, b := range out.Results.Bindings {
-		if pages.RT == "" && rtPage.MatchString(b.RT.Value) {
-			pages.RT = "https://www.rottentomatoes.com/" + b.RT.Value
-		}
-		if pages.Metacritic == "" && metacriticPage.MatchString(b.MC.Value) {
-			pages.Metacritic = "https://www.metacritic.com/" + b.MC.Value + "/"
-		}
-		if pages.Ebert == "" {
-			pages.Ebert = ebertURL(b.RE.Value)
-		}
+		pages = pages.or(reviewPages{rtURL(b.RT.Value), metacriticURL(b.MC.Value, ""), ebertURL(b.RE.Value)})
 	}
 	return pages, 0, nil
 }
 
-// GET /__badgarr/pages.json?imdb=tt…&ebert=movie (proxy): a title's review
-// pages, for the Reception look. ebert is the title's kind, movie or show,
-// when it has a Roger Ebert score.
+// GET /__badgarr/pages.json?imdb=tt…&kind=movie&want=rt,metacritic,ebert
+// (proxy): a title's review pages, for the Reception look. kind is movie or
+// show; want names the sites the title has a score from.
 func (a *App) proxyPages(w http.ResponseWriter, r *http.Request) {
 	imdb := r.URL.Query().Get("imdb")
 	if !imdbIDPattern.MatchString(imdb) {
@@ -169,17 +217,27 @@ func (a *App) proxyPages(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, reviewPages{})
 		return
 	}
-	pages, sure := a.pages.lookup(r.Context(), imdb), true
-	if kind := r.URL.Query().Get("ebert"); kind == "movie" || kind == "show" {
-		if x := a.ratingsLookup(r.Context()); x != nil {
-			page, ok := x.keptReview(r.Context(), kind, imdb)
-			if !ok && pages.Ebert == "" {
-				page, sure = x.askReview(r.Context(), kind, imdb)
-			}
-			if page != "" {
-				pages.Ebert = page
-			}
-		}
+	want := []string{"rt", "metacritic"}
+	if sites := r.URL.Query().Get("want"); sites != "" {
+		want = strings.Split(sites, ",")
+	}
+	var x *extraRatings
+	kind := r.URL.Query().Get("kind")
+	if kind == "movie" || kind == "show" {
+		x = a.ratingsLookup(r.Context())
+	}
+	var pages reviewPages
+	sure, named := true, false
+	if x != nil {
+		pages, named = x.namedPages(r.Context(), kind, imdb)
+	}
+	if pages.lacks(want) {
+		pages = pages.or(a.pages.lookup(r.Context(), imdb))
+	}
+	if x != nil && !named && pages.lacks(want) {
+		var asked reviewPages
+		asked, sure = x.askPages(r.Context(), kind, imdb)
+		pages = asked.or(pages)
 	}
 	keep := "no-store"
 	if sure && pages != (reviewPages{}) {

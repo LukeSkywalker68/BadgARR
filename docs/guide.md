@@ -503,8 +503,8 @@ your own profile's badges. **Low scores** shows a title that was not liked, with
   opened through BadgARR's Silo proxy. BadgARR asks for the charts twice a day (12 of MDBList's
   1,000 free requests).
 - **Links**: with Reception, clicking a score opens the title on that review site in a new tab.
-  Through BadgARR's Silo proxy, Rotten Tomatoes and Metacritic open the title's own page too, when
-  Wikidata lists it, and Roger Ebert opens the review itself, as MDBList or Wikidata names it.
+  Through BadgARR's Silo proxy, Rotten Tomatoes and Metacritic open the title's own page too, and
+  Roger Ebert opens the review itself, as MDBList (if connected) or Wikidata names them.
   Without a page, and for JustWatch, the link opens the site's search.
 
 ![A movie in Silo with its badges and the Reception look](images/silo-movie.jpg)

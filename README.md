@@ -671,10 +671,10 @@ BadgARR sends nothing to its developers. What it does contact:
   drawn logos and those settings stay in memory only, and the sign-in is not kept.
 - **MDBList**, only if you connect it: the IMDb or TMDB IDs of titles your Silo asks
   scores for, its popularity, streaming and most voted charts for the Reception look, and there the IMDb ID of
-  an opened title with a Roger Ebert score, for the address of the review (at most 100 a day).
+  an opened title whose pages on Rotten Tomatoes, Metacritic or RogerEbert.com are not known yet (at most 100 a day).
   **Trakt**, only if you also connect it: the same IDs.
 - **Wikidata**, only with the Reception look and BadgARR's Silo proxy: the IMDb ID of a title whose
-  page is opened, once, for its page on Rotten Tomatoes, Metacritic and RogerEbert.com.
+  page is opened, once, for its page on Rotten Tomatoes, Metacritic and RogerEbert.com where MDBList names none.
 - **Metacritic and MDBList**, from your browser: the Must-See and Must-Watch badges and MDBList's
   and JustWatch's icons (both from MDBList), where the Reception look or a preview shows them. The request does not say which page asked.
   The review sites learn of a title only when you click its score.

@@ -96,9 +96,9 @@ type extraRatings struct {
 	chartsMu sync.Mutex
 	charts   map[string]*chartCache // rankcharts.go
 
-	reviewMu   sync.Mutex // ebertreviews.go
-	reviewDay  string     // the day (UTC) reviewAsks counts
-	reviewAsks int
+	pagesMu   sync.Mutex // mdblistpages.go
+	pagesDay  string     // the day (UTC) pagesAsks counts
+	pagesAsks int
 }
 
 func newExtraRatings(cfg *Config, store *Store) *extraRatings {
@@ -320,6 +320,7 @@ func (x *extraRatings) mdblist(ctx context.Context, kind, provider string, ids [
 			continue
 		}
 		src := map[string]badgekit.RatingScore{}
+		var pages reviewPages
 		for _, r := range it.Ratings {
 			id, wanted := mdblistSources[strings.ToLower(strings.TrimSpace(r.Source))]
 			if !wanted {
@@ -335,9 +336,10 @@ func (x *extraRatings) mdblist(ctx context.Context, kind, provider string, ids [
 				}
 				src[id] = rs
 			}
-			if id == "rogerebert" {
-				x.noteReview(ctx, kind, it.IDs.IMDb, r.URL)
-			}
+			pages = pages.or(pageNamed(id, kind, r.URL))
+		}
+		if pages != (reviewPages{}) && imdbIDPattern.MatchString(it.IDs.IMDb) {
+			x.keepPages(ctx, kind, it.IDs.IMDb, pages)
 		}
 		out[id] = src
 	}
