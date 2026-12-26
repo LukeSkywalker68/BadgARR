@@ -111,9 +111,13 @@ type RatingIcons struct {
 	// a page shows itself to be Silo.
 	AddonSites []string `json:"addonSites,omitempty"`
 
-	// Christmas puts lights, snow and red buttons on Silo's web player
-	// (webplayer/christmas.js) from one day of the year to another ("12-01",
-	// "01-06"), both included; off by default.
+	// BigPoster shows the poster on the web player's movie pages larger, up to
+	// 320 pixels wide instead of Silo's 220; off by default.
+	BigPoster bool `json:"bigPoster"`
+
+	// Christmas puts lights, snow and red buttons on Silo's web player, and
+	// snow and a Santa hat on Play (webplayer/christmas.js), from one day of
+	// the year to another ("12-01", "01-06"), both included; off by default.
 	Christmas     bool   `json:"christmas"`
 	ChristmasFrom string `json:"christmasFrom"`
 	ChristmasTo   string `json:"christmasTo"`

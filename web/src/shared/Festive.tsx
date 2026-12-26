@@ -44,3 +44,20 @@ export function Festive({ w, h, top }: { w: number; h: number; top: number }) {
     </svg>
   );
 }
+
+/** PlayHat is the snow and the Santa hat on the preview's Play button, which it fills. */
+export function PlayHat() {
+  return (
+    <>
+      <svg className="scr-snow" viewBox="0 0 97 43" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M3.6 9.5L6.2 4.3L10.5 0.0L16.3 -1.8L22.2 -2.2L27.6 -2.3L33.1 -2.2L38.5 -1.7L44.0 -1.1L49.4 -0.9L54.8 -1.5L60.3 -2.4L65.7 -3.1L71.2 -3.1L76.8 -2.7L82.7 -1.3L87.9 1.6L91.7 6.1L93.4 9.5L93.4 9.5L89.1 6.2L84.8 3.4L79.9 1.8L74.8 1.3L69.4 1.3L63.9 1.3L58.5 1.6L53.0 2.8L47.6 2.7L42.2 1.6L36.7 1.3L31.3 1.3L25.8 1.3L20.4 1.3L15.4 2.2L11.0 4.8L6.6 7.3L3.6 9.5z" fill="#fff" />
+      </svg>
+      <svg className="scr-hat" viewBox="0 0 50 34" aria-hidden="true">
+        <path d="M6 25C8 12 17 3.5 27 4c8.5.4 14 6 16.5 13.5-3.5-3.3-6.5-4.3-9.5-3.8 1.8 3.4 2.4 7 2 11.3z" fill="#d8352f" />
+        <path d="M34 13.7c-3.2-3.6-7.2-5-11.5-4.7 5 .9 8.3 3.3 9.6 7.3.9 2.9.9 5.8.4 8.7h3.5c.4-4.3-.2-7.9-2-11.3z" fill="#a9211d" />
+        <rect x="2.5" y="22.5" width="37.5" height="9" rx="4.5" fill="#fff" />
+        <circle cx="44" cy="19.5" r="4.7" fill="#fff" />
+      </svg>
+    </>
+  );
+}

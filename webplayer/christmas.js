@@ -1,10 +1,11 @@
 // Christmas in Silo's web player (MIT): a string of lights along the top,
-// falling snow, a red and green glow in the corners and red buttons, between
-// two days of the year chosen on BadgARR's Rating Icons page.
+// falling snow, a red and green glow in the corners, red buttons, and snow and
+// a Santa hat on a title's Play button, between two days of the year chosen on
+// BadgARR's Rating Icons page.
 //
-// Everything is drawn on one layer over the page that takes no clicks. It is
-// below Silo's dialogs and its video player (z-index 50), and it goes away
-// while a video plays. The snow is drawn 30 times a second, and not at all
+// All but the snow and hat on Play is drawn on one layer over the page that
+// takes no clicks. It is below Silo's dialogs and its video player (z-index
+// 50), and it goes away while a video plays. The snow is drawn 30 times a second, and not at all
 // in a hidden tab; for people who ask for less motion it stands still.
 //
 // Called as badgarrChristmas(onSilo, OPTS): onSilo says the page is known to
@@ -24,6 +25,7 @@ function badgarrChristmas(onSilo, OPTS) {
   var flakes = [];
   var frame = 0;
   var last = 0;
+  var hat = null; // the box with the snow and the hat on Play
   var seed = (Date.now() % 2147483646) + 1;
 
   // chance is a number from 0 to 1, for where a flake falls.
@@ -71,7 +73,10 @@ function badgarrChristmas(onSilo, OPTS) {
       "#" + ID + " .bulbs{animation:" + ID + "-twinkle 3.2s ease-in-out infinite;}",
       "@keyframes " + ID + "-twinkle{50%{opacity:.4;}}",
       "@media (prefers-reduced-motion:reduce){#" + ID + " .bulbs{animation:none;}}",
-      "@media print{#" + ID + "{display:none;}}",
+      "#" + ID + "-hat{position:absolute;z-index:1;pointer-events:none;}",
+      "#" + ID + "-hat svg{position:absolute;overflow:visible;}",
+      "[" + MARK + "-row]{position:relative;}",
+      "@media print{#" + ID + ",#" + ID + "-hat{display:none;}}",
       // Silo's own accent tokens, in a red its labels read on. High contrast
       // keeps its own marks and gets lighter reds.
       here + "{--primary:#d63a34;--primary-foreground:#fff;--primary-hover:#c33631;--sidebar-primary:#d63a34;--sidebar-primary-foreground:#fff;" +
@@ -125,6 +130,88 @@ function badgarrChristmas(onSilo, OPTS) {
       });
     }
     shape(wire, "path", { d: path, fill: "none", stroke: "#2f6b52", "stroke-width": 1.6 });
+  }
+
+  // ------------------------------------------------------------------ Play --
+  // snowOn is the outline of snow lying on a pill w by h: along its top edge,
+  // a little way down its round ends, thin at both sides.
+  function snowOn(w, h) {
+    var r = h / 2;
+    var bend = 0.98; // how far down the ends, as an angle
+    var arc = r * bend;
+    var long = 2 * arc + w - 2 * r;
+    var steps = Math.round(long / 1.8);
+    var over = [];
+    var under = [];
+    for (var i = 0; i <= steps; i++) {
+      var s = (long * i) / steps;
+      // The point on the edge, and the way up from it.
+      var a = s < arc ? s / r - bend : s > long - arc ? (s - long + arc) / r : 0;
+      var x = s < arc ? r : s > long - arc ? w - r : r + s - arc;
+      var nx = Math.sin(a);
+      var ny = -Math.cos(a);
+      var thick = (h / 37.5) * Math.min(1, Math.sin((Math.PI * i) / steps) * 2.6);
+      var up = r + thick * (1.9 + 0.75 * Math.sin(s / 10.6 + 0.6) + 0.45 * Math.sin(s / 5 + 1.2));
+      var drip = Math.max(0, Math.sin(s / 7.3 + 1));
+      var down = r - thick * (1.1 + 1.5 * drip * drip);
+      over.push((x + nx * up).toFixed(1) + " " + (r + ny * up).toFixed(1));
+      under.unshift((x + nx * down).toFixed(1) + " " + (r + ny * down).toFixed(1));
+    }
+    return "M" + over.concat(under).join("L") + "z";
+  }
+
+  // [shape, its attributes] of the hat, 50 by 34.
+  var HAT = [
+    ["path", { d: "M6 25C8 12 17 3.5 27 4c8.5.4 14 6 16.5 13.5-3.5-3.3-6.5-4.3-9.5-3.8 1.8 3.4 2.4 7 2 11.3z", fill: "#d8352f" }],
+    ["path", { d: "M34 13.7c-3.2-3.6-7.2-5-11.5-4.7 5 .9 8.3 3.3 9.6 7.3.9 2.9.9 5.8.4 8.7h3.5c.4-4.3-.2-7.9-2-11.3z", fill: "#a9211d" }],
+    ["path", { d: "M9.5 21C11.5 13 16.5 8 22 6.8", fill: "none", stroke: "#f0736c", "stroke-width": 1.5, "stroke-linecap": "round", opacity: 0.8 }],
+    ["rect", { x: 2.5, y: 22.5, width: 37.5, height: 9, rx: 4.5, fill: "#fff" }],
+    ["path", { d: "M7 29.6c8 1.3 20 1.3 29 0", fill: "none", stroke: "#c9d9e8", "stroke-width": 1.5, "stroke-linecap": "round" }],
+    ["circle", { cx: 44, cy: 19.5, r: 4.7, fill: "#fff" }],
+    ["path", { d: "M41 22.6c1.5 1.4 4 1.5 5.7.2", fill: "none", stroke: "#c9d9e8", "stroke-width": 1.3, "stroke-linecap": "round" }],
+  ];
+
+  // dress puts snow and the hat on a title page's Play button. Silo cuts off
+  // what is drawn inside the button, so they go in a box of their own at the
+  // end of its row, laid over the same place.
+  function dress() {
+    var mark = layer && document.querySelector(".detail-action-bar button .lucide-play");
+    var button = mark && mark.closest("button");
+    var w = button ? button.offsetWidth : 0;
+    var h = button ? button.offsetHeight : 0;
+    if (!w || w < h) return undress();
+    var row = button.parentElement;
+    if (!hat || hat.parentElement !== row) {
+      undress();
+      hat = document.createElement("span");
+      hat.id = ID + "-hat";
+      hat.setAttribute("aria-hidden", "true");
+      row.setAttribute(MARK + "-row", "");
+      row.appendChild(hat);
+    }
+    var place = [button.offsetLeft, button.offsetTop, w, h].join(" ");
+    if (hat.getAttribute("data-at") === place) return;
+    hat.setAttribute("data-at", place);
+    hat.style.left = button.offsetLeft + "px";
+    hat.style.top = button.offsetTop + "px";
+    hat.textContent = "";
+    var snow = shape(hat, "svg", { width: w, height: h, viewBox: "0 0 " + w + " " + h });
+    var line = snowOn(w, h);
+    shape(snow, "path", { d: line, fill: "#b9d3ea", transform: "translate(0 1)" });
+    shape(snow, "path", { d: line, fill: "#fff" });
+    var k = h / 37.5;
+    var cap = shape(hat, "svg", { width: 34 * k, height: 25 * k, viewBox: "0 0 50 34" });
+    cap.style.cssText = "left:" + (w - 27 * k) + "px;top:" + -19.5 * k + "px;transform:rotate(17deg)";
+    HAT.forEach(function (part) {
+      shape(cap, part[0], part[1]);
+    });
+  }
+
+  function undress() {
+    if (!hat) return;
+    if (hat.parentElement) hat.parentElement.removeAttribute(MARK + "-row");
+    hat.remove();
+    hat = null;
   }
 
   // ------------------------------------------------------------------ snow --
@@ -199,6 +286,7 @@ function badgarrChristmas(onSilo, OPTS) {
 
   function clear() {
     stop();
+    undress();
     document.documentElement.removeAttribute(MARK);
     if (layer) layer.remove();
     layer = null;
@@ -216,6 +304,7 @@ function badgarrChristmas(onSilo, OPTS) {
     if (layer.hidden !== away) layer.hidden = away;
     if (away || calm.matches) stop();
     else if (!frame) frame = requestAnimationFrame(fall);
+    dress();
   }
 
   function start() {
@@ -224,8 +313,20 @@ function badgarrChristmas(onSilo, OPTS) {
     var late = 0;
     window.addEventListener("resize", function () {
       clearTimeout(late);
-      late = setTimeout(fit, 150);
+      late = setTimeout(function () {
+        fit();
+        dress();
+      }, 150);
     });
+    // A title's page opens: Play is dressed at once, not at the next look.
+    var soon = 0;
+    new MutationObserver(function () {
+      if (soon) return;
+      soon = setTimeout(function () {
+        soon = 0;
+        dress();
+      }, 60);
+    }).observe(document.body, { childList: true, subtree: true });
   }
 
   function ready() {

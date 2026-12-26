@@ -49,7 +49,7 @@ export function Christmas({ ri, state, change }: { ri: RatingIcons; state: Ratin
         </div>
       )}
       <p className="muted small" style={{ margin: 0 }}>
-        A string of lights, falling snow, a red and green glow and red buttons on every page of Silo in a browser, each year between these days
+        A string of lights, falling snow, a red and green glow and red buttons on every page of Silo in a browser, with snow and a Santa hat on a title's Play button, each year between these days
         {ri.christmas ? " (both included)" : ""}. It goes away while a video plays, and stands still for people who ask their device for less motion.
         Silo's phone, Mac and TV apps draw their own pages, so they don't show it.{" "}
         {state.proxy

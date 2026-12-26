@@ -260,6 +260,14 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
           "stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;}"
       );
     }
+    if (OPTS && OPTS.bigPoster) {
+      // Trakt's size where the poster is beside the text; not Silo's square
+      // covers (audiobooks) nor its compact pages.
+      css.push(
+        '@media (min-width:1024px){.item-detail-hero:not([data-variant="compact"]) .detail-hero-primary-content>.media-card-image:has(>.aspect-\\[2\\/3\\]){' +
+          "flex:none;width:clamp(220px,22.6vw,320px);}}"
+      );
+    }
     if (RECEPTION) {
       // Sized from the overall icon size (Silo Rating Icons' --silo-ri-scale,
       // 1.5 by default): at 1.5, 21px icons and scores.

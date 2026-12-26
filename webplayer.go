@@ -15,8 +15,8 @@ import (
 //go:embed webplayer/webplayer.js
 var webPlayerJS string
 
-// christmasJS puts lights, snow and red buttons on Silo's web player between
-// two days of the year (webplayer/christmas.js).
+// christmasJS puts lights, snow and red buttons on Silo's web player, and a
+// Santa hat on Play, between two days of the year (webplayer/christmas.js).
 //
 //go:embed webplayer/christmas.js
 var christmasJS string
@@ -92,6 +92,9 @@ func webPlayerCall(ri RatingIcons, settings, onSilo, marksBase string, proxied b
 			"rogerebert_up": dataURI("image/svg+xml", ebertUp), "rogerebert_down": dataURI("image/svg+xml", ebertDown),
 			"rogerebert_mdblist_up": dataURI("image/png", ebertAltUp), "rogerebert_mdblist_down": dataURI("image/png", ebertAltDown),
 		},
+	}
+	if ri.BigPoster {
+		opts["bigPoster"] = true
 	}
 	// Every board's official marks, only where the badges show.
 	if ri.TitleBadges != "off" {

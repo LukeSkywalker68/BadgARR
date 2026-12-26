@@ -128,7 +128,7 @@ export function WebPreview({ ri, dir, kit, own, low, mark, silo }: {
     <div ref={box}>
       {width >= NARROW ? (
         <Stage layout={WEB} width={width} label={`${t.text.name}, a made-up film, in Silo's web player on a laptop, and its poster`} screens={{
-          web: <WebScreen art={t.art} poster={<Poster width={184} title={t.text.name} cover={t.art} badges={[]} />} text={t.text} context={t.context} christmas={ri.christmas}>{page}</WebScreen>,
+          web: <WebScreen art={t.art} poster={<Poster width={ri.bigPoster ? 268 : 184} title={t.text.name} cover={t.art} badges={[]} />} text={t.text} context={t.context} christmas={ri.christmas} big={ri.bigPoster}>{page}</WebScreen>,
           poster,
         }} />
       ) : width > 0 && (

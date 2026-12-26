@@ -159,6 +159,15 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
               {titleBadges && " Title page badges: the year and runtime with a calendar and a clock, the age rating's official mark, and above the ratings your profile's badge images for the title (4K, DV, Atmos, its studio...), the ones your posters use. Silo's 2160P-style chips step aside for them. 1.00x is as tall as Silo's chips."}
             </p>
             <div className="ri-look">
+              <span title="The poster beside the title on movie pages, in a browser window at least 1024 pixels wide. Large is up to 320 pixels wide, as on Trakt; Silo's own is 220.">
+                Movie poster
+              </span>
+              <div className="seg" role="group" aria-label="Movie poster size">
+                <button className={!ri.bigPoster ? "on" : ""} aria-pressed={!ri.bigPoster} onClick={() => change({ bigPoster: false })}>Silo's size</button>
+                <button className={ri.bigPoster ? "on" : ""} aria-pressed={!!ri.bigPoster} onClick={() => change({ bigPoster: true })}>Large</button>
+              </div>
+            </div>
+            <div className="ri-look">
               <span title="Year, age rating, runtime and a series' seasons and episodes as badges, and the images your profile gives Silo's poster badges for the title (4K, Dolby Vision, Atmos, its studio or network...) right above the ratings.">
                 Title page badges
               </span>

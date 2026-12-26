@@ -52,6 +52,18 @@ func TestChristmasScript(t *testing.T) {
 	}
 }
 
+// The large poster is a rule in the web player script, only when chosen.
+func TestBigPoster(t *testing.T) {
+	ri := defaultRatingIcons()
+	if call := webPlayerCall(ri, "null", "true", "", true); ri.BigPoster || strings.Contains(call, `"bigPoster"`) {
+		t.Error("large to start with")
+	}
+	ri.BigPoster = true
+	if call := webPlayerCall(ri, "null", "true", "", true); !strings.Contains(call, `"bigPoster":true`) {
+		t.Error("chosen, but the script is not told")
+	}
+}
+
 func TestChristmasDays(t *testing.T) {
 	for in, want := range map[string]string{"": "12-01", "02-29": "02-29", "12-24": "12-24", "02-30": "bad", "13-01": "bad", "1-6": "bad", "12-01\"": "bad", "24 Dec": "bad"} {
 		ri := defaultRatingIcons()
