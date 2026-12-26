@@ -77,7 +77,9 @@ func (c *userscriptCache) get(ctx context.Context) ([]byte, error) {
 		return nil, errors.New("Silo Rating Icons could not be downloaded; BadgARR tries again in a minute")
 	}
 	c.tried = time.Now()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, userscriptURL, nil)
+	// Not cut short when the visitor who asked leaves: that is no failure, and
+	// the next page needs it too. The client's own timeout ends it.
+	req, err := http.NewRequestWithContext(context.WithoutCancel(ctx), http.MethodGet, userscriptURL, nil)
 	if err != nil {
 		return nil, err
 	}

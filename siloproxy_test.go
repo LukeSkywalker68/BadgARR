@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,7 +12,9 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 const siloPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Silo</title><script type="module" src="/assets/app.js"></script></head><body><header>Silo</header></body></html>`
@@ -257,6 +260,45 @@ func TestSiloProxy(t *testing.T) {
 	siloSrv.Close()
 	if resp, body = getPage(t, proxy.URL+"/", true); resp.StatusCode != http.StatusBadGateway || !strings.Contains(body, "BADGARR_SILO_URL") {
 		t.Errorf("Silo down: %d %s", resp.StatusCode, body)
+	}
+}
+
+// A visitor who leaves while the userscript downloads does not stop it: the
+// next page has the icons at once, not after a minute.
+func TestUserscriptVisitorLeaves(t *testing.T) {
+	started, finish := make(chan struct{}), make(chan struct{})
+	var downloads atomic.Int32
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if downloads.Add(1) == 1 {
+			close(started)
+			<-finish
+		}
+		_, _ = io.WriteString(w, "// ==UserScript==\n// ==/UserScript==\n")
+	}))
+	defer source.Close()
+	old := userscriptURL
+	userscriptURL = source.URL + "/silo-rating-icons.user.js"
+	defer func() { userscriptURL = old }()
+
+	cache := &userscriptCache{http: http.DefaultClient}
+	visitor, leave := context.WithCancel(t.Context())
+	first := make(chan error, 1)
+	go func() {
+		_, err := cache.get(visitor)
+		first <- err
+	}()
+	<-started
+	leave()
+	time.Sleep(50 * time.Millisecond) // a request that heeds the visitor ends here
+	close(finish)
+	if err := <-first; err != nil {
+		t.Errorf("the download stopped with its visitor: %v", err)
+	}
+	if body, err := cache.get(t.Context()); err != nil || !strings.Contains(string(body), "==UserScript==") {
+		t.Errorf("the next page: %q %v", body, err)
+	}
+	if n := downloads.Load(); n != 1 {
+		t.Errorf("downloaded %d times", n)
 	}
 }
 
