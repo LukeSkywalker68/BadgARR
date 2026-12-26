@@ -169,3 +169,49 @@ func TestSyncPlayer(t *testing.T) {
 		t.Errorf("an unknown link answered %d", status)
 	}
 }
+
+// TestAdviceAge reads Silo's chip for the age a service suggests, and leaves
+// every other chip alone: only that one has a hover text.
+func TestAdviceAge(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("needs node")
+	}
+	from, to := strings.Index(webPlayerJS, "  function adviceAge("), strings.Index(webPlayerJS, "  function chipIcon(kind) {")
+	if from < 0 || to < from {
+		t.Fatal("webplayer.js: adviceAge not found")
+	}
+	cases := []struct{ Text, Hover, Want string }{
+		{"Common Sense 11+", "Common Sense suggests age 11 and up.", "11+"},
+		{"MDBList 8+", "MDBList suggests age 8 and up.", "8+"},
+		{"13+", "Suggested for ages 13 and up.", "13+"},
+		{"Common Sense 16+", "Common Sense empfiehlt ein Alter ab 16 Jahren.", "16+"},
+		{"19+", "", ""}, // an age rating
+		{"Common Sense 11+", "", ""},
+		{"PG-13", "", ""},
+		{"2024", "", ""},
+		{"1h 55m", "", ""},
+		{"1h 55m", "Runtime", ""},
+		{"Suggested", "A chip Silo may add", ""},
+	}
+	in, err := json.Marshal(cases)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(node, "-e", webPlayerJS[from:to]+`
+		console.log(JSON.stringify(JSON.parse(require("fs").readFileSync(0, "utf8")).map(function (c) { return adviceAge(c.Text, c.Hover); })));`)
+	cmd.Stdin = strings.NewReader(string(in))
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("node: %v", err)
+	}
+	var got []string
+	if err := json.Unmarshal(out, &got); err != nil || len(got) != len(cases) {
+		t.Fatalf("node answered %.200s (%v)", out, err)
+	}
+	for i, c := range cases {
+		if got[i] != c.Want {
+			t.Errorf("%q (hover %q): %q, want %q", c.Text, c.Hover, got[i], c.Want)
+		}
+	}
+}

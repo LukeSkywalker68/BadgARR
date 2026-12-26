@@ -444,8 +444,11 @@ your own profile's badges. **Low scores** shows a title that was not liked, with
   - On Silo's chip line, the year (an episode's air date on its page) and runtime become badges
     with a calendar and a clock, a
     series' season and episode counts ("1 Season", "12 Episodes") badges with layers and a play
-    button (from Silo's English text; in another language Silo's chips stay), and the
-    age rating becomes its rating board's official mark. Every country's marks are used, since a
+    button (from Silo's English text; in another language Silo's chips stay). The age a service
+    suggests ("Common Sense 11+") becomes a badge with a grown-up and a child and just the age, 11+;
+    point at it to see who suggests it. Silo shows that one only to profiles that turned on
+    **Show advisory age** under Silo's Settings › Title Pages, and only on titles it has an age for.
+    The age rating becomes its rating board's official mark. Every country's marks are used, since a
     library mixes countries: 40 countries, from
     [age-rating-kit](https://mrcanelas.github.io/age-rating-kit) (the United States' MPA and TV
     Parental Guidelines, Brazil, the United Kingdom, Germany, Australia, the Netherlands, Japan, New

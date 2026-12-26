@@ -257,7 +257,9 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
           "border:1.5px solid rgba(220,230,226,.42);color:#fff;font-size:calc(" + H + " * .54);font-weight:800;line-height:1;" +
           "letter-spacing:.01em;text-transform:uppercase;white-space:nowrap;}",
         "span[data-badgarr-chip] svg{flex:none;width:calc(" + H + " * .56);height:calc(" + H + " * .56);fill:none;stroke:#8fd3b5;" +
-          "stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;}"
+          "stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;}",
+        // Two people need a little more room than a clock.
+        'span[data-badgarr-chip="advice"] svg{width:calc(' + H + " * .64);height:calc(" + H + " * .64);}"
       );
     }
     if (OPTS && OPTS.bigPoster) {
@@ -830,7 +832,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
 
   // ------------------------------------------------------------------ Chips --
   // Silo's chip line (MetadataBadges, then QualityBadges): the year, age
-  // rating and runtime chips (span.metadata-badge) become badges, each put
+  // rating, suggested age and runtime chips (span.metadata-badge) become badges, each put
   // just before Silo's chip, which is hidden; the resolution, HDR and audio
   // chips (QualityBadges') are hidden while the badge row shows them.
   var CHIP_ICONS = {
@@ -838,6 +840,8 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     runtime: ["circle", { cx: "12", cy: "12", r: "8.5" }, "path", { d: "M12 7.5V12l3 2" }],
     seasons: ["path", { d: "M12 3.5 3.5 8 12 12.5 20.5 8z" }, "path", { d: "M3.5 12 12 16.5 20.5 12" }, "path", { d: "M3.5 16 12 20.5 20.5 16" }],
     episodes: ["rect", { x: "3", y: "5", width: "18", height: "14", rx: "2.5" }, "path", { d: "M10 9.2v5.6l4.6-2.8z" }],
+    // A grown-up and a child: the age a service such as Common Sense suggests.
+    advice: ["circle", { cx: "8.5", cy: "6.8", r: "3.3" }, "path", { d: "M2.6 20.5v-2.2a5.9 5.9 0 0 1 9.4-4.7" }, "circle", { cx: "17", cy: "12.2", r: "2.4" }, "path", { d: "M12.8 20.5v-.6a4.2 4.2 0 0 1 8.4 0v.6" }],
   };
   // An episode's air date has the year's calendar.
   CHIP_ICONS.date = CHIP_ICONS.year;
@@ -999,6 +1003,15 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     return marks[0];
   }
 
+  // adviceAge is the age on Silo's chip for the one a service suggests
+  // ("Common Sense 11+", "MDBList 11+", "11+"), "" for any other chip. It is
+  // written so in every language of Silo's, and is the only chip with a hover
+  // text, which tells it from an age rating such as Korea's 19+.
+  function adviceAge(text, hover) {
+    var m = hover ? /(?:^|\s)(\d{1,2}\+)$/.exec(text) : null;
+    return m ? m[1] : "";
+  }
+
   function chipIcon(kind) {
     var NS = "http://www.w3.org/2000/svg";
     var svg = document.createElementNS(NS, "svg");
@@ -1094,19 +1107,26 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         // image of the profile's Age rating badge when that badge is on;
         // with neither (NR, another country...), Silo's chip stays.
         var mark = null, ref = "";
-        if (rating && text === rating) {
+        var advice = adviceAge(text, chip.title);
+        if (rating && text === rating && !advice) {
           mark = ageMark(text, data);
           if (mark && mark.failed) mark = null;
           if (!mark && ratings && ratings.enabled) ref = imageFor(ratings, text);
           if (failedRefs[ref]) ref = "";
         }
-        var kind = YEAR_CHIP.test(text) ? "year" : mark || ref ? "rating" : RUNTIME_CHIP.test(text) ? "runtime"
+        var kind = advice ? "advice" : YEAR_CHIP.test(text) ? "year" : mark || ref ? "rating" : RUNTIME_CHIP.test(text) ? "runtime"
           : SEASONS_CHIP.test(text) ? "seasons" : EPISODES_CHIP.test(text) ? "episodes" : DATE_CHIP.test(text) ? "date" : "";
         if (!kind) return;
-        var sig = kind + "|" + text + "|" + (mark ? "mark:" + mark.title : ref);
+        var sig = kind + "|" + text + "|" + (advice ? chip.title : mark ? "mark:" + mark.title : ref);
         var ours = chip.previousElementSibling;
         if (!ours || ours.getAttribute("data-badgarr-chip") !== kind || ours.getAttribute("data-sig") !== sig) {
-          ours = chipBadge(kind, text, ref, mark);
+          ours = chipBadge(kind, advice || text, ref, mark);
+          if (advice) {
+            // Who suggests it, in Silo's words: "Common Sense suggests age 11 and up."
+            ours.title = chip.title;
+            ours.setAttribute("role", "img");
+            ours.setAttribute("aria-label", chip.title);
+          }
           ours.setAttribute("data-sig", sig);
           chip.parentNode.insertBefore(ours, chip);
         }
