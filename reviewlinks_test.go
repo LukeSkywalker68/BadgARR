@@ -105,6 +105,40 @@ func TestMarkHeights(t *testing.T) {
 	}
 }
 
+// TestRowFit runs the web player script's own rowFit: a long row of ratings
+// gets smaller gaps first, then smaller ratings, and wraps when neither is
+// enough.
+func TestRowFit(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("needs node")
+	}
+	from := strings.Index(webPlayerJS, "  function rowFit(")
+	if from < 0 {
+		t.Fatal("webplayer.js: rowFit not found")
+	}
+	js := webPlayerJS[from:from+strings.Index(webPlayerJS[from:], "\n  }\n")+5] + `
+		var fit = function (n, room, width) { var f = rowFit(n, room, function (size) { return width * size; }); return f.gap + " " + f.size; };
+	`
+	for call, want := range map[string]string{
+		`fit(8, 768, 583)`: "26 1",      // room to spare
+		`fit(3, 768, 200)`: "26 1",      // never wider gaps
+		`fit(8, 768, 606)`: "23.1 1",    // a little too long
+		`fit(8, 768, 656)`: "16 1",      // the smallest gap
+		`fit(9, 768, 665)`: "17.8 0.94", // then smaller ratings
+		`fit(9, 768, 750)`: "16.3 0.85", // as small as they get
+		`fit(9, 768, 760)`: "26 1",      // too long: it wraps, at its own size
+		`fit(8, 342, 606)`: "26 1",      // a phone
+		`fit(1, 100, 150)`: "26 1",
+		`fit(0, 768, 0)`:   "26 1",
+	} {
+		out, err := exec.Command(node, "-e", js+"console.log("+call+")").Output()
+		if got := strings.TrimSpace(string(out)); err != nil || got != want {
+			t.Errorf("%s = %q, want %q (%v)", call, got, want, err)
+		}
+	}
+}
+
 // TestReviewLinks runs the web player script's own reviewLink: a score opens
 // the title's page on its review site, or that site's search for the title.
 func TestReviewLinks(t *testing.T) {

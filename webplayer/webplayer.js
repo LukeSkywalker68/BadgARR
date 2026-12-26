@@ -278,7 +278,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         "[data-badgarr-reception] .bgr-h{display:flex;align-items:center;gap:12px;margin:0 0 8px;font-size:11px;font-weight:700;" +
           "letter-spacing:.14em;text-transform:uppercase;opacity:.6;}",
         "[data-badgarr-reception] .bgr-h::after{content:'';flex:1;height:1px;background:currentColor;opacity:.3;}",
-        "[data-badgarr-reception] .bgr-list{display:flex;flex-wrap:wrap;gap:10px 26px;align-items:flex-start;}",
+        "[data-badgarr-reception] .bgr-list{display:flex;flex-wrap:wrap;gap:10px var(--bgr-gap,26px);align-items:flex-start;}",
         "[data-badgarr-reception] .bgr-r{display:flex;flex-direction:column;gap:3px;}",
         "[data-badgarr-reception] a{color:inherit;text-decoration:none;cursor:pointer;}",
         "[data-badgarr-reception] a:hover .bgr-score,[data-badgarr-reception] a:hover b{text-decoration:underline;text-underline-offset:3px;" +
@@ -289,7 +289,6 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         "[data-badgarr-reception] .bgr-top{display:flex;align-items:center;gap:7px;min-height:calc(var(--silo-ri-scale,1.5) * var(--bgr-top,14px));" +
           "white-space:nowrap;}",
         "[data-badgarr-reception] i[data-silo-ri],[data-badgarr-reception] i[data-badgarr-icon]{--silo-ri-px:14px;font-style:normal;}",
-        "[data-badgarr-reception] .bgr-award i[data-silo-ri]{--silo-ri-px:10px;}",
         "[data-badgarr-reception] .bgr-score{font-size:calc(var(--silo-ri-scale,1.5) * 14px);font-weight:700;line-height:1;letter-spacing:-.01em;}",
         // Metacritic's own colours for a Metascore.
         "[data-badgarr-reception] .bgr-meta{display:inline-block;box-sizing:border-box;min-width:1.5em;padding:.2em .26em;border-radius:.2em;" +
@@ -301,17 +300,19 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         "[data-badgarr-reception] .bgr-votes{font-size:12px;opacity:.6;}",
         "[data-badgarr-reception] .bgr-mark{display:inline-block;padding:3px 6px;border-radius:6px;font-size:12px;font-weight:700;" +
           "background:rgba(255,255,255,.12);}",
-        "[data-badgarr-reception] .bgr-awards{display:flex;flex-wrap:wrap;align-items:center;gap:6px 22px;margin-top:10px;}",
-        "[data-badgarr-reception] .bgr-award{display:flex;align-items:center;gap:6px;font-size:14px;}",
-        "[data-badgarr-reception] .bgr-award b{font-weight:700;}",
+        "[data-badgarr-reception] .bgr-awards{display:flex;flex-wrap:wrap;align-items:center;gap:8px 26px;margin-top:14px;}",
+        // A rank is as big as a score: its icon as IMDb's above, its number as the scores.
+        "[data-badgarr-reception] .bgr-award{display:flex;align-items:center;gap:7px;font-size:calc(var(--silo-ri-scale,1.5) * 12px);" +
+          "line-height:1;white-space:nowrap;}",
+        "[data-badgarr-reception] .bgr-award b{font-weight:700;font-size:calc(var(--silo-ri-scale,1.5) * 14px);letter-spacing:-.01em;}",
         "[data-badgarr-reception] .bgr-award .bgr-up{color:#4ade80;font-weight:700;opacity:1;}",
         "[data-badgarr-reception] .bgr-award .bgr-down{color:#f87171;font-weight:700;opacity:1;}",
         "[data-badgarr-reception] img{display:block;flex:none;width:auto;}",
         // Taller than the icons, as its words are small (markHeight).
         "[data-badgarr-reception] .bgr-must{height:calc(var(--silo-ri-scale,1.5) * var(--silo-ri-k,1) * 24px);}",
         // MDBList's icon has an empty border of its own, a sixth on each side.
-        "[data-badgarr-reception] .bgr-mdb{height:calc(var(--silo-ri-scale,1.5) * 10px);transform:scale(1.45);margin-right:2px;}",
-        "[data-badgarr-reception] .bgr-jw{height:calc(var(--silo-ri-scale,1.5) * 10px);}",
+        "[data-badgarr-reception] .bgr-mdb{height:calc(var(--silo-ri-scale,1.5) * var(--bgr-rank,14px));transform:scale(1.5);}",
+        "[data-badgarr-reception] .bgr-jw{height:calc(var(--silo-ri-scale,1.5) * var(--bgr-rank,14px));}",
         "[data-badgarr-reception] .bgr-award span{opacity:.75;}"
       );
     }
@@ -1477,8 +1478,9 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       row.appendChild(r);
     });
     block.appendChild(row);
-    // The ranks, named, on a line of their own.
+    // The ranks, named, on a line of their own; their icons as tall as IMDb's.
     var awards = el("div", "bgr-awards");
+    awards.style.setProperty("--bgr-rank", markHeight(s, { source: "imdb", mode: modeOf(s, "imdb") }, tv, painted).toFixed(1) + "px");
     ranks.forEach(function (r) {
       var a = linked(reviewLink(r.source, data, tv), "bgr-award", r.name);
       var mode = modeOf(s, r.source);
@@ -1487,7 +1489,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       };
       if (r.source === "mdblist") a.appendChild(picture(MDBLIST_ICON, "bgr-mdb", r.name, mark));
       else if (r.source === "justwatch") a.appendChild(picture(JUSTWATCH_ICON, "bgr-jw", r.name, mark));
-      else a.appendChild(painted && mode !== "text" ? icon("data-silo-ri", r.source, mode === "mdblist" ? "mdblist" : "official", 1, r.name) : mark());
+      else a.appendChild(painted && mode !== "text" ? icon("data-silo-ri", r.source, mode === "mdblist" ? "mdblist" : "official", scaleOf(s, r.source, mode), r.name) : mark());
       a.appendChild(el("b", null, "#" + r.rank));
       a.appendChild(el("span", null, r.words));
       if (r.up) {
@@ -1500,6 +1502,61 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     });
     if (awards.firstChild) block.appendChild(awards);
     return block;
+  }
+
+  // rowFit is how n ratings fit side by side in a row this wide: the gap
+  // between them, in pixels, and their size. The gaps give way first, from 26
+  // to 16, then the ratings, by 15% at most. When that is not enough (a phone),
+  // they keep their size and wrap. width(size) is the ratings' width together.
+  function rowFit(n, room, width) {
+    if (n < 2) return { gap: 26, size: 1 };
+    for (var percent = 100; percent >= 85; percent -= 3) {
+      var gap = Math.floor(((room - width(percent / 100)) / (n - 1)) * 10) / 10;
+      if (gap >= 16) return { gap: Math.min(gap, 26), size: percent / 100 };
+    }
+    return { gap: 26, size: 1 };
+  }
+
+  // fitRow keeps a block's ratings on one row (rowFit), measured as drawn.
+  function fitRow(block) {
+    var list = block.querySelector(".bgr-list");
+    if (!list || !list.offsetWidth) return;
+    var room = list.getBoundingClientRect().width;
+    var zoom = room / list.offsetWidth; // while Silo animates the page
+    var resize = function (size) {
+      block.style.removeProperty("--silo-ri-scale");
+      if (size === 1) return;
+      var whole = Number.parseFloat(getComputedStyle(block).getPropertyValue("--silo-ri-scale")) || 1.5;
+      block.style.setProperty("--silo-ri-scale", (whole * size).toFixed(3));
+    };
+    var fit = rowFit(list.children.length, room / zoom, function (size) {
+      resize(size);
+      var sum = 0;
+      for (var i = 0; i < list.children.length; i++) sum += list.children[i].getBoundingClientRect().width;
+      return sum / zoom;
+    });
+    resize(fit.size);
+    list.style.setProperty("--bgr-gap", fit.gap + "px");
+  }
+
+  // watchRow fits the row again when the window, an icon that loads late or
+  // Silo's font changes a width.
+  var rowWatch = null;
+  function watchRow(block) {
+    if (rowWatch) rowWatch.disconnect();
+    if (!window.ResizeObserver) return;
+    var queuedFit = false;
+    rowWatch = new ResizeObserver(function () {
+      if (queuedFit) return;
+      queuedFit = true;
+      requestAnimationFrame(function () {
+        queuedFit = false;
+        fitRow(block);
+      });
+    });
+    var list = block.querySelector(".bgr-list");
+    rowWatch.observe(list);
+    for (var i = 0; i < list.children.length; i++) rowWatch.observe(list.children[i]);
   }
 
   function renderReception(s) {
@@ -1534,6 +1591,8 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       block = build(list, s, data, tv, ranks, painted);
       block.setAttribute("data-sig", sig);
       row.parentNode.insertBefore(block, row.nextSibling);
+      fitRow(block);
+      watchRow(block);
     }
     alignPoster(block);
   }

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { RatingIcons } from "../site/types";
 import ebertUp from "../assets/ratings/rogerebert-up.svg";
 import ebertDown from "../assets/ratings/rogerebert-down.svg";
@@ -146,6 +146,33 @@ function Picture({ src, alt, style, plain }: { src: string; alt: string; style: 
 /** metaColor is Metacritic's colour for a movie's or series' Metascore (metaClass in webplayer.js). */
 const metaColor = (v: number) => (Math.round(v) >= 61 ? "" : Math.round(v) >= 40 ? " mixed" : " low");
 
+/** rowFit is the gap and size with which n ratings fit on one row (rowFit in webplayer.js). */
+function rowFit(n: number, room: number, width: (size: number) => number) {
+  if (n < 2) return { gap: 26, size: 1 };
+  for (let percent = 100; percent >= 85; percent -= 3) {
+    const gap = Math.floor(((room - width(percent / 100)) / (n - 1)) * 10) / 10;
+    if (gap >= 16) return { gap: Math.min(gap, 26), size: percent / 100 };
+  }
+  return { gap: 26, size: 1 };
+}
+
+/** fitRow keeps a preview's ratings on one row, as the web player does (fitRow in webplayer.js). */
+function fitRow(block: HTMLElement) {
+  const list = block.querySelector<HTMLElement>(".rcp-list");
+  if (!list?.offsetWidth) return;
+  const room = list.getBoundingClientRect().width, zoom = room / list.offsetWidth; // the devices are drawn smaller
+  const resize = (size: number) => block.style.setProperty("--rcp-k", String(size));
+  const fit = rowFit(list.children.length, room / zoom, (size) => {
+    resize(size);
+    return Array.from(list.children).reduce((sum, r) => sum + r.getBoundingClientRect().width, 0) / zoom;
+  });
+  resize(fit.size);
+  list.style.setProperty("--rcp-gap", fit.gap + "px");
+}
+
+/** px is a length of the Reception preview, which fitRow can make smaller. */
+const px = (n: number) => `calc(var(--rcp-k, 1) * ${+n.toFixed(2)}px)`;
+
 /** ReceptionPreview is a title page with the Reception look (webplayer/webplayer.js draws the real one). */
 function ReceptionPreview({ ri, dir, sample, top }: { ri: RatingIcons; dir: string; sample: PlayerTitle; top?: ReactNode }) {
   const base = 14; // as the web player: icons and scores 14px times the overall size
@@ -153,12 +180,29 @@ function ReceptionPreview({ ri, dir, sample, top }: { ri: RatingIcons; dir: stri
   const meta = modeOf(ri, "metacritic");
   const mustSee = ri.mustSee && meta !== "hide" && sample.scores.metacritic != null && sample.scores.metacritic >= ri.mustSeeAt;
   const must = sample.tv ? "Must-Watch" : "Must-See";
-  const small = Math.round(10 * ri.scale);
+  const small = px(Math.round(ri.scale * markHeight(ri, "imdb", imdb, 0, { votes: 0 }))); // a rank's icon is as tall as IMDb's
   const marks = SOURCES.flatMap((s) => {
     const mode = modeOf(ri, s.id), v = sample.scores[s.id];
     return mode === "hide" || v == null ? [] : [{ s, mode, v, votes: sample.votes[s.id], tall: markHeight(ri, s.id, mode, v, { votes: sample.votes[s.id] || 0, tv: sample.tv }) }];
   });
   // As tall as the row's tallest mark, so the scores share one line and the vote counts another.
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const block = box.current;
+    if (!block) return;
+    fitRow(block);
+    // Again when an icon loads or the page's width changes.
+    let frame = 0;
+    const watch = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => fitRow(block));
+    });
+    block.querySelectorAll(".rcp-list, .rcp-r").forEach((n) => watch.observe(n));
+    return () => {
+      cancelAnimationFrame(frame);
+      watch.disconnect();
+    };
+  });
   const line = Math.max(14, ...marks.map((m) => Math.max(m.tall, m.s.id === "metacritic" && ri.metaColors !== false ? 19.6 : 14)));
   const imdbMark = imdb === "text" ? <span className="rcp-mark">IMDb</span> : <img src={dir + (imdb === "mdblist" ? "mdblist/imdb.svg" : "imdb.svg")} alt="IMDb" style={{ height: small }} />;
   // The title's ranks, on a line of their own.
@@ -173,20 +217,20 @@ function ReceptionPreview({ ri, dir, sample, top }: { ri: RatingIcons; dir: stri
   if (ri.votedRank !== false && sample.voted)
     ranks.push({
       key: "voted", rank: sample.voted[0], up: sample.voted[1], words: "Most voted",
-      mark: <Picture src={MDBLIST_ICON} alt="MDBList" style={{ height: small, transform: "scale(1.45)", marginRight: 2 }} plain={<span className="rcp-mark">MDBList</span>} />,
+      mark: <Picture src={MDBLIST_ICON} alt="MDBList" style={{ height: small, transform: "scale(1.5)" }} plain={<span className="rcp-mark">MDBList</span>} />,
     });
   return (
-    <div className="ri-row rcp">
+    <div className="ri-row rcp" ref={box}>
       <b>{sample.title}</b>
       {top}
       <div className="rcp-h">Reception</div>
       <div className="rcp-list">
         {marks.map(({ s, mode, v, votes, tall }) => {
           const [num, unit] = receptionText(s.id, v);
-          const h = Math.round(tall * ri.scale);
+          const h = px(Math.round(tall * ri.scale));
           return (
             <div className="rcp-r" key={s.id} title={s.name}>
-              <div className="rcp-top" style={{ minHeight: line * ri.scale }}>
+              <div className="rcp-top" style={{ minHeight: px(line * ri.scale) }}>
                 {s.id === "metacritic" && mustSee ? (
                   mode === "text" ? (
                     <span className="rcp-mark">{s.mark} {must}</span>
@@ -199,7 +243,7 @@ function ReceptionPreview({ ri, dir, sample, top }: { ri: RatingIcons; dir: stri
                 ) : (
                   <img src={iconURL(ri, dir, s.id, mode, v, { votes: votes || 0, tv: sample.tv })} alt={s.name} style={{ height: h }} />
                 )}
-                <span className="rcp-score" style={{ fontSize: base * ri.scale }}>{s.id === "metacritic" && ri.metaColors !== false ? <span className={"rcp-meta" + metaColor(v)}>{num}</span> : num}<small style={{ fontSize: 7.5 * ri.scale }}>{unit}</small></span>
+                <span className="rcp-score" style={{ fontSize: px(base * ri.scale) }}>{s.id === "metacritic" && ri.metaColors !== false ? <span className={"rcp-meta" + metaColor(v)}>{num}</span> : num}<small style={{ fontSize: px(7.5 * ri.scale) }}>{unit}</small></span>
               </div>
               {votes ? <span className="rcp-votes">{votesText(votes)}</span> : null}
             </div>
@@ -209,9 +253,9 @@ function ReceptionPreview({ ri, dir, sample, top }: { ri: RatingIcons; dir: stri
       {ranks.length > 0 && (
         <div className="rcp-awards">
           {ranks.map((r) => (
-            <div className="rcp-rank" key={r.key}>
+            <div className="rcp-rank" key={r.key} style={{ fontSize: px(12 * ri.scale) }}>
               {r.mark}
-              <b>#{r.rank}</b>
+              <b style={{ fontSize: px(base * ri.scale) }}>#{r.rank}</b>
               <span>{r.words}</span>
               {r.up !== 0 && <span className={r.up > 0 ? "up" : "down"}>{r.up > 0 ? "▲" : "▼"}{Math.abs(r.up)}</span>}
             </div>

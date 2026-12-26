@@ -432,8 +432,9 @@ your own profile's badges. **Low scores** shows a title that was not liked, with
   badge with a gold ring (**Official**) or MDBList's (**Alternative**).
 - **Title pages in the web player**: **Silo's row**, or **Reception**, a block like MDBList's with
   each score, its scale (74%, 67/100, 3.0/5) and the votes behind it. **Overall icon size** sets
-  its size too. With Reception, a movie's poster lines up with the top of its title logo, as on
-  MDBList.
+  its size too. All ratings stay on one row where there is room: a long row gets smaller gaps, then
+  slightly smaller ratings; on a phone it wraps. With Reception, a movie's poster lines up with the
+  top of its title logo, as on MDBList.
 - **Title page badges** (**Show** or **Hide**): on a title page in the web player:
   - Right above the ratings, the images your profile gives the title's values in Silo's poster
     badges (4K DV, Atmos, 5.1, its codec, container, studio or network, a show's status), the
@@ -489,7 +490,8 @@ your own profile's badges. **Low scores** shows a title that was not liked, with
 - **Badges**: Certified Fresh, Verified Hot and Metacritic Must-See from a score you choose, and
   the IMDb Top 250 rank. With Reception, Metacritic's own Must-See badge (Must-Watch on a series)
   takes the place of its icon, Certified Fresh and Verified Hot are twice as tall as the plain tomato
-  and popcorn so their words can be read, and the ranks sit on a line of their own.
+  and popcorn so their words can be read, and the ranks sit on a line of their own, as big as the
+  IMDb rating above them.
 - **Review minimums**, with Reception: Certified Fresh also needs 80 reviews for a film or 20 for a
   series, and Verified Hot needs 500 ratings and is for films only, as on Rotten Tomatoes. A title
   with fewer, or whose score came without a count, keeps the plain tomato or popcorn. BadgARR can't
