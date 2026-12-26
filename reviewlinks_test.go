@@ -65,6 +65,46 @@ func TestReviewMinimums(t *testing.T) {
 	}
 }
 
+// TestMarkHeights runs the web player script's own markHeight: the awards,
+// which have words in them, are taller than the plain icons, each times its
+// source's own size.
+func TestMarkHeights(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("needs node")
+	}
+	js := `var FRESH_AT = 60, DEFAULT_SCALES = {tmdb: 0.9}, ICONS = {imdb: 1, tmdb: 1, rt_critic: 1, rt_audience: 1, metacritic: 1};
+		var s = {certifiedFresh: true, certifiedFreshAt: 75, verifiedHot: true, verifiedHotAt: 90, mustSee: true, mustSeeAt: 81, scales: {"imdb@alt": 1.6, metacritic: 1.5}};
+		var h = function (source, mode, score, votes, tv, plain) { return +markHeight(s, {source: source, mode: mode, score: score, votes: votes}, !!tv, !plain).toFixed(2); };
+	`
+	for _, name := range []string{"scaleOf", "iconFor", "mustSee", "markHeight"} {
+		from := strings.Index(webPlayerJS, "  function "+name+"(")
+		if from < 0 {
+			t.Fatalf("webplayer.js: %s not found", name)
+		}
+		js += webPlayerJS[from : from+strings.Index(webPlayerJS[from:], "\n  }\n")+5]
+	}
+	for call, want := range map[string]string{
+		`h("rt_critic", "logo", 94, 519)`:          "28",   // Certified Fresh
+		`h("rt_critic", "mdblist", 94, 519)`:       "28",   // its other picture
+		`h("rt_critic", "logo", 94, 12)`:           "14",   // too few reviews: a plain tomato
+		`h("rt_critic", "logo", 94, 40, true)`:     "28",   // enough for a series
+		`h("rt_audience", "logo", 96, 25000)`:      "28",   // Verified Hot
+		`h("rt_audience", "logo", 85, 25000)`:      "14",   // plain popcorn
+		`h("metacritic", "logo", 88, 63)`:          "36",   // Must-See, at the source's 1.5
+		`h("metacritic", "logo", 60, 63)`:          "21",   // its plain icon
+		`h("imdb", "mdblist", 83, 9)`:              "22.4", // a source's own size
+		`h("tmdb", "logo", 80, 9)`:                 "12.6",
+		`h("rt_critic", "text", 94, 519)`:          "14", // no picture
+		`h("rt_critic", "logo", 94, 519, 0, true)`: "14", // no Silo Rating Icons
+	} {
+		out, err := exec.Command(node, "-e", js+"console.log("+call+")").Output()
+		if got := strings.TrimSpace(string(out)); err != nil || got != want {
+			t.Errorf("%s = %q, want %q (%v)", call, got, want, err)
+		}
+	}
+}
+
 // TestReviewLinks runs the web player script's own reviewLink: a score opens
 // the title's page on its review site, or that site's search for the title.
 func TestReviewLinks(t *testing.T) {

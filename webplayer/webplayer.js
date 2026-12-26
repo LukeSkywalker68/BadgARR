@@ -284,7 +284,10 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         "[data-badgarr-reception] a:hover .bgr-score,[data-badgarr-reception] a:hover b{text-decoration:underline;text-underline-offset:3px;" +
           "text-decoration-thickness:1px;}",
         "[data-badgarr-reception] a:focus-visible{outline:2px solid currentColor;outline-offset:4px;border-radius:4px;}",
-        "[data-badgarr-reception] .bgr-top{display:flex;align-items:center;gap:7px;white-space:nowrap;}",
+        // As tall as the row's tallest mark (build), so the scores share one
+        // line and the vote counts another.
+        "[data-badgarr-reception] .bgr-top{display:flex;align-items:center;gap:7px;min-height:calc(var(--silo-ri-scale,1.5) * var(--bgr-top,14px));" +
+          "white-space:nowrap;}",
         "[data-badgarr-reception] i[data-silo-ri],[data-badgarr-reception] i[data-badgarr-icon]{--silo-ri-px:14px;font-style:normal;}",
         "[data-badgarr-reception] .bgr-award i[data-silo-ri]{--silo-ri-px:10px;}",
         "[data-badgarr-reception] .bgr-score{font-size:calc(var(--silo-ri-scale,1.5) * 14px);font-weight:700;line-height:1;letter-spacing:-.01em;}",
@@ -304,10 +307,8 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
         "[data-badgarr-reception] .bgr-award .bgr-up{color:#4ade80;font-weight:700;opacity:1;}",
         "[data-badgarr-reception] .bgr-award .bgr-down{color:#f87171;font-weight:700;opacity:1;}",
         "[data-badgarr-reception] img{display:block;flex:none;width:auto;}",
-        // Taller than the icons, as its words are small; the other scores
-        // then sit on its middle line.
+        // Taller than the icons, as its words are small (markHeight).
         "[data-badgarr-reception] .bgr-must{height:calc(var(--silo-ri-scale,1.5) * var(--silo-ri-k,1) * 24px);}",
-        "[data-badgarr-reception] .bgr-tall .bgr-top{min-height:calc(var(--silo-ri-scale,1.5) * 24px);}",
         // MDBList's icon has an empty border of its own, a sixth on each side.
         "[data-badgarr-reception] .bgr-mdb{height:calc(var(--silo-ri-scale,1.5) * 10px);transform:scale(1.45);margin-right:2px;}",
         "[data-badgarr-reception] .bgr-jw{height:calc(var(--silo-ri-scale,1.5) * 10px);}",
@@ -1329,6 +1330,20 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     return e.source === "metacritic" && !!s.mustSee && e.score >= s.mustSeeAt;
   }
 
+  // markHeight is a mark's height in pixels at an overall icon size of 1: 14
+  // times its source's own size. The awards are pictures with words in them,
+  // so they are taller: Metacritic's 24, and 28 for Rotten Tomatoes' Certified
+  // Fresh and Verified Hot, which have the smallest ones.
+  function markHeight(s, e, tv, painted) {
+    if (e.mode !== "logo" && e.mode !== "mdblist") return 14;
+    var k = scaleOf(s, e.source, e.mode);
+    if (mustSee(s, e)) return 24 * k;
+    if (e.source === "rogerebert") return 14 * k;
+    if (!painted || !ICONS[e.source]) return 14;
+    var name = iconFor(s, e.source, e.score, e.votes, tv);
+    return (name === "rt_certified" || name === "rt_verified_hot" ? 28 : 14) * k;
+  }
+
   // picture is an image from its own site; it turns into plain() when it
   // does not load.
   function picture(src, cls, name, plain) {
@@ -1365,7 +1380,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
       return icon("data-badgarr-icon", ebertIcon(e.score, e.mode), "", scaleOf(s, e.source, e.mode), title);
     }
     if (painted && ICONS[e.source] && iconMode) {
-      return icon("data-silo-ri", iconFor(s, e.source, e.score, e.votes, tv), e.mode === "mdblist" ? "mdblist" : "official", scaleOf(s, e.source, e.mode), title);
+      return icon("data-silo-ri", iconFor(s, e.source, e.score, e.votes, tv), e.mode === "mdblist" ? "mdblist" : "official", markHeight(s, e, tv, painted) / 14, title);
     }
     return el("span", "bgr-mark", e.name);
   }
@@ -1441,10 +1456,12 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     var block = el("div");
     block.setAttribute("data-badgarr-reception", "");
     block.appendChild(el("div", "bgr-h", "Reception"));
-    var tall = list.some(function (e) {
-      return mustSee(s, e) && e.mode !== "text";
+    var row = el("div", "bgr-list");
+    // The Metascore's box is 1.4 times as tall as a score's 14px.
+    var heights = list.map(function (e) {
+      return Math.max(markHeight(s, e, tv, painted), META_COLORS && e.source === "metacritic" ? 19.6 : 14);
     });
-    var row = el("div", tall ? "bgr-list bgr-tall" : "bgr-list");
+    row.style.setProperty("--bgr-top", Math.max.apply(null, heights).toFixed(1) + "px");
     list.forEach(function (e) {
       var r = linked(reviewLink(e.source, data, tv, pages[data.imdbId]), "bgr-r", TITLES[e.source] || e.name);
       var top = el("div", "bgr-top");

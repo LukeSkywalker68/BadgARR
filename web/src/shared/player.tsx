@@ -79,6 +79,15 @@ export function iconFile(ri: RatingIcons, id: string, mode: Mode, score: number,
   return alt ? s.alt : s.logo;
 }
 
+/** markHeight is a Reception mark's height in pixels at an overall icon size of 1 (markHeight in webplayer.js). */
+function markHeight(ri: RatingIcons, id: string, mode: Mode, score: number, counted: Counted) {
+  if (mode === "text" || mode === "hide") return 14;
+  const k = scaleOf(ri, id, mode);
+  if (id === "metacritic" && ri.mustSee && score >= ri.mustSeeAt) return 24 * k;
+  const award = /certified|hot/.test(id === "rogerebert" ? "" : iconFile(ri, id, mode, score, counted));
+  return (award ? 28 : 14) * k;
+}
+
 function PreviewRow({ ri, dir, sample, top }: { ri: RatingIcons; dir: string; sample: PlayerTitle; top?: ReactNode }) {
   const base = 14;
   return (
@@ -145,6 +154,12 @@ function ReceptionPreview({ ri, dir, sample, top }: { ri: RatingIcons; dir: stri
   const mustSee = ri.mustSee && meta !== "hide" && sample.scores.metacritic != null && sample.scores.metacritic >= ri.mustSeeAt;
   const must = sample.tv ? "Must-Watch" : "Must-See";
   const small = Math.round(10 * ri.scale);
+  const marks = SOURCES.flatMap((s) => {
+    const mode = modeOf(ri, s.id), v = sample.scores[s.id];
+    return mode === "hide" || v == null ? [] : [{ s, mode, v, votes: sample.votes[s.id], tall: markHeight(ri, s.id, mode, v, { votes: sample.votes[s.id] || 0, tv: sample.tv }) }];
+  });
+  // As tall as the row's tallest mark, so the scores share one line and the vote counts another.
+  const line = Math.max(14, ...marks.map((m) => Math.max(m.tall, m.s.id === "metacritic" && ri.metaColors !== false ? 19.6 : 14)));
   const imdbMark = imdb === "text" ? <span className="rcp-mark">IMDb</span> : <img src={dir + (imdb === "mdblist" ? "mdblist/imdb.svg" : "imdb.svg")} alt="IMDb" style={{ height: small }} />;
   // The title's ranks, on a line of their own.
   const ranks: { key: string; mark: ReactNode; rank: number; up: number; words: string }[] = [];
@@ -166,22 +181,18 @@ function ReceptionPreview({ ri, dir, sample, top }: { ri: RatingIcons; dir: stri
       {top}
       <div className="rcp-h">Reception</div>
       <div className="rcp-list">
-        {SOURCES.map((s) => {
-          const mode = modeOf(ri, s.id);
-          const v = sample.scores[s.id];
-          if (mode === "hide" || v == null) return null;
+        {marks.map(({ s, mode, v, votes, tall }) => {
           const [num, unit] = receptionText(s.id, v);
-          const h = Math.round(base * ri.scale * scaleOf(ri, s.id, mode));
-          const votes = sample.votes[s.id];
+          const h = Math.round(tall * ri.scale);
           return (
             <div className="rcp-r" key={s.id} title={s.name}>
-              <div className="rcp-top" style={mustSee && meta !== "text" ? { minHeight: 24 * ri.scale } : undefined}>
+              <div className="rcp-top" style={{ minHeight: line * ri.scale }}>
                 {s.id === "metacritic" && mustSee ? (
                   mode === "text" ? (
                     <span className="rcp-mark">{s.mark} {must}</span>
                   ) : (
-                    <Picture src={mustBadge(sample.tv)} alt={`${s.name} ${must}`} style={{ height: Math.round(24 * ri.scale * scaleOf(ri, s.id, mode)) }}
-                      plain={<img src={dir + (sample.tv ? "metacritic_must_watch.png" : "metacritic_must_see.png")} alt={`${s.name} ${must}`} style={{ height: Math.round(h * 1.7) }} />} />
+                    <Picture src={mustBadge(sample.tv)} alt={`${s.name} ${must}`} style={{ height: h }}
+                      plain={<img src={dir + (sample.tv ? "metacritic_must_watch.png" : "metacritic_must_see.png")} alt={`${s.name} ${must}`} style={{ height: h }} />} />
                   )
                 ) : mode === "text" ? (
                   <span className="rcp-mark">{s.mark}</span>

@@ -488,7 +488,8 @@ your own profile's badges. **Low scores** shows a title that was not liked, with
     badges** on **Hide**, this changes nothing.
 - **Badges**: Certified Fresh, Verified Hot and Metacritic Must-See from a score you choose, and
   the IMDb Top 250 rank. With Reception, Metacritic's own Must-See badge (Must-Watch on a series)
-  takes the place of its icon, and the ranks sit on a line of their own.
+  takes the place of its icon, Certified Fresh and Verified Hot are twice as tall as the plain tomato
+  and popcorn so their words can be read, and the ranks sit on a line of their own.
 - **Review minimums**, with Reception: Certified Fresh also needs 80 reviews for a film or 20 for a
   series, and Verified Hot needs 500 ratings and is for films only, as on Rotten Tomatoes. A title
   with fewer, or whose score came without a count, keeps the plain tomato or popcorn. BadgARR can't
