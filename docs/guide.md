@@ -434,7 +434,8 @@ your own profile's badges. **Low scores** shows a title that was not liked, with
   each score, its scale (74%, 67/100, 3.0/5) and the votes behind it. **Overall icon size** sets
   its size too. All ratings stay on one row where there is room: a long row gets smaller gaps, then
   slightly smaller ratings; on a phone it wraps. With Reception, a movie's poster lines up with the
-  top of its title logo, as on MDBList.
+  top of its title logo, as on MDBList. A series' page keeps the series' ratings when you pick a
+  season; an episode shows its own.
 - **Title page badges** (**Show** or **Hide**): on a title page in the web player:
   - Right above the ratings, the images your profile gives the title's values in Silo's poster
     badges (4K DV, Atmos, 5.1, its codec, container, studio or network, a show's status), the

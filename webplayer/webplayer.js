@@ -58,6 +58,7 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   var KEY = "silo-rating-icons:settings";
   var TOP250_KEY = "silo-rating-icons:top250";
   var ITEM_URL = /\/api\/v2\/catalog\/items\/([^/?#]+)(?:[?#]|$)/;
+  var SEASONS_URL = /\/api\/v2\/catalog\/series\/([^/?#]+)\/seasons(?:[?#]|$)/;
   var CONFIG_URL = /\/api\/v2\/settings\/overlay-config(?:[?#]|$)/;
   var EFFECTIVE_URL = /\/api\/v2\/settings\/values\/effective(?:[?#]|$)/;
   var BADGES_KEY = "badgarr:poster-badges";
@@ -105,6 +106,9 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   var PAGES = (RECEPTION && OPTS && typeof OPTS.pages === "string" && OPTS.pages) || "";
   var pages = {};
   var items = new Map();
+  // Each season's series: Silo shows a season on its series' page (shownItem).
+  var seriesOf = new Map();
+  var shown = null;
   // Silo's poster badge settings: the server's (overlay-config's defaults),
   // the profile's own when it has chosen, and the image library's refs. Kept
   // between visits, as Silo may load them before a page opens a title.
@@ -145,7 +149,8 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   // sources Silo shows, with their names) and "rating_sources" (0-100 scores
   // with vote counts) for the Reception look, and the values its poster
   // badges show (overlay_summary, content_rating, studios...) for the
-  // badges. Silo also asks for its poster badge settings: GET
+  // badges. GET /api/v2/catalog/series/{id}/seasons tells which seasons a
+  // series has. Silo also asks for its poster badge settings: GET
   // /api/v2/settings/overlay-config (the server's, and the image library)
   // and GET /api/v2/settings/values/effective (the profile's own). The hook
   // passes every response through untouched and reads a copy.
@@ -153,6 +158,8 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
     if (method !== "GET" || typeof url !== "string") return null;
     var m = ITEM_URL.exec(url);
     if (m) return { item: decodeURIComponent(m[1]) };
+    m = SEASONS_URL.exec(url);
+    if (m) return { seasons: decodeURIComponent(m[1]) };
     if (BADGES && CONFIG_URL.test(url)) return { config: true };
     if (BADGES && EFFECTIVE_URL.test(url)) return { effective: true };
     return null;
@@ -161,8 +168,10 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   function took(what, body) {
     if (!body || typeof body !== "object") return;
     if (what.item) {
+      var kind = String(body.type || body.item_type || body.kind || "").toLowerCase();
+      if (kind === "season" && typeof body.series_id === "string" && body.series_id) seriesOf.set(what.item, body.series_id);
       items.set(what.item, {
-        kind: String(body.type || body.item_type || body.kind || "").toLowerCase(),
+        kind: kind,
         imdbId: typeof body.imdb_id === "string" ? body.imdb_id : "",
         // What the links to the review sites need (reviewLink).
         tmdbId: String(body.tmdb_id || ""),
@@ -177,6 +186,10 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
           return typeof c === "string";
         }) : [],
         lang: typeof body.original_language === "string" ? body.original_language : "",
+      });
+    } else if (what.seasons) {
+      (Array.isArray(body.items) ? body.items : []).forEach(function (it) {
+        if (it && typeof it.content_id === "string") seriesOf.set(it.content_id, what.seasons);
       });
     } else if (what.config) {
       var doc = badgeDoc(body.defaults);
@@ -778,8 +791,8 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   // Reception block that stands for it), or at the end of the title's facts
   // when it has no ratings.
   function renderBadges() {
-    var id = currentId();
-    var data = id && items.get(id);
+    var it = shownItem();
+    var id = it.id, data = it.data;
     var doc = posterBadges.profile || posterBadges.server;
     var values = pageValues(data);
     var list = values && doc ? badgeList(values, doc, posterBadges.refs) : [];
@@ -1170,6 +1183,19 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   function currentId() {
     var m = /^\/item\/([^/?#]+)/.exec(location.pathname);
     return m ? decodeURIComponent(m[1]) : null;
+  }
+
+  // shownItem is the title the page shows, as {id, data}: the address's, but
+  // for a season its series, as Silo opens a season on the series' page and
+  // asks for the season itself only when the page is loaded at its address.
+  // While an episode loads, Silo keeps the page before it, inert.
+  function shownItem() {
+    var id = currentId();
+    var series = id && seriesOf.get(id);
+    if (series && items.has(series)) id = series;
+    if (id && items.has(id)) shown = { id: id, data: items.get(id) };
+    else if (!id || !shown || !document.querySelector("[inert] .detail-hero-facts")) shown = null;
+    return shown || { id: id, data: null };
   }
 
   // The title page's score row, found the way Silo Rating Icons finds it.
@@ -1580,8 +1606,8 @@ function badgarrWebPlayer(SETTINGS, onSilo, OPTS) {
   }
 
   function renderReception(s) {
-    var id = currentId();
-    var data = id && items.get(id);
+    var it = shownItem();
+    var id = it.id, data = it.data;
     var row = data ? scoreRow() : null;
     var tv = data ? /series|show|season|episode|tv/.test(data.kind) : false;
     var list = data && row ? entries(data, s) : [];
