@@ -376,7 +376,8 @@ docker compose pull && docker compose up -d
 ```
 
 In Dockhand, redeploy the stack. Update the plug-in from Silo's plug-in catalog. Accounts,
-profiles and servers live in the `badgarr-data` volume and are kept.
+profiles and servers live in the `badgarr-data` volume and are kept. What each version
+brings is in the [change log](CHANGELOG.md).
 
 ### Settings
 
@@ -480,11 +481,13 @@ make -C plugin dist VERSION=0.0.0-dev       # the plug-in for every platform Sil
 | `docs/` | The guide, and [how the plug-in, Silo and the website talk](docs/connect.md). |
 
 A tag `vX.Y.Z` publishes the Docker image and a GitHub release with the plug-in and its Silo
-repository index.
+repository index. The release's page says what [CHANGELOG.md](CHANGELOG.md) says of that version,
+so write its part there first.
 
 ## Documentation
 
 - **Guide**: [docs/guide.md](docs/guide.md), step by step with screenshots.
+- **What changed**: [CHANGELOG.md](CHANGELOG.md), every version since the first.
 - **How the parts talk**: [docs/connect.md](docs/connect.md).
 - **The plug-in**: [plugin/README.md](plugin/README.md).
 - **Web UI**: `http://localhost:7979`, or `http://<your-server-ip>:7979`.

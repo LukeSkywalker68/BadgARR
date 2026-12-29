@@ -1,0 +1,46 @@
+# Each release's page says what CHANGELOG.md says of that version. When
+# CHANGELOG.md changes on main, the pages that differ are put right; nothing
+# else about a release changes, neither its files nor its tag.
+name: Release notes
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - CHANGELOG.md
+      - .github/scripts/release-notes.sh
+      - .github/workflows/release-notes.yml
+  workflow_dispatch:
+
+concurrency:
+  group: release-notes
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the text of the release pages
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Put the release pages right
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --limit 1000 --exclude-drafts --json tagName --jq '.[].tagName' > "$RUNNER_TEMP/tags"
+          while read -r tag; do
+            if ! .github/scripts/release-notes.sh "${tag#v}" "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/notes.md"; then
+              echo "::notice::$tag keeps its page as it is"
+              continue
+            fi
+            if [[ "$(gh release view "$tag" --json body --jq .body | tr -d '\r')" == "$(cat "$RUNNER_TEMP/notes.md")" ]]; then
+              echo "$tag: right already"
+              continue
+            fi
+            gh release edit "$tag" --notes-file "$RUNNER_TEMP/notes.md"
+            sleep 1 # GitHub asks for a pause between changes
+          done < "$RUNNER_TEMP/tags"

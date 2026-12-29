@@ -119,9 +119,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # What CHANGELOG.md says of this version. Without a part there the
+          # release still comes out; release-notes.yml fills its page in later.
+          if ! .github/scripts/release-notes.sh "${GITHUB_REF_NAME#v}" "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/notes.md"; then
+            echo "::warning::CHANGELOG.md has no part for $GITHUB_REF_NAME"
+            echo "What changed: https://github.com/$GITHUB_REPOSITORY/blob/main/CHANGELOG.md" > "$RUNNER_TEMP/notes.md"
+          fi
           gh release create "$GITHUB_REF_NAME" plugin/dist/* \
             --title "$GITHUB_REF_NAME" \
-            --notes "Website: \`docker pull ghcr.io/lukeskywalker68/badgarr:${GITHUB_REF_NAME#v}\`. Silo plug-in: in Silo, Admin › Plugins › Repositories › Add repository, URL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/repository.json"
+            --notes-file "$RUNNER_TEMP/notes.md"
 
       - name: Publish the index on the main branch
         run: .github/scripts/publish-index.sh plugin/dist/repository.json "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY"
