@@ -1,4 +1,4 @@
-<p align="center"><img src="web/public/logo.svg" width="110" alt="BadgARR logo"></p>
+<p align="center"><img src="docs/images/logo-animated.svg" width="130" alt="BadgARR logo: Captain Badger, a pirate badger with a play button for an eye"></p>
 
 <h1 align="center">BadgARR</h1>
 
