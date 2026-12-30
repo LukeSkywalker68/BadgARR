@@ -19,6 +19,8 @@ import type { ManyItem } from "../maker/MakeMany";
 import type { Design } from "../maker/draw";
 import { isKometaURL, kometaFind, kometaURL } from "../maker/kometa";
 import type { Part } from "../maker/PackStyle";
+import { useDesign } from "../design";
+import { ProfileParts } from "../new/ProfileParts";
 
 // The badge maker loads only when it is opened (with its fonts).
 const MakeBadge = lazy(() => import("../maker/MakeBadge").then((m) => ({ default: m.MakeBadge })));
@@ -75,6 +77,7 @@ export function ProfileEditor({ id, history }: { id: number; history: boolean })
 
 function Editor({ prof, kit, pack, rows, lib, history, held, onBack }: Loaded & { history: boolean; held: Held[]; onBack: (held: Held[]) => void }) {
   const { toast } = useApp();
+  const isNew = useDesign() === "new";
   const { apply, element } = useApply();
   const { silo, samples, style } = usePosters();
   // The preview uses a poster from your Silo when there is one; any other
@@ -372,6 +375,141 @@ function Editor({ prof, kit, pack, rows, lib, history, held, onBack }: Loaded & 
   const sizeLabel = kit.sizes.find((s) => Math.abs(s.level - level) < 0.001)?.label;
   const pct = Math.round(level * 100);
 
+  // The parts both designs show.
+  const sizing = (
+    <div className="lookctl">
+      <label className="toggle"><input type="checkbox" checked={manageSize} onChange={(e) => change(setManageSize)(e.target.checked)} /> Set Silo's badge size</label>
+      <div className={"sizer" + (manageSize ? "" : " off")}>
+        <div className="slider">
+          <button className="btn sm" disabled={!manageSize || level <= kit.minLevel} onClick={() => change(setLevel)(Math.max(kit.minLevel, +(level - 0.05).toFixed(2)))} aria-label="Smaller">−</button>
+          <input type="range" min={kit.minLevel * 100} max={kit.maxLevel * 100} step={5} value={pct} disabled={!manageSize} onChange={(e) => change(setLevel)(+e.target.value / 100)} aria-label="Badge size" />
+          <button className="btn sm" disabled={!manageSize || level >= kit.maxLevel} onClick={() => change(setLevel)(Math.min(kit.maxLevel, +(level + 0.05).toFixed(2)))} aria-label="Larger">+</button>
+          <span className="val">{pct}%</span>
+        </div>
+        <div className="pills">
+          {kit.sizes.map((s) => (
+            <button key={s.level} className={"pill" + (sizeLabel === s.label ? " on" : "")} disabled={!manageSize} onClick={() => change(setLevel)(s.level)}>{s.label}</button>
+          ))}
+        </div>
+        <p className="muted small" style={{ margin: 0 }}>
+          From 75% up this is Silo's own badge size. Smaller sizes redraw this profile's badge images with smaller artwork; Silo's own text badges stay at 75%.
+        </p>
+      </div>
+      {!manageSize && <p className="muted small" style={{ margin: 0 }}>Off: Silo keeps whatever badge size it has.</p>}
+    </div>
+  );
+  const lookPanel = (
+    <BadgeLookPanel look={look} onChange={change(setLook)}
+      sample={Object.values(assigned).slice(0, 8).map((a) => ({ ...a, plate: a.plate || choices.find((c) => c.imageURL === a.imageURL)?.plate }))} />
+  );
+  const ratingNote = (
+    <section className="panel">
+      <div className="phd">
+        <h2>Rating badges</h2>
+        <a className="btn sm" href="#/ratings"><Icon name="ratings" />Rating Icons</a>
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>
+        {icons?.saved
+          ? "Set on the Rating Icons page, for all your Silo servers: IMDb, TMDB and Rotten Tomatoes on posters, and more in Silo's web player."
+          : manageRatings
+            ? "This profile sets Silo's rating badges until you save the Rating Icons page, which sets them for all your Silo servers."
+            : "Choose Silo's rating badges on the Rating Icons page, once for all your Silo servers."}
+      </p>
+    </section>
+  );
+  const valuesHead = (
+    <div className="phd" style={{ margin: "4px 0 0" }}>
+      <span className="muted small">Pick the badge each Silo value shows. Values left on Silo's own text badge keep Silo's look.</span>
+      <label className="toggle"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show every Silo value</label>
+    </div>
+  );
+  const values = (only = "", find = "") => (
+    <Values kit={kit} assigned={assigned} suggested={suggested} choices={choices} showAll={showAll} onChange={setValue} look={look}
+      onMake={(id, t) => setMaking({ id, label: t.label || t.key, text: textOf(t), parts: partsOf(t.badge, t) })}
+      onMakeMany={makeMany} onRecolour={recolourMade} counts={counts}
+      onUsePack={(ids) => ids.forEach((id) => setValue(id, suggested[id][0]))}
+      onUseKometa={useKometa} onSwitchKometa={switchKometa} onKometaOnly={kometaOnly}
+      badgeOn={badgeOn} onBadgeOn={onBadgeOn} enableBadges={opts.enableBadges} pageOnly={pageOnly}
+      imageOnly={imageOnly} onImageOnly={(badge, on) => (setImageOnly((cur) => (on ? [...cur.filter((b) => b !== badge), badge] : cur.filter((b) => b !== badge))), touched())}
+      placeOf={placed} onPlace={(badge, pos) => (setPositions((p) => ({ ...p, [badge]: pos })), touched())} only={only} find={find} />
+  );
+  const applyRules = (
+    <div className="stack">
+      <label className="toggle"><input type="checkbox" checked={opts.enableBadges} onChange={(e) => change(setOpts)({ ...opts, enableBadges: e.target.checked })} /> Turn on badges that get an image</label>
+      <label className="toggle"><input type="checkbox" checked={opts.replaceExisting} onChange={(e) => change(setOpts)({ ...opts, replaceExisting: e.target.checked })} /> Remove images from earlier packs</label>
+      <label className="toggle"><input type="checkbox" checked={opts.fillCombined} onChange={(e) => change(setOpts)({ ...opts, fillCombined: e.target.checked })} /> Use the Dolby Vision badge for DV + HDR10</label>
+    </div>
+  );
+  const dialogs = (
+    <>
+      {element}
+      {making && (
+        <Suspense fallback={<div className="modal"><div className="sheet"><p className="muted">Opening the badge maker…</p></div></div>}>
+          <MakeBadge label={making.label} text={making.text} design={assigned[making.id]?.design}
+            neon={/neon/i.test((prof.packName || "") + " " + (prof.packUrl || ""))}
+            current={packBadge(assigned[making.id])} parts={making.parts} packUrl={prof.packUrl} packName={prof.packName}
+            onDone={(m) => madeBadge(making.id, m)} onClose={() => setMaking(null)} />
+        </Suspense>
+      )}
+      {many && (
+        <Suspense fallback={<div className="modal"><div className="sheet"><p className="muted">Opening…</p></div></div>}>
+          <MakeMany title={many.title} items={many.items} recolouring={many.recolouring} neon={/neon/i.test((prof.packName || "") + " " + (prof.packUrl || ""))}
+            packUrl={prof.packUrl} packName={prof.packName} onDone={madeMany} onClose={() => setMany(null)} />
+        </Suspense>
+      )}
+    </>
+  );
+
+  if (isNew && !history)
+    return (
+      <>
+        <header className="n-hd">
+          <a className="n-up" href="#/profiles">‹ Profiles</a>
+          <input className="field title-input" value={name} maxLength={80} onChange={(e) => change(setName)(e.target.value)} aria-label="Profile name" />
+          <span className="n-sp" />
+          {dirty && <span className="n-unsaved">Not saved yet</span>}
+          <button className="btn" onClick={save} disabled={saving}>{saving ? "Saving…" : "Save"}</button>
+          <button className="btn primary" onClick={syncNow} disabled={saving}><Icon name="sync" />Sync now</button>
+        </header>
+        <ProfileParts id={prof.id} pct={manageSize ? pct + "%" : "Silo's"}
+          badges={kit.order.map((b) => ({ id: b, label: kit.badges[b] || b, list: listed(kit, b, { showAll, assigned, suggested, counts }) })).filter((b) => b.list.length)
+            .map((b) => ({ id: b.id, label: b.label, total: b.list.length, has: b.list.filter((t) => assigned[b.id + "|" + t.key]).length }))}
+          values={values} valuesHead={valuesHead}
+          parts={(go) => ({
+            order: <BadgeOrderPanel badges={posterBadges} order={order} onOrder={change(setOrder)} kit={kit} />,
+            size: <section className="panel"><div className="phd"><h2>Badge size</h2></div>{sizing}</section>,
+            look: lookPanel,
+            coverage: <BadgeCoveragePanel lib={lib} assigned={assigned} imageOnly={imageOnly} kit={kit} onGo={go} />,
+            more: (
+              <>
+                <section className="panel"><div className="phd"><h2>When Silo applies it</h2></div>{applyRules}</section>
+                {ratingNote}
+                <section className="panel">
+                  <div className="phd"><h2>This profile</h2></div>
+                  <p className="muted small">From {prof.packUrl ? <a href={"#/pack/" + encodeURIComponent(prof.packUrl)}>{prof.packName || "a pack"}</a> : prof.packName || "a pack"}, with {count} badge values.</p>
+                  <button className="btn danger" onClick={remove}>Delete profile</button>
+                </section>
+              </>
+            ),
+          })}
+          preview={
+            <>
+              <Poster width={300} badges={posterBadges} level={manageSize ? level : 1} silo={sample?.style || style} title={prof.packName || "Preview"} image={sample?.image} />
+              <div className="n-pvside">
+                <PosterStrip items={[...silo, ...samples]} pick={sample?.id || ""} onPick={setPosterId} />
+                <p className="muted small">{saveMsg}</p>
+              </div>
+            </>
+          } />
+        <div className={"n-savebar" + (dirty ? " dirty" : "")}>
+          <span>{saving ? "Saving…" : dirty ? "Not saved yet" : "All saved"}</span>
+          <button className="btn" onClick={save} disabled={saving || !dirty}>Save</button>
+          <button className="btn primary" onClick={syncNow} disabled={saving}>Sync</button>
+        </div>
+        {dialogs}
+      </>
+    );
+
   return (
     <>
       <a className="back" href="#/profiles">← Profiles</a>
@@ -398,26 +536,7 @@ function Editor({ prof, kit, pack, rows, lib, history, held, onBack }: Loaded & 
                 <Poster badges={posterBadges} level={manageSize ? level : 1} silo={sample?.style || style} title={prof.packName || "Preview"} image={sample?.image} />
                 {sample && <span className="muted small" style={{ maxWidth: 210 }}>{posterLabel(sample)}{sample.server ? ` · from ${sample.server}` : ""}</span>}
               </div>
-              <div className="lookctl">
-                <label className="toggle"><input type="checkbox" checked={manageSize} onChange={(e) => change(setManageSize)(e.target.checked)} /> Set Silo's badge size</label>
-                <div className={"sizer" + (manageSize ? "" : " off")}>
-                  <div className="slider">
-                    <button className="btn sm" disabled={!manageSize || level <= kit.minLevel} onClick={() => change(setLevel)(Math.max(kit.minLevel, +(level - 0.05).toFixed(2)))} aria-label="Smaller">−</button>
-                    <input type="range" min={kit.minLevel * 100} max={kit.maxLevel * 100} step={5} value={pct} disabled={!manageSize} onChange={(e) => change(setLevel)(+e.target.value / 100)} aria-label="Badge size" />
-                    <button className="btn sm" disabled={!manageSize || level >= kit.maxLevel} onClick={() => change(setLevel)(Math.min(kit.maxLevel, +(level + 0.05).toFixed(2)))} aria-label="Larger">+</button>
-                    <span className="val">{pct}%</span>
-                  </div>
-                  <div className="pills">
-                    {kit.sizes.map((s) => (
-                      <button key={s.level} className={"pill" + (sizeLabel === s.label ? " on" : "")} disabled={!manageSize} onClick={() => change(setLevel)(s.level)}>{s.label}</button>
-                    ))}
-                  </div>
-                  <p className="muted small" style={{ margin: 0 }}>
-                    From 75% up this is Silo's own badge size. Smaller sizes redraw this profile's badge images with smaller artwork; Silo's own text badges stay at 75%.
-                  </p>
-                </div>
-                {!manageSize && <p className="muted small" style={{ margin: 0 }}>Off: Silo keeps whatever badge size it has.</p>}
-              </div>
+              {sizing}
             </div>
             <div className="pickers">
               <h4>{silo.length ? "Poster · from your Silo, or a sample" : "Poster · connect Silo to see your own posters here"}</h4>
@@ -429,44 +548,17 @@ function Editor({ prof, kit, pack, rows, lib, history, held, onBack }: Loaded & 
 
           <BadgeCoveragePanel lib={lib} assigned={assigned} imageOnly={imageOnly} kit={kit} />
 
-          <BadgeLookPanel look={look} onChange={change(setLook)}
-            sample={Object.values(assigned).slice(0, 8).map((a) => ({ ...a, plate: a.plate || choices.find((c) => c.imageURL === a.imageURL)?.plate }))} />
+          {lookPanel}
 
-          <section className="panel">
-            <div className="phd">
-              <h2>Rating badges</h2>
-              <a className="btn sm" href="#/ratings"><Icon name="ratings" />Rating Icons</a>
-            </div>
-            <p className="muted small" style={{ margin: 0 }}>
-              {icons?.saved
-                ? "Set on the Rating Icons page, for all your Silo servers: IMDb, TMDB and Rotten Tomatoes on posters, and more in Silo's web player."
-                : manageRatings
-                  ? "This profile sets Silo's rating badges until you save the Rating Icons page, which sets them for all your Silo servers."
-                  : "Choose Silo's rating badges on the Rating Icons page, once for all your Silo servers."}
-            </p>
-          </section>
+          {ratingNote}
 
-          <div className="phd" style={{ margin: "4px 0 0" }}>
-            <span className="muted small">Pick the badge each Silo value shows. Values left on Silo's own text badge keep Silo's look.</span>
-            <label className="toggle"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show every Silo value</label>
-          </div>
-          <Values kit={kit} assigned={assigned} suggested={suggested} choices={choices} showAll={showAll} onChange={setValue} look={look}
-            onMake={(id, t) => setMaking({ id, label: t.label || t.key, text: textOf(t), parts: partsOf(t.badge, t) })}
-            onMakeMany={makeMany} onRecolour={recolourMade} counts={counts}
-            onUsePack={(ids) => ids.forEach((id) => setValue(id, suggested[id][0]))}
-            onUseKometa={useKometa} onSwitchKometa={switchKometa} onKometaOnly={kometaOnly}
-            badgeOn={badgeOn} onBadgeOn={onBadgeOn} enableBadges={opts.enableBadges} pageOnly={pageOnly}
-            imageOnly={imageOnly} onImageOnly={(badge, on) => (setImageOnly((cur) => (on ? [...cur.filter((b) => b !== badge), badge] : cur.filter((b) => b !== badge))), touched())}
-            placeOf={placed} onPlace={(badge, pos) => (setPositions((p) => ({ ...p, [badge]: pos })), touched())} />
+          {valuesHead}
+          {values()}
         </div>
         <aside className="sidecol">
           <section className="panel">
             <div className="phd"><h2>When Silo applies it</h2></div>
-            <div className="stack">
-              <label className="toggle"><input type="checkbox" checked={opts.enableBadges} onChange={(e) => change(setOpts)({ ...opts, enableBadges: e.target.checked })} /> Turn on badges that get an image</label>
-              <label className="toggle"><input type="checkbox" checked={opts.replaceExisting} onChange={(e) => change(setOpts)({ ...opts, replaceExisting: e.target.checked })} /> Remove images from earlier packs</label>
-              <label className="toggle"><input type="checkbox" checked={opts.fillCombined} onChange={(e) => change(setOpts)({ ...opts, fillCombined: e.target.checked })} /> Use the Dolby Vision badge for DV + HDR10</label>
-            </div>
+            {applyRules}
           </section>
           <section className="panel">
             <div className="stack">
@@ -478,26 +570,22 @@ function Editor({ prof, kit, pack, rows, lib, history, held, onBack }: Loaded & 
           </section>
         </aside>
       </div>}
-      {element}
-      {making && (
-        <Suspense fallback={<div className="modal"><div className="sheet"><p className="muted">Opening the badge maker…</p></div></div>}>
-          <MakeBadge label={making.label} text={making.text} design={assigned[making.id]?.design}
-            neon={/neon/i.test((prof.packName || "") + " " + (prof.packUrl || ""))}
-            current={packBadge(assigned[making.id])} parts={making.parts} packUrl={prof.packUrl} packName={prof.packName}
-            onDone={(m) => madeBadge(making.id, m)} onClose={() => setMaking(null)} />
-        </Suspense>
-      )}
-      {many && (
-        <Suspense fallback={<div className="modal"><div className="sheet"><p className="muted">Opening…</p></div></div>}>
-          <MakeMany title={many.title} items={many.items} recolouring={many.recolouring} neon={/neon/i.test((prof.packName || "") + " " + (prof.packUrl || ""))}
-            packUrl={prof.packUrl} packName={prof.packName} onDone={madeMany} onClose={() => setMany(null)} />
-        </Suspense>
-      )}
+      {dialogs}
     </>
   );
 }
 
-function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look, onMake, onMakeMany, onRecolour, counts, imageOnly, onImageOnly, onUsePack, onUseKometa, onSwitchKometa, onKometaOnly, badgeOn, onBadgeOn, enableBadges, pageOnly }: {
+/** listed is the values of a badge the profile page lists. */
+function listed(kit: Kit, badge: string, { showAll, assigned, suggested, counts }: {
+  showAll: boolean; assigned: Record<string, Assignment>; suggested: Record<string, string[]>; counts: Record<string, LibraryValue>;
+}) {
+  return kit.targets.filter((t) => {
+    const id = badge + "|" + t.key;
+    return t.badge === badge && (showAll || badge === "show_status" || assigned[id] || (suggested[id] || []).length || counts[id]);
+  });
+}
+
+function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf, onPlace, look, onMake, onMakeMany, onRecolour, counts, imageOnly, onImageOnly, onUsePack, onUseKometa, onSwitchKometa, onKometaOnly, badgeOn, onBadgeOn, enableBadges, pageOnly, only = "", find = "" }: {
   kit: Kit; assigned: Record<string, Assignment>; suggested: Record<string, string[]>; look: Look | null;
   counts: Record<string, LibraryValue>;
   imageOnly: string[]; onImageOnly: (badge: string, on: boolean) => void;
@@ -512,6 +600,8 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
   onRecolour: (badge: string) => void;
   choices: { name: string; imageURL: string; plate?: Plate }[]; showAll: boolean; onChange: (target: string, imageURL: string) => void;
   placeOf: (badge: string) => string; onPlace: (badge: string, pos: string) => void;
+  /** Lists only this badge, and only the values with this text in their name. */
+  only?: string; find?: string;
 }) {
   // Badges made in this profile, offered on every value.
   const made = [...new Map(Object.values(assigned).filter((a) => isMade(a.imageURL)).map((a) => [a.imageURL, a])).values()];
@@ -524,15 +614,18 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
     const room = Math.max(0, most - imagesOf(ts[0].badge));
     return ts.filter((t) => !assigned[t.badge + "|" + t.key]).slice(0, room);
   };
+  const wanted = find.trim().toLowerCase();
   const panels = kit.order
+    .filter((badge) => !only || badge === only)
     .map((badge) => {
       // Show status has four values and packs rarely have them: always listed.
-      let list = kit.targets.filter((t) => t.badge === badge && (showAll || badge === "show_status" || assigned[badge + "|" + t.key] || (suggested[badge + "|" + t.key] || []).length || counts[badge + "|" + t.key]));
+      let list = listed(kit, badge, { showAll, assigned, suggested, counts });
       // The open badges list the values with images, then the library's most common.
       if (kit.open?.[badge]) {
         const n = (t: Kit["targets"][number]) => (assigned[badge + "|" + t.key] ? 1e9 : 0) + (counts[badge + "|" + t.key]?.count || 0);
         list = [...list].sort((a, b) => n(b) - n(a));
       }
+      if (wanted) list = list.filter((t) => `${t.label || ""} ${t.key}`.toLowerCase().includes(wanted));
       if (!list.length) return null;
       // Values with an image that the library no longer lists (its most common
       // values change as it grows): still sent to Silo, so shown and counted.
@@ -680,6 +773,7 @@ function Values({ kit, assigned, suggested, choices, showAll, onChange, placeOf,
       );
     })
     .filter(Boolean);
+  if (wanted || only) return panels.length ? <>{panels}</> : <div className="empty">{wanted ? "No badge with that name." : "Nothing here yet. Turn on Show every Silo value to pick some."}</div>;
   const noLibrary = !Object.keys(counts).length && (
     <p className="muted small" style={{ margin: 0 }}>
       Studio and Network list your Silo's own studios and networks, with the number of titles: the BadgARR plug-in 0.9.15 or later sends them with its poster samples.
@@ -827,12 +921,17 @@ function sentForSave(list: Assignment[], saved: Map<string, SavedImage>): Assign
   });
 }
 
+/** showPanel moves to a badge's panel further down the page. */
+const showPanel = (badge: string) => document.getElementById("badge-" + badge)?.scrollIntoView({ behavior: "smooth", block: "start" });
+
 /** BadgeCoveragePanel: for each badge whose values come from your library
  * (age rating, language, studio, network), how many of the values your
  * titles have get an image, and how many titles that covers. The others
  * show Silo's text badge, or nothing when the badge hides values without an
  * image (up to Silo's 32 a badge). */
-function BadgeCoveragePanel({ lib, assigned, imageOnly, kit }: { lib: Record<string, LibraryValue[]>; assigned: Record<string, Assignment>; imageOnly: string[]; kit: Kit }) {
+function BadgeCoveragePanel({ lib, assigned, imageOnly, kit, onGo = showPanel }: {
+  lib: Record<string, LibraryValue[]>; assigned: Record<string, Assignment>; imageOnly: string[]; kit: Kit; onGo?: (badge: string) => void;
+}) {
   const most = kit.maxValueImages || 32;
   const rows = Object.entries(lib)
     .filter(([, vals]) => vals.length > 0)
@@ -860,7 +959,7 @@ function BadgeCoveragePanel({ lib, assigned, imageOnly, kit }: { lib: Record<str
                   <td><span className="cov-bar"><i style={{ width: `${r.total ? (100 * r.has) / r.total : 0}%` }} /></span> {r.has} of {r.total}</td>
                   <td>{r.titles ? Math.round((100 * r.covered) / r.titles) : 0}%</td>
                   <td className="muted small">{[r.text && `${r.text} show Silo's text`, r.hidden && `${r.hidden} hidden`].filter(Boolean).join(", ") || "None"}</td>
-                  <td><button className="btn sm" onClick={() => document.getElementById("badge-" + r.badge)?.scrollIntoView({ behavior: "smooth", block: "start" })}>Go to</button></td>
+                  <td><button className="btn sm" onClick={() => onGo(r.badge)}>Go to</button></td>
                 </tr>
               ))}
             </tbody>

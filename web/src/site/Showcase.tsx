@@ -26,13 +26,13 @@ const TILES = 2 * COLS; // posters on the wall
 const EVERY = 9000; // ms each pack stays in the card
 const TURN = 3000; // ms until the posters move on by one
 
-type ShowItem = {
+export type ShowItem = {
   id: string; title: string; meta: string; fileName: string; image?: string; server?: string; ratings?: Record<string, number>;
 };
 /** kinds names the Silo badge each matching badge is one of, by its number in the pack. */
-type Matched = { filters: Filter[]; matches: number[][]; kinds?: Record<string, string> };
+export type Matched = { filters: Filter[]; matches: number[][]; kinds?: Record<string, string> };
 
-const toItem = (p: PosterItem): ShowItem => ({
+export const toItem = (p: PosterItem): ShowItem => ({
   id: p.id,
   title: p.kind === "episode" && p.series ? p.series : p.title,
   meta: p.kind === "episode" ? "TV show" : p.year ? String(p.year) : "",
@@ -43,14 +43,14 @@ const toItem = (p: PosterItem): ShowItem => ({
 });
 
 /** mixed puts movies and shows in turn, so a few titles show both. */
-function mixed(list: PosterItem[]): PosterItem[] {
+export function mixed(list: PosterItem[]): PosterItem[] {
   const shows = list.filter((p) => p.kind === "episode"), movies = list.filter((p) => p.kind !== "episode");
   return Array.from({ length: Math.max(shows.length, movies.length) }, (_, i) => [movies[i], shows[i]]).flat().filter(Boolean);
 }
 
 // One answer per pack and set of names for the visit; a failure may be retried.
 const matched = new Map<string, Promise<Matched>>();
-function loadMatches(url: string, names: string[]): Promise<Matched> {
+export function loadMatches(url: string, names: string[]): Promise<Matched> {
   const key = url + "\n" + names.join("\n");
   let hit = matched.get(key);
   if (!hit) {
@@ -93,7 +93,7 @@ const CARD_SCORES = 1.3; // and its scores', drawn larger than in Silo so they r
 
 /** cardBadges are a title's badges on the card: the pack's badge for each of
  * Silo's badges its file has, and the title's scores, where Silo shows them. */
-function cardBadges(data: Matched | undefined, row: number, it: ShowItem, marks: PosterBadge[], look: Look | null): PosterBadge[] {
+export function cardBadges(data: Matched | undefined, row: number, it: ShowItem, marks: PosterBadge[], look: Look | null): PosterBadge[] {
   const out: PosterBadge[] = [];
   const hits = [...(data?.matches[row] || [])].sort((a, b) => a - b);
   const add = (i: number, position: string) => {
@@ -117,7 +117,7 @@ function cardBadges(data: Matched | undefined, row: number, it: ShowItem, marks:
 
 /** useMarks are the rating logos on the card's posters: the ones the user
  * chose for posters on the Rating Icons page, else the official ones. */
-function useMarks(): PosterBadge[] {
+export function useMarks(): PosterBadge[] {
   const { me, kit } = useApp();
   const [marks, setMarks] = useState<PosterBadge[]>([]);
   useEffect(() => {
@@ -136,7 +136,7 @@ function useMarks(): PosterBadge[] {
 
 /** useCardLook is how the card draws badges: as the profile on the user's
  * Silo does, which a pack sent to Silo keeps too; undefined until known. */
-function useCardLook(): Look | null | undefined {
+export function useCardLook(): Look | null | undefined {
   const { me } = useApp();
   const [look, setLook] = useState<Look | null | undefined>(me.user ? undefined : STANDARD);
   useEffect(() => {
@@ -153,7 +153,7 @@ function useCardLook(): Look | null | undefined {
   return look;
 }
 
-type Showcase = {
+export type Showcase = {
   items: ShowItem[];
   fromSilo: boolean;
   featured: CatalogPack[];
@@ -165,7 +165,7 @@ type Showcase = {
   error: string;
 };
 
-function useShowcase(packs: CatalogPack[]): Showcase {
+export function useShowcase(packs: CatalogPack[]): Showcase {
   const { silo, samples } = usePosters();
   const fromSilo = silo.some((p) => p.image);
   const items = useMemo(() => mixed(fromSilo ? silo.filter((p) => p.image) : samples).slice(0, NAMES).map(toItem), [fromSilo, silo, samples]);
@@ -285,7 +285,7 @@ function StreamsCard({ show }: { show: Showcase }) {
 
 /** Carousel turns through the posters without an end: each step moves them
  * one place to the left, and the one that left joins again on the right. */
-function Carousel({ show, turning }: { show: Showcase; turning: boolean }) {
+export function Carousel({ show, turning }: { show: Showcase; turning: boolean }) {
   const { items, data, fromSilo, pack, featured, idx } = show;
   const marks = useMarks();
   const look = useCardLook();
@@ -350,7 +350,7 @@ const STEPS: { icon: IconName; title: string; text: string }[] = [
 ];
 
 /** QuickStart tells a visitor who is not signed in how BadgARR works. */
-function QuickStart() {
+export function QuickStart() {
   return (
     <section className="qs" aria-label="Quick start">
       <div className="sec-head">

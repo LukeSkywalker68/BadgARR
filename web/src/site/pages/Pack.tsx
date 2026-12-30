@@ -12,6 +12,9 @@ import { useApply } from "../apply";
 import { lookupPoster, posterLabel, usePosters } from "../posters";
 import { PosterStrip } from "../PosterStrip";
 import { STANDARD, artURL, plateOf } from "../art";
+import { useDesign } from "../design";
+import { PackTop } from "../new/PackTop";
+import { FilmRow, Shelf } from "../new/tiles";
 
 export function PackPage({ url }: { url: string }) {
   const { catalog, cachedCatalog } = useApp();
@@ -52,6 +55,7 @@ function PackView({ url, info, pack, collection }: { url: string; info: CatalogP
   const { me, favorites, toggleFavorite, toast } = useApp();
   const { apply, element } = useApply();
   const { silo, samples, loaded } = usePosters();
+  const isNew = useDesign() === "new";
   const name = info ? info.name : url.split("/").pop()!.replace(/\.json$/i, "");
   // A pack without groups shows one "Badges" group; in a pack with groups,
   // badges without a known group go under "Other".
@@ -149,6 +153,73 @@ function PackView({ url, info, pack, collection }: { url: string; info: CatalogP
   const posterImage = isCustom ? customPoster : sel?.image;
   const title = isCustom ? "Your file" : sel ? posterLabel(sel) : "";
 
+  // The parts both designs show.
+  const matching = (
+    <div className={"row stream-row" + (light ? " light" : "")}>
+      {testMsg ? <span className="muted">{testMsg}</span> : testing ? <span className="muted">Testing…</span> : text && !matched.length ? <span className="muted">No badges match this name.</span> : matched.map((i) => <Badge key={i} f={pack.filters[i]} look={look} />)}
+    </div>
+  );
+  const customForm = isCustom && (
+    <form className="custom" onSubmit={(e) => (e.preventDefault(), (customName = customInput.trim()), setCustom(customInput.trim()))}>
+      <input ref={customField} className="field" type="text" value={customInput} onChange={(e) => setCustomInput(e.target.value)} placeholder="Paste a release or file name…" aria-label="Release name" />
+      <button className="btn primary" type="submit">Test</button>
+    </form>
+  );
+  const allBadges = (
+    <section className="panel">
+      <div className="phd">
+        <h2>All badges</h2>
+        <div className="seg" role="group" aria-label="Badge look">
+          {([["silo", "As in Silo"], ["pack", "Original"]] as const).map(([k, label]) => (
+            <button key={k} className={(k === "silo") === asSilo ? "on" : ""} onClick={() => ((showAsSilo = k === "silo"), setAsSilo(k === "silo"))}
+              title={k === "silo" ? "Every badge one size, bare logos on their plate: what Silo shows" : "The images as the pack has them"}>{label}</button>
+          ))}
+        </div>
+        <label className="toggle"><input type="checkbox" checked={onlyHits} onChange={(e) => setOnlyHits(e.target.checked)} /> Only badges that match</label>
+      </div>
+      {groups.map((g) => {
+        const items = pack.filters.map((f, i) => [f, i] as const).filter(([f, i]) => groupOf(f) === g.id && (!onlyHits || hits.has(i)));
+        if (!items.length) return null;
+        return (
+          <div className="group" key={g.id}>
+            <h3>{g.name} <i>{items.length}</i></h3>
+            <div className={"tiles" + (light ? " light" : "")}>
+              {items.map(([f, i]) => (
+                <button key={i} className={"tile" + (hits.has(i) ? " hit" : "") + (f.isEnabled === false ? " off" : "") + (i === opened ? " open" : "")} onClick={() => setOpened(opened === i ? -1 : i)} title={f.name + (f.isEnabled === false ? " (off in this pack)" : "")}>
+                  <span className="tv"><Badge f={f} look={look} /></span>
+                  <span className="lbl">{f.name}</span>
+                </button>
+              ))}
+            </div>
+            {items.some(([, i]) => i === opened) && (
+              <div className="pattern"><b>{pack.filters[opened].name}</b> matches: {pack.filters[opened].pattern || "(no pattern)"}</div>
+            )}
+          </div>
+        );
+      })}
+      {onlyHits && !hits.size && <p className="muted">No badge in this pack matches the test name.</p>}
+      {!!pack.broken?.length && <p className="muted small">{pack.broken.length} badge pattern(s) could not be read and never match.</p>}
+    </section>
+  );
+
+  if (isNew)
+    return (
+      <>
+        <PackTop url={url} name={name} info={info} count={pack.filters.length} fav={fav} making={making} onApply={() => apply({ pack: { url, name } })} onCustomize={customize}
+          onStar={() => toggleFavorite(url)} onCopy={() => copyText(url, toast, "Badge URL copied.")} />
+        <Shelf title={silo.length ? "On your films" : "On posters"} more={!isCustom && <button className="n-more" onClick={() => choose(CUSTOM)}>Try a file name</button>}>
+          <FilmRow url={url} films={all} pick={isCustom ? "" : sel?.id || ""} onPick={choose} />
+        </Shelf>
+        <section className="n-file" aria-label="Badges on this file">
+          <b>{isCustom ? "Your file name" : title}</b>
+          {customForm || <span className="fname">{text}</span>}
+          {matching}
+        </section>
+        {allBadges}
+        {element}
+      </>
+    );
+
   return (
     <>
       <a className="back" href="#/">← All packs</a>
@@ -178,15 +249,8 @@ function PackView({ url, info, pack, collection }: { url: string; info: CatalogP
                   {isCustom ? "A file name you typed" : sel?.server ? `From your Silo server “${sel.server}”` : "Sample release"}
                 </div>
                 <div className="fname">{text || "Type a release or file name below to test it."}</div>
-                <div className={"row stream-row" + (light ? " light" : "")}>
-                  {testMsg ? <span className="muted">{testMsg}</span> : testing ? <span className="muted">Testing…</span> : text && !matched.length ? <span className="muted">No badges match this name.</span> : matched.map((i) => <Badge key={i} f={pack.filters[i]} look={look} />)}
-                </div>
-                {isCustom && (
-                  <form className="custom" onSubmit={(e) => (e.preventDefault(), (customName = customInput.trim()), setCustom(customInput.trim()))}>
-                    <input ref={customField} className="field" type="text" value={customInput} onChange={(e) => setCustomInput(e.target.value)} placeholder="Paste a release or file name…" aria-label="Release name" />
-                    <button className="btn primary" type="submit">Test</button>
-                  </form>
-                )}
+                {matching}
+                {customForm}
               </div>
             </div>
             <div className="pickers">
@@ -200,40 +264,7 @@ function PackView({ url, info, pack, collection }: { url: string; info: CatalogP
               <PosterStrip items={samples} pick={pick} onPick={choose} custom={() => choose(CUSTOM)} />
             </div>
           </section>
-          <section className="panel">
-            <div className="phd">
-              <h2>All badges</h2>
-              <div className="seg" role="group" aria-label="Badge look">
-                {([["silo", "As in Silo"], ["pack", "Original"]] as const).map(([k, label]) => (
-                  <button key={k} className={(k === "silo") === asSilo ? "on" : ""} onClick={() => ((showAsSilo = k === "silo"), setAsSilo(k === "silo"))}
-                    title={k === "silo" ? "Every badge one size, bare logos on their plate: what Silo shows" : "The images as the pack has them"}>{label}</button>
-                ))}
-              </div>
-              <label className="toggle"><input type="checkbox" checked={onlyHits} onChange={(e) => setOnlyHits(e.target.checked)} /> Only badges that match</label>
-            </div>
-            {groups.map((g) => {
-              const items = pack.filters.map((f, i) => [f, i] as const).filter(([f, i]) => groupOf(f) === g.id && (!onlyHits || hits.has(i)));
-              if (!items.length) return null;
-              return (
-                <div className="group" key={g.id}>
-                  <h3>{g.name} <i>{items.length}</i></h3>
-                  <div className={"tiles" + (light ? " light" : "")}>
-                    {items.map(([f, i]) => (
-                      <button key={i} className={"tile" + (hits.has(i) ? " hit" : "") + (f.isEnabled === false ? " off" : "") + (i === opened ? " open" : "")} onClick={() => setOpened(opened === i ? -1 : i)} title={f.name + (f.isEnabled === false ? " (off in this pack)" : "")}>
-                        <span className="tv"><Badge f={f} look={look} /></span>
-                        <span className="lbl">{f.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                  {items.some(([, i]) => i === opened) && (
-                    <div className="pattern"><b>{pack.filters[opened].name}</b> matches: {pack.filters[opened].pattern || "(no pattern)"}</div>
-                  )}
-                </div>
-              );
-            })}
-            {onlyHits && !hits.size && <p className="muted">No badge in this pack matches the test name.</p>}
-            {!!pack.broken?.length && <p className="muted small">{pack.broken.length} badge pattern(s) could not be read and never match.</p>}
-          </section>
+          {allBadges}
         </div>
         <aside className="sidecol">
           <section className="panel">

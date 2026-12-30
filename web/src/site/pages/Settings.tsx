@@ -10,7 +10,8 @@ import { InvitationsSection } from "./Invitations";
 import { LogsSection } from "./Logs";
 import { TwoStepPanel } from "./TwoStep";
 import { PasswordPanel } from "./Password";
-import { THEMES, useTheme } from "../theme";
+import { applyTheme, THEMES, useTheme } from "../theme";
+import { DESIGNS, setDesign, useDesign } from "../design";
 import type { ProfileSummary, Server } from "../types";
 
 export type SettingsSection = "account" | "security" | "invitations" | "connections" | "alerts" | "logs" | "backups";
@@ -126,12 +127,22 @@ function AccountSection() {
   );
 }
 
-/** Appearance: light or dark, or as this device is set; kept in this browser. */
+/** Appearance: the design, and light or dark or as this device is set; kept in this browser. */
 function Appearance() {
   const [theme, setTheme] = useTheme();
+  const design = useDesign();
   return (
     <section className="panel" aria-label="Appearance">
       <div className="phd"><h2>Appearance</h2><span className="sub">For this browser</span></div>
+      <div className="sctl-row">
+        <span className="sctl-l">Design</span>
+        <div className="seg" role="group" aria-label="Design">
+          {DESIGNS.map((d) => (
+            <button key={d.id} className={design === d.id ? "on" : ""} aria-pressed={design === d.id} onClick={() => void setDesign(d.id).then(() => applyTheme())}>{d.label}</button>
+          ))}
+        </div>
+        <span className="muted small">{design === "new" ? "Packs shown like films, and a preview beside what you edit." : ""}</span>
+      </div>
       <div className="sctl-row">
         <span className="sctl-l">Theme</span>
         <div className="seg" role="group" aria-label="Theme">

@@ -11,6 +11,8 @@ import { svgToPng } from "../svg";
 import { useOwnProfile, WebPreview } from "../samplePreviews";
 import type { Kit, RatingIcons, RatingIconsState } from "../types";
 import { AGE_BOARDS, AGE_CREDITS, AGE_KIT_URL, ageBoard, ageBoardMarks, ageSampleMark } from "../ageRatings";
+import { useDesign } from "../design";
+import { RatingParts } from "../new/RatingParts";
 import { ageMarkStyle, badgeScales, JUSTWATCH_ICON, modeOf, MODES, MDBLIST_ICON, MUST_SEE, scaleKey, scaleOf, SOURCES, votesText, type Mode } from "../../shared/player";
 
 // One set of rating icons for all the user's Silo servers: Silo's poster
@@ -37,6 +39,7 @@ export function RatingIconsPage() {
 
 function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
   const { toast } = useApp();
+  const isNew = useDesign() === "new";
   const [state, setState] = useState(initial);
   const [ri, setRi] = useState<RatingIcons>(() => withMaps(initial.icons));
   const [dirty, setDirty] = useState(!initial.saved);
@@ -114,6 +117,332 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
   const board = ageBoard(ri.ageBoard);
   const fromCommons = AGE_BOARDS.filter((b) => b.from);
 
+  // The parts both designs show.
+  const saveButton = (
+    <button className="btn primary" onClick={() => void save()} disabled={saving}>{saving ? "Saving…" : dirty ? "Save rating icons" : "Saved"}</button>
+  );
+  const messages = (
+    <>
+      {msg && <div className={"msg" + (/^Saved/.test(msg) || /…$/.test(msg) ? "" : " bad")} style={{ marginBottom: 16 }}>{msg}</div>}
+      {!state.saved && (
+        <div className="msg warn" style={{ marginBottom: 16 }}>
+          Not saved yet. These start from your profiles' rating badges; once you save, this page sets the rating badges for all your Silo servers.
+        </div>
+      )}
+    </>
+  );
+  const previewBox = (
+    <>
+      <div className="ri-look">
+        <div className="seg" role="group" aria-label="Preview title">
+          <button className={low ? "" : "on"} aria-pressed={!low} onClick={() => setLow(false)}>Good scores</button>
+          <button className={low ? "on" : ""} aria-pressed={low} onClick={() => setLow(true)}>Low scores</button>
+        </div>
+        <div className="seg" role="group" aria-label="Ratings on title pages in the web player">
+          <button className={look === "row" ? "on" : ""} aria-pressed={look === "row"} onClick={() => change({ look: "row" })}>Silo's row</button>
+          <button className={look === "reception" ? "on" : ""} aria-pressed={look === "reception"} onClick={() => change({ look: "reception" })}>Reception</button>
+        </div>
+      </div>
+      <WebPreview ri={ri} dir={dir} kit={kit} own={own} low={low} mark={ageSampleMark(board)} silo={silo} />
+    </>
+  );
+  const titleSettings = (
+    <>
+      <div className="ri-look">
+        <span title="The poster beside the title on movie pages, in a browser window at least 1024 pixels wide. Large is up to 320 pixels wide, as on Trakt; Silo's own is 220.">
+          Movie poster
+        </span>
+        <div className="seg" role="group" aria-label="Movie poster size">
+          <button className={!ri.bigPoster ? "on" : ""} aria-pressed={!ri.bigPoster} onClick={() => change({ bigPoster: false })}>Silo's size</button>
+          <button className={ri.bigPoster ? "on" : ""} aria-pressed={!!ri.bigPoster} onClick={() => change({ bigPoster: true })}>Large</button>
+        </div>
+      </div>
+      <div className="ri-look">
+        <span title="Year, age rating, runtime and a series' seasons and episodes as badges, and the images your profile gives Silo's poster badges for the title (4K, Dolby Vision, Atmos, its studio or network...) right above the ratings.">
+          Title page badges
+        </span>
+        <div className="seg" role="group" aria-label="Title page badges">
+          <button className={titleBadges ? "on" : ""} aria-pressed={titleBadges} onClick={() => change({ titleBadges: "on" })}>Show</button>
+          <button className={!titleBadges ? "on" : ""} aria-pressed={!titleBadges} onClick={() => change({ titleBadges: "off" })}>Hide</button>
+        </div>
+      </div>
+      {titleBadges && (
+        <>
+          <div className="ri-age">
+            <label className="ri-look" style={{ marginBottom: 8 }}>
+              <span title="Silo shows a title's age rating as text, like PG-13, 16 or R-13. Every country's official marks are used; this country wins when a rating fits several and the title doesn't say which.">
+                Age ratings: first
+              </span>
+              <select className="field" style={{ width: "auto" }} value={board.id} onChange={(e) => change({ ageBoard: e.target.value })} aria-label="Age ratings: country first">
+                {AGE_BOARDS.map((b) => (
+                  <option key={b.id} value={b.id}>{b.country}: {b.systems.map((s) => s.name).join(", ")}</option>
+                ))}
+              </select>
+            </label>
+            <p className="muted small" style={{ margin: "0 0 8px" }}>
+              Every country's official marks are used, so PG-13, TV-MA, R-13, FSK 16 or Livre each find their own. A rating several countries
+              share (16, PG) goes to the title's own country, then its original language, then the country picked here. A rating with no mark
+              (NR) uses your profile's Age rating badge image when that badge is on, else Silo's own chip.
+            </p>
+            <details className="ri-allmarks">
+              <summary>All marks ({AGE_BOARDS.length} countries)</summary>
+              {[board, ...AGE_BOARDS.filter((b) => b.id !== board.id)].map((b) => (
+                <div key={b.id} className="ri-board">
+                  <span className="ri-board-t"><b>{b.country}</b><span>{b.systems.map((s) => s.name).join(", ")}</span></span>
+                  <span className="ri-agemarks">
+                    {ageBoardMarks(b).map((m) => <img key={m.key} src={m.src} alt={m.label} title={m.title} style={ageMarkStyle(m, "18px")} />)}
+                  </span>
+                </div>
+              ))}
+            </details>
+            <p className="muted small" style={{ margin: "8px 0 0" }}>
+              These marks belong to the rating bodies; BadgARR is not affiliated with them and uses them only to identify a rating. Marks from{" "}
+              <a href={AGE_KIT_URL} target="_blank" rel="noopener">age-rating-kit</a> (MIT for its code; the marks keep the licence of their
+              Wikimedia Commons files). From Wikimedia Commons, public domain unless credited below:{" "}
+              {fromCommons.map((b, i) => (
+                <span key={b.id}>
+                  {i ? (i === fromCommons.length - 1 ? " and " : ", ") : ""}
+                  <a href={b.from} target="_blank" rel="noopener">{b.country}</a>
+                </span>
+              ))}
+              .{AGE_CREDITS.length ? " Credits: " + AGE_CREDITS.join("; ") + "." : ""}
+              {AGE_BOARDS.filter((b) => b.credit).map((b) => " " + b.country + ": " + b.credit + ".")}
+            </p>
+          </div>
+          <div className="ri-size" style={{ marginBottom: 10 }}>
+            <span style={{ minWidth: 124 }} title="The year, age rating, runtime, seasons and episodes badges on Silo's chip line. 1.00x is as tall as Silo's own chips.">Year, rating, time</span>
+            <input type="range" min={0.8} max={2} step={0.05} value={chipSize} onChange={(e) => change({ chipSize: +e.target.value })} aria-label="Year, rating and runtime badge size" />
+            <b>{chipSize.toFixed(2)}x</b>
+          </div>
+          <div className="ri-size" style={{ marginBottom: 14 }}>
+            <span style={{ minWidth: 124 }} title="The badge row above the ratings (4K, Atmos, 5.1...). 1.00x is as tall as Silo's own chips.">Badge row</span>
+            <input type="range" min={0.8} max={2} step={0.05} value={badgeSize} onChange={(e) => change({ badgeSize: +e.target.value })} aria-label="Badge row size" />
+            <b>{badgeSize.toFixed(2)}x</b>
+          </div>
+          <div className="ri-look" style={{ marginBottom: 6 }}>
+            <span title="Turned on, the badge is off on Silo's posters and shows only in the badge row above the ratings, with the image your profile gives its value.">
+              Title pages only
+            </span>
+            <div className="seg" role="group" aria-label="Badges on title pages only">
+              {(["studio", "network"] as const).map((b) => {
+                const on = pageOnly.includes(b);
+                return (
+                  <button key={b} className={on ? "on" : ""} aria-pressed={on} onClick={() => change({ pageOnly: on ? pageOnly.filter((x) => x !== b) : [...pageOnly, b] })}>
+                    {b === "studio" ? "Studio" : "Network"}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <p className="muted small" style={{ margin: "0 0 14px" }}>
+            {pageOnly.length
+              ? `${pageOnly.map((b) => (b === "studio" ? "Studio" : "Network")).join(" and ")} ${pageOnly.length === 1 ? "is" : "are"} off on Silo's posters, so Silo shows no text for a value without an image. ${pageOnly.length === 1 ? "It shows" : "They show"} only in the badge row of the web player's title pages, with the logo your profile gives the title's value (nothing without one); Silo's TV and phone apps don't show ${pageOnly.length === 1 ? "it" : "them"}.`
+              : "Pick Studio or Network to turn it off on Silo's posters (no text for a value without an image) and show it only in the badge row of the web player's title pages, with the logo your profile gives the value."}
+          </p>
+        </>
+      )}
+    </>
+  );
+  const ratingsPanel = (
+    <section className="panel">
+      <div className="phd"><h2>Ratings</h2></div>
+      <div className="ri-size">
+        <span>Overall icon size</span>
+        <input type="range" min={0.8} max={3} step={0.05} value={ri.scale} onChange={(e) => change({ scale: +e.target.value })} aria-label="Overall icon size" />
+        <b>{ri.scale.toFixed(2)}x</b>
+      </div>
+      <div className="ri-table">
+        {SOURCES.map((s) => {
+          const mode = modeOf(ri, s.id);
+          const icon = mode === "hide" || mode === "text" ? null : (s.local ? "" : dir) + (mode === "logo" ? s.logo : s.alt);
+          const k = scaleOf(ri, s.id, mode);
+          return (
+            <div className="ri-src" key={s.id}>
+              <div className="ri-name">
+                <span className="ri-thumb">{icon ? <img src={icon} alt="" /> : <span className="ri-mark">{mode === "text" ? s.mark : "—"}</span>}</span>
+                <span>
+                  <b>{s.name}</b>
+                  <span className={"ri-where" + (s.badge ? " both" : "")}>{s.badge ? "Posters + web player" : "Web player"}</span>
+                </span>
+              </div>
+              <div className="seg" role="group" aria-label={s.name + " icon"}>
+                {MODES.map(([m, label]) => (
+                  <button key={m} className={mode === m ? "on" : ""} aria-pressed={mode === m} onClick={() => setMode(s.id, m)}>{label}</button>
+                ))}
+              </div>
+              <div className={"ri-k" + (icon ? "" : " off")}>
+                <input type="range" min={0.3} max={3} step={0.05} value={k} disabled={!icon} onChange={(e) => setScale(scaleKey(s.id, mode), +e.target.value)} aria-label={s.name + " size"} />
+                <span>{k.toFixed(2)}x</span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <p className="muted small" style={{ margin: "10px 0 0" }}>
+        Sizes are for the web player, as a share of the overall size. On posters Silo draws each logo at its badge size, which your profile sets. Metacritic,
+        Letterboxd, Trakt and Roger Ebert come from BadgARR's extra ratings (see <b>Extra ratings</b>) or the{" "}
+        <a href={EXTRA_RATINGS} target="_blank" rel="noopener">Extra Ratings</a> plug-in in Silo.
+      </p>
+    </section>
+  );
+  const badgesPanel = (
+    <section className="panel">
+      <div className="phd"><h2>Badges</h2><span className="tag">Web player</span></div>
+      <p className="muted small" style={{ margin: "0 0 10px" }}>
+        {ri.look === "reception"
+          ? "Rotten Tomatoes' two badges also need enough reviews. BadgARR can't see Top Critics, wide or limited release, or verified ratings, so they come close to the real rules, not the same."
+          : "Silo's row doesn't know review counts or whether a site certified a title, so these show from a score only: close to the real rules, not the same."}
+      </p>
+      <div className="ri-badges">
+        <BadgeRow label="Certified Fresh" sub={"Rotten Tomatoes critics at or above" + (ri.look === "reception" ? ", with 80 reviews for a film or 20 for a series" : "")} on={ri.certifiedFresh} at={ri.certifiedFreshAt} unit="%" img={dir + "rt_certified.svg"}
+          onToggle={(v) => change({ certifiedFresh: v })} onAt={(v) => change({ certifiedFreshAt: v })} />
+        <BadgeRow label="Verified Hot" sub={"Rotten Tomatoes audience at or above" + (ri.look === "reception" ? ", films only, with 500 ratings" : "")} on={ri.verifiedHot} at={ri.verifiedHotAt} unit="%" img={dir + "rt_verified_hot.svg"}
+          onToggle={(v) => change({ verifiedHot: v })} onAt={(v) => change({ verifiedHotAt: v })} />
+        <BadgeRow label="Metacritic Must-See" sub="Metascore at or above (Must-Watch for TV)" on={ri.mustSee} at={ri.mustSeeAt} unit="" img={MUST_SEE}
+          onToggle={(v) => change({ mustSee: v })} onAt={(v) => change({ mustSeeAt: v })} />
+        <div className="ri-badge">
+          <label className="toggle"><input type="checkbox" checked={ri.top250} onChange={(e) => change({ top250: e.target.checked })} /> <b>IMDb Top 250</b></label>
+          <span className="muted small">Rank beside the IMDb rating, from IMDb's charts, refreshed daily</span>
+          <div className="ri-badge-ctl">
+            <div className="seg" role="group" aria-label="Top 250 look">
+              <button className={ri.top250Style === "icon" ? "on" : ""} onClick={() => change({ top250Style: "icon" })}>Top 250 #N</button>
+              <button className={ri.top250Style === "badge" ? "on" : ""} onClick={() => change({ top250Style: "badge" })}>#N</button>
+            </div>
+            <div className="ri-k">
+              <input type="range" min={0.3} max={3} step={0.05} value={ri.scales.top250 || 1} onChange={(e) => setScale("top250", +e.target.value)} aria-label="Top 250 size" />
+              <span>{(ri.scales.top250 || 1).toFixed(2)}x</span>
+            </div>
+          </div>
+        </div>
+        {look === "reception" && (
+          <>
+            <div className="ri-badge">
+              <label className="toggle"><input type="checkbox" checked={ri.metaColors !== false} onChange={(e) => change({ metaColors: e.target.checked })} /> <b>Metascore colors</b></label>
+              <span className="muted small">Metacritic's green (61 and up), yellow (40 to 60) or red box around its score</span>
+              <div className="ri-badge-ctl rcp-score" aria-hidden="true">
+                <span className="rcp-meta">90</span><span className="rcp-meta mixed">52</span><span className="rcp-meta low">24</span>
+              </div>
+            </div>
+            <RankRow label="IMDb popularity" sub="Place on IMDb's popularity chart (top 100), with the places it moved" on={ri.popularRank !== false} img={dir + "imdb.svg"}
+              onToggle={(v) => change({ popularRank: v })} />
+            <RankRow label="JustWatch streaming" sub="Place on JustWatch's streaming charts (top 100), with the places it moved" on={ri.streamingRank !== false} img={JUSTWATCH_ICON}
+              onToggle={(v) => change({ streamingRank: v })} />
+            <RankRow label="MDBList most voted" sub="Place among the titles getting the most votes on MDBList lately (top 100)" on={ri.votedRank !== false} img={MDBLIST_ICON}
+              onToggle={(v) => change({ votedRank: v })} />
+            {!state.scores?.on && (
+              <p className="muted small" style={{ margin: "6px 0 0" }}>
+                These three ranks come from MDBList: they show once it is connected (<a href="#/settings/connections">Settings › Connections</a>).
+              </p>
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  );
+  const postersPanel = (
+    <section className="panel">
+      <div className="phd"><h2>Silo's posters</h2><span className="tag hl">Every app</span></div>
+      <label className="toggle" style={{ marginBottom: 10 }}>
+        <input type="checkbox" checked={ri.posters} onChange={(e) => change({ posters: e.target.checked })} /> Set Silo's poster rating badges
+      </label>
+      <p className="muted small" style={{ margin: "0 0 10px" }}>
+        {ri.posters ? "Each rating's icon choice above goes on Silo's posters; Hidden turns its badge off." : "Off: Silo keeps its poster rating badges as they are."}
+      </p>
+      <div className={"stack" + (ri.posters ? "" : " ri-dim")}>
+        {SOURCES.filter((s) => s.badge).map((s) => (
+          <label key={s.id} className="ri-pos">
+            <span>{s.name}</span>
+            <select className="field" disabled={!ri.posters} value={ri.positions[s.badge!] || kit.ratings.find((b) => b.id === s.badge)?.defaultPosition}
+              onChange={(e) => setPos(s.badge!, e.target.value)}>
+              {kit.positions.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+            </select>
+          </label>
+        ))}
+      </div>
+    </section>
+  );
+  const webPanel = (
+    <section className="panel">
+      <div className="phd"><h2>Silo's web player</h2></div>
+      {state.proxy && (
+        <div className="ri-proxy">
+          <b>No installs: open Silo through BadgARR</b>
+          <a href={state.proxy} target="_blank" rel="noopener">{state.proxy}</a>
+          <span className="muted small">
+            {state.proxyMine ? "Shows these rating icons" : "Shows the rating icons an admin saved"} in any browser. Sign-in and video go straight
+            through to Silo. On this address, leave Silo Rating Icons off in Tampermonkey, or the icons show twice.
+          </span>
+        </div>
+      )}
+      {state.proxy && <p className="muted small" style={{ margin: "12px 0 0" }}>Or, on Silo's own address, in each browser:</p>}
+      <ol className="steps">
+        <li>
+          Install <b>Tampermonkey</b> (or Violentmonkey) in your browser, then{" "}
+          <a href={USERSCRIPT} target="_blank" rel="noopener">install Silo Rating Icons</a>.
+        </li>
+        <li>
+          {state.addon ? (
+            <>
+              <a href={state.addon} target="_blank" rel="noopener">Install BadgARR's add-on</a>: it loads these settings into Silo Rating Icons and
+              picks up each change you save here.
+            </>
+          ) : (
+            <>Save this page, then install BadgARR's add-on from here.</>
+          )}
+        </li>
+        <li>Reload Silo.</li>
+      </ol>
+      <label className="ri-sites">
+        <span className="small">Silo's address for the add-on (optional)</span>
+        <input className="field" type="text" inputMode="url" autoCapitalize="none" spellCheck={false} placeholder="https://silo.example.com"
+          value={sites} aria-label="Silo's address for the add-on"
+          onChange={(e) => {
+            setSites(e.target.value);
+            change({ addonSites: e.target.value.split(/[\s,]+/).filter(Boolean) });
+          }} />
+        <span className="muted small">
+          The add-on then runs only there, not on every website you open. Several addresses: separate them with commas. Save, and Tampermonkey picks it up with its next update check.
+        </span>
+      </label>
+      {state.addon && (
+        <div className="pbtns">
+          <button className="btn sm" onClick={() => void copyText(state.addon!, toast, "Add-on address copied.")}><Icon name="copy" />Copy address</button>
+          <button className="btn ghost sm" onClick={() => void newLink()}>New address</button>
+        </div>
+      )}
+      <p className="muted small" style={{ margin: "10px 0 0" }}>
+        This part is for browsers; Silo's phone and TV apps have their own switch under <b>Silo's apps</b>. Changes made in Silo Rating Icons' own panel stay until you save here again.
+      </p>
+    </section>
+  );
+
+  if (isNew)
+    return (
+      <>
+        <header className="n-hd">
+          <h1>Rating Icons</h1>
+          <span className="n-sp" />
+          {dirty && state.saved && <span className="n-unsaved">Not saved yet</span>}
+          {saveButton}
+        </header>
+        {messages}
+        <RatingParts
+          parts={{
+            ratings: <>{ratingsPanel}{postersPanel}<ExtraRatings scores={state.scores} /></>,
+            title: <section className="panel"><div className="phd"><h2>Title pages in Silo's web player</h2></div>{titleSettings}</section>,
+            badges: badgesPanel,
+            apps: <AppBadges ri={ri} state={state} change={change} />,
+            christmas: <Christmas ri={ri} state={state} change={change} />,
+            setup: webPanel,
+          }}
+          preview={previewBox} />
+        <div className={"n-savebar" + (dirty ? " dirty" : "")}>
+          <span>{saving ? "Saving…" : dirty ? "Not saved yet" : "All saved"}</span>
+          {saveButton}
+        </div>
+      </>
+    );
+
   return (
     <>
       <div className="phead">
@@ -126,31 +455,15 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
           </p>
         </div>
         <div className="ri-save">
-          <button className="btn primary" onClick={() => void save()} disabled={saving}>{saving ? "Saving…" : dirty ? "Save rating icons" : "Saved"}</button>
+          {saveButton}
         </div>
       </div>
-      {msg && <div className={"msg" + (/^Saved/.test(msg) || /…$/.test(msg) ? "" : " bad")} style={{ marginBottom: 16 }}>{msg}</div>}
-      {!state.saved && (
-        <div className="msg warn" style={{ marginBottom: 16 }}>
-          Not saved yet. These start from your profiles' rating badges; once you save, this page sets the rating badges for all your Silo servers.
-        </div>
-      )}
-
+      {messages}
       <div className="layout">
         <div className="stackp">
           <section className="panel">
             <div className="phd"><h2>Preview</h2><span className="sub">A made-up title, with your choices</span></div>
-            <div className="ri-look">
-              <div className="seg" role="group" aria-label="Preview title">
-                <button className={low ? "" : "on"} aria-pressed={!low} onClick={() => setLow(false)}>Good scores</button>
-                <button className={low ? "on" : ""} aria-pressed={low} onClick={() => setLow(true)}>Low scores</button>
-              </div>
-              <div className="seg" role="group" aria-label="Ratings on title pages in the web player">
-                <button className={look === "row" ? "on" : ""} aria-pressed={look === "row"} onClick={() => change({ look: "row" })}>Silo's row</button>
-                <button className={look === "reception" ? "on" : ""} aria-pressed={look === "reception"} onClick={() => change({ look: "reception" })}>Reception</button>
-              </div>
-            </div>
-            <WebPreview ri={ri} dir={dir} kit={kit} own={own} low={low} mark={ageSampleMark(board)} silo={silo} />
+            {previewBox}
             <p className="muted small" style={{ margin: "10px 0 16px" }}>
               {look === "reception"
                 ? "The title page in Silo's web player with a Reception like MDBList's: each score with its scale and the votes behind it, in place of Silo's row. In the web player each one opens the title on its review site. Overall icon size sets its size; the icons need Silo Rating Icons."
@@ -158,274 +471,22 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
               {ri.posters ? "Beside it a poster, as every Silo app shows it." : "Beside it a poster: its ratings are left as Silo has them."}
               {titleBadges && " Title page badges: the year and runtime with a calendar and a clock, the age rating's official mark, and above the ratings your profile's badge images for the title (4K, DV, Atmos, its studio...), the ones your posters use. Silo's 2160P-style chips step aside for them. 1.00x is as tall as Silo's chips."}
             </p>
-            <div className="ri-look">
-              <span title="The poster beside the title on movie pages, in a browser window at least 1024 pixels wide. Large is up to 320 pixels wide, as on Trakt; Silo's own is 220.">
-                Movie poster
-              </span>
-              <div className="seg" role="group" aria-label="Movie poster size">
-                <button className={!ri.bigPoster ? "on" : ""} aria-pressed={!ri.bigPoster} onClick={() => change({ bigPoster: false })}>Silo's size</button>
-                <button className={ri.bigPoster ? "on" : ""} aria-pressed={!!ri.bigPoster} onClick={() => change({ bigPoster: true })}>Large</button>
-              </div>
-            </div>
-            <div className="ri-look">
-              <span title="Year, age rating, runtime and a series' seasons and episodes as badges, and the images your profile gives Silo's poster badges for the title (4K, Dolby Vision, Atmos, its studio or network...) right above the ratings.">
-                Title page badges
-              </span>
-              <div className="seg" role="group" aria-label="Title page badges">
-                <button className={titleBadges ? "on" : ""} aria-pressed={titleBadges} onClick={() => change({ titleBadges: "on" })}>Show</button>
-                <button className={!titleBadges ? "on" : ""} aria-pressed={!titleBadges} onClick={() => change({ titleBadges: "off" })}>Hide</button>
-              </div>
-            </div>
-            {titleBadges && (
-              <>
-                <div className="ri-age">
-                  <label className="ri-look" style={{ marginBottom: 8 }}>
-                    <span title="Silo shows a title's age rating as text, like PG-13, 16 or R-13. Every country's official marks are used; this country wins when a rating fits several and the title doesn't say which.">
-                      Age ratings: first
-                    </span>
-                    <select className="field" style={{ width: "auto" }} value={board.id} onChange={(e) => change({ ageBoard: e.target.value })} aria-label="Age ratings: country first">
-                      {AGE_BOARDS.map((b) => (
-                        <option key={b.id} value={b.id}>{b.country}: {b.systems.map((s) => s.name).join(", ")}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <p className="muted small" style={{ margin: "0 0 8px" }}>
-                    Every country's official marks are used, so PG-13, TV-MA, R-13, FSK 16 or Livre each find their own. A rating several countries
-                    share (16, PG) goes to the title's own country, then its original language, then the country picked here. A rating with no mark
-                    (NR) uses your profile's Age rating badge image when that badge is on, else Silo's own chip.
-                  </p>
-                  <details className="ri-allmarks">
-                    <summary>All marks ({AGE_BOARDS.length} countries)</summary>
-                    {[board, ...AGE_BOARDS.filter((b) => b.id !== board.id)].map((b) => (
-                      <div key={b.id} className="ri-board">
-                        <span className="ri-board-t"><b>{b.country}</b><span>{b.systems.map((s) => s.name).join(", ")}</span></span>
-                        <span className="ri-agemarks">
-                          {ageBoardMarks(b).map((m) => <img key={m.key} src={m.src} alt={m.label} title={m.title} style={ageMarkStyle(m, "18px")} />)}
-                        </span>
-                      </div>
-                    ))}
-                  </details>
-                  <p className="muted small" style={{ margin: "8px 0 0" }}>
-                    These marks belong to the rating bodies; BadgARR is not affiliated with them and uses them only to identify a rating. Marks from{" "}
-                    <a href={AGE_KIT_URL} target="_blank" rel="noopener">age-rating-kit</a> (MIT for its code; the marks keep the licence of their
-                    Wikimedia Commons files). From Wikimedia Commons, public domain unless credited below:{" "}
-                    {fromCommons.map((b, i) => (
-                      <span key={b.id}>
-                        {i ? (i === fromCommons.length - 1 ? " and " : ", ") : ""}
-                        <a href={b.from} target="_blank" rel="noopener">{b.country}</a>
-                      </span>
-                    ))}
-                    .{AGE_CREDITS.length ? " Credits: " + AGE_CREDITS.join("; ") + "." : ""}
-                    {AGE_BOARDS.filter((b) => b.credit).map((b) => " " + b.country + ": " + b.credit + ".")}
-                  </p>
-                </div>
-                <div className="ri-size" style={{ marginBottom: 10 }}>
-                  <span style={{ minWidth: 124 }} title="The year, age rating, runtime, seasons and episodes badges on Silo's chip line. 1.00x is as tall as Silo's own chips.">Year, rating, time</span>
-                  <input type="range" min={0.8} max={2} step={0.05} value={chipSize} onChange={(e) => change({ chipSize: +e.target.value })} aria-label="Year, rating and runtime badge size" />
-                  <b>{chipSize.toFixed(2)}x</b>
-                </div>
-                <div className="ri-size" style={{ marginBottom: 14 }}>
-                  <span style={{ minWidth: 124 }} title="The badge row above the ratings (4K, Atmos, 5.1...). 1.00x is as tall as Silo's own chips.">Badge row</span>
-                  <input type="range" min={0.8} max={2} step={0.05} value={badgeSize} onChange={(e) => change({ badgeSize: +e.target.value })} aria-label="Badge row size" />
-                  <b>{badgeSize.toFixed(2)}x</b>
-                </div>
-                <div className="ri-look" style={{ marginBottom: 6 }}>
-                  <span title="Turned on, the badge is off on Silo's posters and shows only in the badge row above the ratings, with the image your profile gives its value.">
-                    Title pages only
-                  </span>
-                  <div className="seg" role="group" aria-label="Badges on title pages only">
-                    {(["studio", "network"] as const).map((b) => {
-                      const on = pageOnly.includes(b);
-                      return (
-                        <button key={b} className={on ? "on" : ""} aria-pressed={on} onClick={() => change({ pageOnly: on ? pageOnly.filter((x) => x !== b) : [...pageOnly, b] })}>
-                          {b === "studio" ? "Studio" : "Network"}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-                <p className="muted small" style={{ margin: "0 0 14px" }}>
-                  {pageOnly.length
-                    ? `${pageOnly.map((b) => (b === "studio" ? "Studio" : "Network")).join(" and ")} ${pageOnly.length === 1 ? "is" : "are"} off on Silo's posters, so Silo shows no text for a value without an image. ${pageOnly.length === 1 ? "It shows" : "They show"} only in the badge row of the web player's title pages, with the logo your profile gives the title's value (nothing without one); Silo's TV and phone apps don't show ${pageOnly.length === 1 ? "it" : "them"}.`
-                    : "Pick Studio or Network to turn it off on Silo's posters (no text for a value without an image) and show it only in the badge row of the web player's title pages, with the logo your profile gives the value."}
-                </p>
-              </>
-            )}
+            {titleSettings}
           </section>
 
           <Christmas ri={ri} state={state} change={change} />
 
           <AppBadges ri={ri} state={state} change={change} />
 
-          <section className="panel">
-            <div className="phd"><h2>Ratings</h2></div>
-            <div className="ri-size">
-              <span>Overall icon size</span>
-              <input type="range" min={0.8} max={3} step={0.05} value={ri.scale} onChange={(e) => change({ scale: +e.target.value })} aria-label="Overall icon size" />
-              <b>{ri.scale.toFixed(2)}x</b>
-            </div>
-            <div className="ri-table">
-              {SOURCES.map((s) => {
-                const mode = modeOf(ri, s.id);
-                const icon = mode === "hide" || mode === "text" ? null : (s.local ? "" : dir) + (mode === "logo" ? s.logo : s.alt);
-                const k = scaleOf(ri, s.id, mode);
-                return (
-                  <div className="ri-src" key={s.id}>
-                    <div className="ri-name">
-                      <span className="ri-thumb">{icon ? <img src={icon} alt="" /> : <span className="ri-mark">{mode === "text" ? s.mark : "—"}</span>}</span>
-                      <span>
-                        <b>{s.name}</b>
-                        <span className={"ri-where" + (s.badge ? " both" : "")}>{s.badge ? "Posters + web player" : "Web player"}</span>
-                      </span>
-                    </div>
-                    <div className="seg" role="group" aria-label={s.name + " icon"}>
-                      {MODES.map(([m, label]) => (
-                        <button key={m} className={mode === m ? "on" : ""} aria-pressed={mode === m} onClick={() => setMode(s.id, m)}>{label}</button>
-                      ))}
-                    </div>
-                    <div className={"ri-k" + (icon ? "" : " off")}>
-                      <input type="range" min={0.3} max={3} step={0.05} value={k} disabled={!icon} onChange={(e) => setScale(scaleKey(s.id, mode), +e.target.value)} aria-label={s.name + " size"} />
-                      <span>{k.toFixed(2)}x</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <p className="muted small" style={{ margin: "10px 0 0" }}>
-              Sizes are for the web player, as a share of the overall size. On posters Silo draws each logo at its badge size, which your profile sets. Metacritic,
-              Letterboxd, Trakt and Roger Ebert come from BadgARR's extra ratings (see <b>Extra ratings</b>) or the{" "}
-              <a href={EXTRA_RATINGS} target="_blank" rel="noopener">Extra Ratings</a> plug-in in Silo.
-            </p>
-          </section>
+          {ratingsPanel}
 
-          <section className="panel">
-            <div className="phd"><h2>Badges</h2><span className="tag">Web player</span></div>
-            <p className="muted small" style={{ margin: "0 0 10px" }}>
-              {ri.look === "reception"
-                ? "Rotten Tomatoes' two badges also need enough reviews. BadgARR can't see Top Critics, wide or limited release, or verified ratings, so they come close to the real rules, not the same."
-                : "Silo's row doesn't know review counts or whether a site certified a title, so these show from a score only: close to the real rules, not the same."}
-            </p>
-            <div className="ri-badges">
-              <BadgeRow label="Certified Fresh" sub={"Rotten Tomatoes critics at or above" + (ri.look === "reception" ? ", with 80 reviews for a film or 20 for a series" : "")} on={ri.certifiedFresh} at={ri.certifiedFreshAt} unit="%" img={dir + "rt_certified.svg"}
-                onToggle={(v) => change({ certifiedFresh: v })} onAt={(v) => change({ certifiedFreshAt: v })} />
-              <BadgeRow label="Verified Hot" sub={"Rotten Tomatoes audience at or above" + (ri.look === "reception" ? ", films only, with 500 ratings" : "")} on={ri.verifiedHot} at={ri.verifiedHotAt} unit="%" img={dir + "rt_verified_hot.svg"}
-                onToggle={(v) => change({ verifiedHot: v })} onAt={(v) => change({ verifiedHotAt: v })} />
-              <BadgeRow label="Metacritic Must-See" sub="Metascore at or above (Must-Watch for TV)" on={ri.mustSee} at={ri.mustSeeAt} unit="" img={MUST_SEE}
-                onToggle={(v) => change({ mustSee: v })} onAt={(v) => change({ mustSeeAt: v })} />
-              <div className="ri-badge">
-                <label className="toggle"><input type="checkbox" checked={ri.top250} onChange={(e) => change({ top250: e.target.checked })} /> <b>IMDb Top 250</b></label>
-                <span className="muted small">Rank beside the IMDb rating, from IMDb's charts, refreshed daily</span>
-                <div className="ri-badge-ctl">
-                  <div className="seg" role="group" aria-label="Top 250 look">
-                    <button className={ri.top250Style === "icon" ? "on" : ""} onClick={() => change({ top250Style: "icon" })}>Top 250 #N</button>
-                    <button className={ri.top250Style === "badge" ? "on" : ""} onClick={() => change({ top250Style: "badge" })}>#N</button>
-                  </div>
-                  <div className="ri-k">
-                    <input type="range" min={0.3} max={3} step={0.05} value={ri.scales.top250 || 1} onChange={(e) => setScale("top250", +e.target.value)} aria-label="Top 250 size" />
-                    <span>{(ri.scales.top250 || 1).toFixed(2)}x</span>
-                  </div>
-                </div>
-              </div>
-              {look === "reception" && (
-                <>
-                  <div className="ri-badge">
-                    <label className="toggle"><input type="checkbox" checked={ri.metaColors !== false} onChange={(e) => change({ metaColors: e.target.checked })} /> <b>Metascore colors</b></label>
-                    <span className="muted small">Metacritic's green (61 and up), yellow (40 to 60) or red box around its score</span>
-                    <div className="ri-badge-ctl rcp-score" aria-hidden="true">
-                      <span className="rcp-meta">90</span><span className="rcp-meta mixed">52</span><span className="rcp-meta low">24</span>
-                    </div>
-                  </div>
-                  <RankRow label="IMDb popularity" sub="Place on IMDb's popularity chart (top 100), with the places it moved" on={ri.popularRank !== false} img={dir + "imdb.svg"}
-                    onToggle={(v) => change({ popularRank: v })} />
-                  <RankRow label="JustWatch streaming" sub="Place on JustWatch's streaming charts (top 100), with the places it moved" on={ri.streamingRank !== false} img={JUSTWATCH_ICON}
-                    onToggle={(v) => change({ streamingRank: v })} />
-                  <RankRow label="MDBList most voted" sub="Place among the titles getting the most votes on MDBList lately (top 100)" on={ri.votedRank !== false} img={MDBLIST_ICON}
-                    onToggle={(v) => change({ votedRank: v })} />
-                  {!state.scores?.on && (
-                    <p className="muted small" style={{ margin: "6px 0 0" }}>
-                      These three ranks come from MDBList: they show once it is connected (<a href="#/settings/connections">Settings › Connections</a>).
-                    </p>
-                  )}
-                </>
-              )}
-            </div>
-          </section>
+          {badgesPanel}
         </div>
 
         <aside className="sidecol">
           <ExtraRatings scores={state.scores} />
-          <section className="panel">
-            <div className="phd"><h2>Silo's posters</h2><span className="tag hl">Every app</span></div>
-            <label className="toggle" style={{ marginBottom: 10 }}>
-              <input type="checkbox" checked={ri.posters} onChange={(e) => change({ posters: e.target.checked })} /> Set Silo's poster rating badges
-            </label>
-            <p className="muted small" style={{ margin: "0 0 10px" }}>
-              {ri.posters ? "Each rating's icon choice above goes on Silo's posters; Hidden turns its badge off." : "Off: Silo keeps its poster rating badges as they are."}
-            </p>
-            <div className={"stack" + (ri.posters ? "" : " ri-dim")}>
-              {SOURCES.filter((s) => s.badge).map((s) => (
-                <label key={s.id} className="ri-pos">
-                  <span>{s.name}</span>
-                  <select className="field" disabled={!ri.posters} value={ri.positions[s.badge!] || kit.ratings.find((b) => b.id === s.badge)?.defaultPosition}
-                    onChange={(e) => setPos(s.badge!, e.target.value)}>
-                    {kit.positions.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-                  </select>
-                </label>
-              ))}
-            </div>
-          </section>
-          <section className="panel">
-            <div className="phd"><h2>Silo's web player</h2></div>
-            {state.proxy && (
-              <div className="ri-proxy">
-                <b>No installs: open Silo through BadgARR</b>
-                <a href={state.proxy} target="_blank" rel="noopener">{state.proxy}</a>
-                <span className="muted small">
-                  {state.proxyMine ? "Shows these rating icons" : "Shows the rating icons an admin saved"} in any browser. Sign-in and video go straight
-                  through to Silo. On this address, leave Silo Rating Icons off in Tampermonkey, or the icons show twice.
-                </span>
-              </div>
-            )}
-            {state.proxy && <p className="muted small" style={{ margin: "12px 0 0" }}>Or, on Silo's own address, in each browser:</p>}
-            <ol className="steps">
-              <li>
-                Install <b>Tampermonkey</b> (or Violentmonkey) in your browser, then{" "}
-                <a href={USERSCRIPT} target="_blank" rel="noopener">install Silo Rating Icons</a>.
-              </li>
-              <li>
-                {state.addon ? (
-                  <>
-                    <a href={state.addon} target="_blank" rel="noopener">Install BadgARR's add-on</a>: it loads these settings into Silo Rating Icons and
-                    picks up each change you save here.
-                  </>
-                ) : (
-                  <>Save this page, then install BadgARR's add-on from here.</>
-                )}
-              </li>
-              <li>Reload Silo.</li>
-            </ol>
-            <label className="ri-sites">
-              <span className="small">Silo's address for the add-on (optional)</span>
-              <input className="field" type="text" inputMode="url" autoCapitalize="none" spellCheck={false} placeholder="https://silo.example.com"
-                value={sites} aria-label="Silo's address for the add-on"
-                onChange={(e) => {
-                  setSites(e.target.value);
-                  change({ addonSites: e.target.value.split(/[\s,]+/).filter(Boolean) });
-                }} />
-              <span className="muted small">
-                The add-on then runs only there, not on every website you open. Several addresses: separate them with commas. Save, and Tampermonkey picks it up with its next update check.
-              </span>
-            </label>
-            {state.addon && (
-              <div className="pbtns">
-                <button className="btn sm" onClick={() => void copyText(state.addon!, toast, "Add-on address copied.")}><Icon name="copy" />Copy address</button>
-                <button className="btn ghost sm" onClick={() => void newLink()}>New address</button>
-              </div>
-            )}
-            <p className="muted small" style={{ margin: "10px 0 0" }}>
-              This part is for browsers; Silo's phone and TV apps have their own switch under <b>Silo's apps</b>. Changes made in Silo Rating Icons' own panel stay until you save here again.
-            </p>
-          </section>
+          {postersPanel}
+          {webPanel}
         </aside>
       </div>
     </>

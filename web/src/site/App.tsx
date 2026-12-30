@@ -14,6 +14,8 @@ import { Settings, type SettingsSection } from "./pages/Settings";
 import { RatingIconsPage } from "./pages/RatingIcons";
 import { PairPage } from "./pages/Pair";
 import { Studio } from "./pages/Studio";
+import { useDesign } from "./design";
+import { Frame } from "./new/Frame";
 
 export function App() {
   const [me, setMe] = useState<Me | null>(null);
@@ -30,7 +32,7 @@ export function App() {
   );
 }
 
-type Tab = "packs" | "favorites" | "studio" | "profiles" | "ratings" | "settings";
+export type Tab = "packs" | "favorites" | "studio" | "profiles" | "ratings" | "settings";
 
 function tabOf(h: string): Tab {
   if (h === "#/favorites") return "favorites";
@@ -79,7 +81,7 @@ function route(h: string) {
   );
 }
 
-const NAV: { tab: Tab; href: string; icon: IconName; label: string; short: string }[] = [
+export const NAV: { tab: Tab; href: string; icon: IconName; label: string; short: string }[] = [
   { tab: "packs", href: "#/", icon: "packs", label: "Packs", short: "Packs" },
   { tab: "favorites", href: "#/favorites", icon: "star", label: "Favorites", short: "Favorites" },
   { tab: "studio", href: "#/studio", icon: "studio", label: "Studio", short: "Studio" },
@@ -97,12 +99,44 @@ export function Avatar({ user, size }: { user: User; size?: number }) {
   );
 }
 
+/** Foot is the line below every page. */
+export function Foot() {
+  return (
+    <footer className="wrap foot">
+      Pack list from{" "}
+      <a href="https://nuviobadges.com/" target="_blank" rel="noopener">
+        nuviobadges.com
+      </a>
+      . Badges belong to their creators and load from their own hosts.{" "}
+      <a href="/third-party-notices.txt" target="_blank" rel="noopener">
+        Licences
+      </a>
+    </footer>
+  );
+}
+
+/** Tabbar is the menu at the bottom of a phone's screen. */
+export function Tabbar({ tab }: { tab: Tab }) {
+  return (
+    <nav className="tabbar" aria-label="Main">
+      {NAV.map((n) => (
+        <a key={n.tab} href={n.href} className={tab === n.tab ? "on" : ""}>
+          <Icon name={n.icon} />
+          <span>{n.short}</span>
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 function Shell() {
   const hash = useHash();
   const { me } = useApp();
   const tab = tabOf(hash);
   const signOut = useSignOut();
   const u = me.user;
+  const isNew = useDesign() === "new";
+  if (isNew) return <Frame tab={tab}>{route(hash)}</Frame>;
   return (
     <div className="shell">
       <aside className="side" aria-label="Main">
@@ -165,25 +199,9 @@ function Shell() {
         <div className="wrap" id="view">
           {route(hash)}
         </div>
-        <footer className="wrap foot">
-          Pack list from{" "}
-          <a href="https://nuviobadges.com/" target="_blank" rel="noopener">
-            nuviobadges.com
-          </a>
-          . Badges belong to their creators and load from their own hosts.{" "}
-          <a href="/third-party-notices.txt" target="_blank" rel="noopener">
-            Licences
-          </a>
-        </footer>
+        <Foot />
       </main>
-      <nav className="tabbar" aria-label="Main">
-        {NAV.map((n) => (
-          <a key={n.tab} href={n.href} className={tab === n.tab ? "on" : ""}>
-            <Icon name={n.icon} />
-            <span>{n.short}</span>
-          </a>
-        ))}
-      </nav>
+      <Tabbar tab={tab} />
     </div>
   );
 }

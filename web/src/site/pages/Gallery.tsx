@@ -5,6 +5,8 @@ import { useApp, useLoad } from "../state";
 import { useApply } from "../apply";
 import type { CatalogPack } from "../types";
 import { GUIDE, PacksTop } from "../Showcase";
+import { useDesign } from "../design";
+import { Start } from "../new/Start";
 
 export type BgMode = "auto" | "dark" | "light";
 // The gallery's filters survive moving between pages.
@@ -16,6 +18,7 @@ export function Gallery({ favOnly }: { favOnly: boolean }) {
   const { catalog, favorites, me, toggleFavorite, toast } = useApp();
   const { data: cat, error } = useLoad(catalog, []);
   const { apply, element } = useApply();
+  const isNew = useDesign() === "new";
   const [, redraw] = useState(0);
   const set = (k: keyof typeof gallery, v: string) => {
     (gallery as Record<string, string>)[k] = v;
@@ -60,6 +63,15 @@ export function Gallery({ favOnly }: { favOnly: boolean }) {
         (!q || [p.name, p.creator, p.note, colName[p.collection], (p.groupNames || []).join(" ")].join(" ").toLowerCase().includes(q)),
     )
     .sort(by[gallery.sort]);
+
+  const empty = favOnly ? me.user ? "No favorites yet. Press the star on a pack to add it." : <><a href="#/signin">Sign in</a> to keep favorites.</> : "No pack matches.";
+  if (isNew)
+    return (
+      <>
+        <Start cat={cat} list={list} favOnly={favOnly} filters={gallery} set={set} search={heroSearch} empty={empty} onApply={(p) => apply({ pack: { url: p.url, name: p.name } })} />
+        {element}
+      </>
+    );
 
   const searchBox = (cls: string, hero: boolean) => (
     <label className={cls}>
@@ -126,7 +138,7 @@ export function Gallery({ favOnly }: { favOnly: boolean }) {
           ))
         ) : (
           <div className="empty">
-            {favOnly ? me.user ? "No favorites yet. Press the star on a pack to add it." : <><a href="#/signin">Sign in</a> to keep favorites.</> : "No pack matches."}
+            {empty}
           </div>
         )}
       </div>

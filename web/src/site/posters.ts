@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError } from "../shared/api";
+import { useDesign } from "./design";
+import { FILMS } from "./new/films";
 import { api, useApp } from "./state";
 import type { PosterItem } from "./types";
 
@@ -43,6 +45,7 @@ export async function lookupPoster(fileName: string): Promise<string | null> {
  * how the newest server that said so draws its own poster badges. */
 export function usePosters() {
   const { me } = useApp();
+  const drawn = useDesign() === "new";
   const [silo, setSilo] = useState<PosterItem[]>([]);
   const [samples, setSamples] = useState<PosterItem[]>(SAMPLES);
   const [loaded, setLoaded] = useState(!me.user);
@@ -59,12 +62,13 @@ export function usePosters() {
         (r) => live && (setSilo(r.posters), setLoaded(true)),
         () => live && setLoaded(true),
       );
-    if (me.user && me.posterLookup)
+    if (me.user && me.posterLookup && !drawn)
       void Promise.all(SAMPLES.map(async (s) => (s.image ? s : { ...s, image: (await lookupPoster(s.fileName)) || undefined }))).then((l) => live && setSamples(l));
     return () => {
       live = false;
     };
-  }, [me.user, me.posterLookup]);
+  }, [me.user, me.posterLookup, drawn]);
+  if (drawn) return { silo, samples: FILMS, style: silo.find((p) => p.style)?.style, loaded };
   // With posters from Silo, samples without a picture would only look blank.
   return { silo, samples: silo.length ? samples.filter((s) => s.image) : samples, style: silo.find((p) => p.style)?.style, loaded };
 }
