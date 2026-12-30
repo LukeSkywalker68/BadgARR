@@ -20,6 +20,14 @@ What changed in BadgARR, the website and its Silo plug-in, since the first versi
 | [0.7.0](#070-16-december-2026) | The badge maker |
 | [0.3.0](#030-16-december-2026) | Website and plug-in in one project |
 
+## 0.9.41 (30 December 2026)
+
+BadgARR has a new logo: Captain Badger.
+
+### Changed
+
+- **Logo:** A pirate badger with a play button for an eye, in blue, red and orange. You see him on the website, in the browser tab, on the plug-in's page and in Silo's list of plug-ins.
+
 ## 0.9.40 (27 December 2026)
 
 The Reception look stays when you pick a season.
