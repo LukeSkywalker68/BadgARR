@@ -25,7 +25,7 @@
 > (**Admin › Server › Appearance › Poster badges**) before you apply your first profile, and
 > back up the `badgarr-data` volume.
 
-<p align="center"><img src="docs/images/devices.jpg" width="100%" alt="Silo with BadgARR's badges and ratings: a library on a laptop, a movie on a tablet and one in the iPhone app"></p>
+<p align="center"><img src="docs/images/badgarr.webp" width="100%" alt="BadgARR in 19 seconds: badges appear on a wall of posters in Silo, a movie's scores fill one row, and one badge pack after another is tried on the same posters"></p>
 
 ## What is BadgARR?
 
