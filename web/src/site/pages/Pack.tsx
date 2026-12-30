@@ -205,7 +205,7 @@ function PackView({ url, info, pack, collection }: { url: string; info: CatalogP
   if (isNew)
     return (
       <>
-        <PackTop url={url} name={name} info={info} count={pack.filters.length} fav={fav} making={making} onApply={() => apply({ pack: { url, name } })} onCustomize={customize}
+        <PackTop name={name} info={info} count={pack.filters.length} fav={fav} making={making} onApply={() => apply({ pack: { url, name } })} onCustomize={customize}
           onStar={() => toggleFavorite(url)} onCopy={() => copyText(url, toast, "Badge URL copied.")} />
         <Shelf title={silo.length ? "On your films" : "On posters"} more={!isCustom && <button className="n-more" onClick={() => choose(CUSTOM)}>Try a file name</button>}>
           <FilmRow url={url} films={all} pick={isCustom ? "" : sel?.id || ""} onPick={choose} />

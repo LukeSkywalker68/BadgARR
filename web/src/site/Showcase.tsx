@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon, type IconName } from "../shared/icons";
 import { copyText } from "../shared/format";
 import { errText } from "../shared/api";
@@ -25,6 +25,7 @@ const COLS = 6; // posters per row on the wall
 const TILES = 2 * COLS; // posters on the wall
 const EVERY = 9000; // ms each pack stays in the card
 const TURN = 3000; // ms until the posters move on by one
+const GLIDE = 5; // s a gliding poster takes for one place
 
 export type ShowItem = {
   id: string; title: string; meta: string; fileName: string; image?: string; server?: string; ratings?: Record<string, number>;
@@ -284,8 +285,9 @@ function StreamsCard({ show }: { show: Showcase }) {
 }
 
 /** Carousel turns through the posters without an end: each step moves them
- * one place to the left, and the one that left joins again on the right. */
-export function Carousel({ show, turning }: { show: Showcase; turning: boolean }) {
+ * one place to the left, and the one that left joins again on the right.
+ * With glide they move all the time, slowly and evenly, instead of in steps. */
+export function Carousel({ show, turning, glide }: { show: Showcase; turning: boolean; glide?: boolean }) {
   const { items, data, fromSilo, pack, featured, idx } = show;
   const marks = useMarks();
   const look = useCardLook();
@@ -310,31 +312,54 @@ export function Carousel({ show, turning }: { show: Showcase; turning: boolean }
     watch.observe(box.current);
     return () => watch.disconnect();
   }, []);
-  const [side, gap] = width < 440 ? [2, 12] : [3, 16]; // posters side by side, and the space between them
+  // The posters side by side, and the space between them; gliding ones stay
+  // small on a wide phone or a tablet.
+  const [few, gap] = width < 440 ? [2, 12] : [3, 16];
+  const side = glide ? Math.max(3, Math.round(width / 190)) : few;
   const seen = Math.min(side, items.length);
   const w = Math.floor((width - gap * (side - 1)) / side);
   const turns = items.length >= side;
   useEffect(() => {
-    if (!turning || !turns) return;
+    if (!turning || !turns || glide) return;
     const t = setInterval(() => !document.hidden && setAt((i) => i + 1), TURN);
     return () => clearInterval(t);
-  }, [turning, turns]);
+  }, [turning, turns, glide]);
   // A short list goes round more than once, so a poster is out of sight
   // while it goes from the left end to the right one.
   const slots = turns ? Math.ceil((seen + 2) / items.length) * items.length : items.length;
+  const film = (n: number) => {
+    const it = items[n];
+    return (
+      <>
+        <Poster width={w} image={it.image} title={it.title} level={CARD_LEVEL} scores={CARD_SCORES} badges={cardBadges(look === undefined ? undefined : data, n, it, marks, look || null)} />
+        <figcaption><b>{it.title}</b>{it.meta && <span>{it.meta}</span>}</figcaption>
+      </>
+    );
+  };
+  const step = w + gap, lap = items.length * step;
   return (
     <div className="car" role="group" aria-roledescription="carousel" aria-label={(fromSilo ? "Titles from your Silo" : "Sample titles") + (pack ? ` with ${pack.name}'s badges` : "")}>
-      <div ref={box} className="car-box" style={{ height: w > 0 ? w * 1.5 + 56 : undefined }}>
-        {w > 0 && Array.from({ length: slots }, (_, slot) => {
-          const n = slot % items.length, it = items[n];
+      <div ref={box} className="car-box" style={{ height: w > 0 ? w * 1.5 + 56 : undefined, ...(glide && { "--art": `${w * 1.5}px` }) } as CSSProperties}>
+        {w > 0 && glide && turns && (
+          // One lap of posters, and as many again at both ends as can be in
+          // sight, so the lap starts over without anyone seeing it.
+          <div className="car-track" style={{ "--lap": `-${lap}px`, animationDuration: `${items.length * GLIDE}s`, animationPlayState: turning ? undefined : "paused" } as CSSProperties}>
+            {Array.from({ length: items.length + side + 2 }, (_, slot) => (
+              <figure key={slot} className="car-item" aria-hidden={slot < 1 || slot > items.length} style={{ width: w, transform: `translateX(${(slot - 1) * step}px)` }}>
+                {film((slot - 1 + items.length) % items.length)}
+              </figure>
+            ))}
+          </div>
+        )}
+        {w > 0 && !(glide && turns) && Array.from({ length: slots }, (_, slot) => {
+          const n = slot % items.length;
           let place = (((slot - at) % slots) + slots) % slots;
           if (turns && place === slots - 1) place = -1; // on its way out
           const shown = place >= 0 && place < seen;
           return (
             <figure key={slot} className={"car-item" + (place < seen ? " moves" : "")} aria-hidden={!shown}
               style={{ width: w, transform: `translateX(${place * (w + gap)}px)`, visibility: place > seen ? "hidden" : undefined }}>
-              <Poster width={w} image={it.image} title={it.title} level={CARD_LEVEL} scores={CARD_SCORES} badges={cardBadges(look === undefined ? undefined : data, n, it, marks, look || null)} />
-              <figcaption><b>{it.title}</b>{it.meta && <span>{it.meta}</span>}</figcaption>
+              {film(n)}
             </figure>
           );
         })}

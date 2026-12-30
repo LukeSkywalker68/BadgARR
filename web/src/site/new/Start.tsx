@@ -3,8 +3,8 @@ import { Icon } from "../../shared/icons";
 import { Carousel, GUIDE, QuickStart, useShowcase } from "../Showcase";
 import { useApp } from "../state";
 import type { Catalog, CatalogPack } from "../types";
-import { backFor } from "./films";
 import { PackTile, packLink, saying, Shelf, useFilms } from "./tiles";
+import { Wall } from "./Wall";
 
 const ROW = 14; // packs in a row before "See all"
 
@@ -76,11 +76,11 @@ export function Start({ cat, list, favOnly, filters, set, search, onApply, empty
               <option value="az">A – Z</option>
             </select>
           </div>
-          <div className="n-grid">{list.length ? list.map(tile) : <div className="empty">{empty}</div>}</div>
+          <div className="n-grid">{list.length ? list.map((p, i) => tile(p, i)) : <div className="empty">{empty}</div>}</div>
         </>
       ) : (
         <>
-          <Shelf>{popular.slice(0, ROW).map(tile)}</Shelf>
+          <Shelf>{popular.slice(0, ROW).map((p, i) => tile(p, i))}</Shelf>
           {!me.user && <QuickStart />}
           {collections.map((c, n) => (
             <Shelf key={c.id} title={c.name} more={c.packs.length > 6 && <button className="n-more" onClick={() => (set("collection", c.id), search.current?.scrollIntoView({ block: "center" }))}>See all {c.packs.length}</button>}>
@@ -101,7 +101,7 @@ export function Start({ cat, list, favOnly, filters, set, search, onApply, empty
 }
 
 /** Billboard shows one popular pack after another, big, with its badges on
- * posters that turn. */
+ * posters that glide by. */
 function Billboard({ packs, onApply }: { packs: CatalogPack[]; onApply: (p: CatalogPack) => void }) {
   const { favorites, toggleFavorite } = useApp();
   const show = useShowcase(packs);
@@ -109,10 +109,10 @@ function Billboard({ packs, onApply }: { packs: CatalogPack[]; onApply: (p: Cata
   const [turning, setTurning] = useState(!still);
   const { pack, featured, idx, setIdx, setPaused, fromSilo } = show;
   if (!pack) return null;
-  const back = backFor(pack.url), fav = favorites.has(pack.url);
+  const fav = favorites.has(pack.url);
   return (
     <section className="n-bill n-full" aria-label="Popular packs" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(!turning)} onFocus={() => setPaused(true)} onBlur={() => setPaused(!turning)}>
-      <div className="n-back" key={pack.url} aria-hidden="true" style={{ backgroundImage: `url("${back.src}")`, backgroundPosition: back.at }} />
+      <Wall />
       <div className="n-bill-in">
         <div className="n-bt">
           <h1>{pack.name}</h1>
@@ -131,7 +131,7 @@ function Billboard({ packs, onApply }: { packs: CatalogPack[]; onApply: (p: Cata
             </button>
           </div>
         </div>
-        <Carousel show={show} turning={turning} />
+        <Carousel show={show} turning={turning} glide />
       </div>
     </section>
   );

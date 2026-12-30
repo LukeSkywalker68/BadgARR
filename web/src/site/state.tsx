@@ -145,6 +145,7 @@ export function useHash() {
   const [hash, setHash] = useState(location.hash || "#/");
   useEffect(() => {
     let last = location.hash || "#/";
+    setHash(last); // the first page may have moved on already, as sign-in does
     const on = () => {
       const now = location.hash || "#/";
       if (now.startsWith("#/signin") && !last.startsWith("#/signin") && !sessionStorage.getItem(NEXT)) rememberNext(last);

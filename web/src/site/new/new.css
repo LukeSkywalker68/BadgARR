@@ -19,14 +19,14 @@
   --font: "Noto Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --head: "Barlow Condensed", "Noto Sans", system-ui, sans-serif;
   --main: #fff; --onMain: #05070f; --quiet: rgba(255,255,255,.15); --quietHover: rgba(255,255,255,.24);
-  --field: #18213a; --fieldLine: transparent; --strip: transparent; --stripLight: #eef2fb;
+  --field: #18213a; --fieldLine: transparent; --strip: transparent; --stripLight: #eef2fb; --wall: .3;
 }
 :root[data-design="new"][data-theme="light"] {
   --bg: #f3f6fd; --bg2: #e8edf9; --surface: #fff; --surface2: #eef2fb; --raise: #dde5f6;
   --line: rgba(10,25,70,.12); --line2: rgba(10,25,70,.22); --text: #0b1230; --muted: #4d5877; --dim: #626d8c;
   --accent: #1f5cf0; --accent2: #174bcc; --accentSoft: rgba(31,92,240,.12); --accentLine: rgba(31,92,240,.45); --accentInk: #123c9e;
   --gold: #b87500; --warn: #8f5a00; --onSoft: #0f2f7d; --hoverLine: rgba(10,25,70,.36); --glassBar: rgba(255,255,255,.96); --faint: rgba(10,25,70,.2);
-  --main: #0b1230; --onMain: #fff; --quiet: rgba(10,25,70,.1); --quietHover: rgba(10,25,70,.17); --field: #fff; --fieldLine: rgba(10,25,70,.2); --strip: #0b1230; --stripLight: transparent;
+  --main: #0b1230; --onMain: #fff; --quiet: rgba(10,25,70,.1); --quietHover: rgba(10,25,70,.17); --field: #fff; --fieldLine: rgba(10,25,70,.2); --strip: #0b1230; --stripLight: transparent; --wall: .26;
 }
 @media (prefers-color-scheme: light) {
   :root[data-design="new"]:not([data-theme="dark"]) {
@@ -34,7 +34,7 @@
     --line: rgba(10,25,70,.12); --line2: rgba(10,25,70,.22); --text: #0b1230; --muted: #4d5877; --dim: #626d8c;
     --accent: #1f5cf0; --accent2: #174bcc; --accentSoft: rgba(31,92,240,.12); --accentLine: rgba(31,92,240,.45); --accentInk: #123c9e;
     --gold: #b87500; --warn: #8f5a00; --onSoft: #0f2f7d; --hoverLine: rgba(10,25,70,.36); --glassBar: rgba(255,255,255,.96); --faint: rgba(10,25,70,.2);
-    --main: #0b1230; --onMain: #fff; --quiet: rgba(10,25,70,.1); --quietHover: rgba(10,25,70,.17); --field: #fff; --fieldLine: rgba(10,25,70,.2); --strip: #0b1230; --stripLight: transparent;
+    --main: #0b1230; --onMain: #fff; --quiet: rgba(10,25,70,.1); --quietHover: rgba(10,25,70,.17); --field: #fff; --fieldLine: rgba(10,25,70,.2); --strip: #0b1230; --stripLight: transparent; --wall: .26;
   }
 }
 
@@ -122,11 +122,17 @@
 
 /* ---------- packs: the billboard ---------- */
 .n-bill { position: relative; margin-top: calc(-1 * var(--nav)); isolation: isolate; }
-.n-back { position: absolute; inset: 0 0 0 22%; z-index: -1; background-size: cover; animation: n-in .7s both; }
-.n-back::after { content: ""; position: absolute; inset: -1px 0 -1px -1px; background: linear-gradient(90deg, var(--bg) 1%, color-mix(in srgb, var(--bg) 62%, transparent) 32%, transparent 66%), linear-gradient(0deg, var(--bg) 2%, transparent 48%); }
+/* The wall of posters behind it, fading into the ground where the text is. */
+.n-wall { position: absolute; inset: 0; z-index: -1; overflow: hidden; --tile: max(118px, 8.9vw); }
+.n-wall > div { position: absolute; right: -8%; top: 50%; width: max-content; transform: translateY(-50%) rotate(-9deg); opacity: var(--wall); animation: n-in .7s both; }
+.n-wall p { display: flex; gap: 14px; margin: 0 0 14px; }
+.n-wall p:nth-child(even) { margin-left: calc(var(--tile) * -.55); }
+.n-wall img { flex: none; width: var(--tile); aspect-ratio: 2 / 3; border-radius: 6px; object-fit: cover; background: var(--surface2); }
+.n-wall::after { content: ""; position: absolute; inset: -1px; background: linear-gradient(90deg, var(--bg) 24%, transparent 74%), linear-gradient(0deg, var(--bg) 1%, transparent 55%); }
 @keyframes n-in { from { opacity: 0; } }
-.n-bill-in { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 560px); justify-content: space-between; align-items: center; gap: 40px;
+.n-bill-in { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 560px); justify-content: space-between; align-items: start; gap: 40px;
   max-width: 1480px; margin: 0 auto; padding: calc(var(--nav) + 34px) 0 36px; width: calc(100% - 2 * var(--gut)); min-height: 560px; }
+.n-bt { min-width: 0; padding-top: 14px; }
 .n-bt h1 { font-size: clamp(56px, 7vw, 104px); line-height: .92; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
 .n-bt p { margin: 16px 0 20px; max-width: 480px; color: color-mix(in srgb, var(--text) 84%, transparent); font-size: 17px; line-height: 1.5; }
 /* A pack's badges lie on the ground they are made for: dark, or light for light screens. */
@@ -148,6 +154,11 @@
 .n-bill .car-box { margin: -36px; padding: 36px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
 .n-bill .car-item .poster-card { border-radius: 8px; box-shadow: 0 18px 44px rgba(0,0,0,.55); }
 .n-bill .car-item figcaption { text-shadow: 0 1px 6px var(--bg); }
+/* The posters glide on, one lap after another; the pointer on them stops them. */
+.n-bill .car-track { position: absolute; top: 36px; left: 36px; animation: n-glide linear infinite; will-change: transform; }
+.n-bill .car-track .car-item { left: 0; top: 0; }
+@keyframes n-glide { to { transform: translateX(var(--lap)); } }
+@media (hover: hover) { .n-bill .car:hover .car-track { animation-play-state: paused !important; } }
 
 /* ---------- packs: rows of tiles ---------- */
 .n-tools { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
@@ -272,12 +283,13 @@
   .n-shell .phead h1, .n-hd h1, .n-shell .n-hd .title-input { font-size: 42px; }
   .n-hd { padding: 6px 0 14px; } .n-hd .title-input { height: 52px; }
   .n-hd > .btn, .n-hd > .n-unsaved { display: none; }
-  .n-back { inset: 0; } .n-back::after { background: linear-gradient(0deg, var(--bg) 3%, color-mix(in srgb, var(--bg) 74%, transparent) 44%, transparent 78%); }
-  .n-bill-in { display: flex; align-items: flex-end; min-height: 540px; padding: calc(var(--nav) + 200px) 0 22px; }
-  .n-packtop .n-bill-in { min-height: 0; padding-top: calc(var(--nav) + 130px); }
-  .n-bill .car { display: none; }
+  .n-wall { --tile: 92px; } .n-wall::after { background: linear-gradient(0deg, var(--bg) 3%, color-mix(in srgb, var(--bg) 78%, transparent) 60%, color-mix(in srgb, var(--bg) 30%, transparent)); }
+  .n-bill-in { display: flex; flex-direction: column; align-items: stretch; gap: 0; min-height: 0; padding: calc(var(--nav) + 18px) 0 22px; }
+  .n-packtop .n-bill-in { padding-top: calc(var(--nav) + 90px); }
+  .n-bill .car { order: -1; } .n-bill .car-box { height: var(--art) !important; margin-inline: calc(-1 * var(--gut)); padding-inline: var(--gut); } .n-bill .car-track { left: var(--gut); } .n-bill .car-item figcaption { display: none; }
+  .n-bill .car-item .poster-card { box-shadow: 0 6px 16px rgba(0,0,0,.4); }
   .n-bt h1 { font-size: clamp(54px, 18vw, 82px); } .n-bt p { margin: 10px 0 14px; font-size: 16px; }
-  .n-bt { width: 100%; } .n-strip { margin-bottom: 18px; } .n-strip img { height: 26px; }
+  .n-bt { position: relative; z-index: 1; width: 100%; padding-top: 20px; } .n-strip { margin-bottom: 18px; } .n-strip img { height: 26px; }
   .n-btns .btn.primary { flex: 1 1 100%; }
   .n-btns .btn:not(.primary):not(.n-fav) { flex: 1; }
   .n-tools h2 { flex: 1 1 auto; } .n-tools .n-find { order: 3; width: 100%; }
@@ -302,4 +314,4 @@
   .n-shell #view:has(.n-savebar) { padding-bottom: 96px; }
   :root[data-design="new"] body:has(.n-savebar) .toast { bottom: calc(var(--tabbar) + 88px); }
 }
-@media (prefers-reduced-motion: reduce) { .n-back { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .n-wall > div { animation: none; } }

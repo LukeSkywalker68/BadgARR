@@ -1,17 +1,16 @@
 import { Icon } from "../../shared/icons";
 import type { CatalogPack } from "../types";
-import { backFor } from "./films";
+import { Wall } from "./Wall";
 
-/** PackTop is the head of a pack's page: its name on its picture, what it
+/** PackTop is the head of a pack's page: its name on the wall of posters, what it
  * is, and what to do with it. */
-export function PackTop({ url, name, info, count, fav, making, onApply, onCustomize, onStar, onCopy }: {
-  url: string; name: string; info: CatalogPack | null; count: number; fav: boolean; making: boolean;
+export function PackTop({ name, info, count, fav, making, onApply, onCustomize, onStar, onCopy }: {
+  name: string; info: CatalogPack | null; count: number; fav: boolean; making: boolean;
   onApply: () => void; onCustomize: () => void; onStar: () => void; onCopy: () => void;
 }) {
-  const back = backFor(url);
   return (
     <header className="n-bill n-packtop n-full">
-      <div className="n-back" aria-hidden="true" style={{ backgroundImage: `url("${back.src}")`, backgroundPosition: back.at }} />
+      <Wall />
       <div className="n-bill-in">
         <div className="n-bt">
           <a className="n-up" href="#/">‹ Packs</a>
