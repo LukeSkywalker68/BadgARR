@@ -43,13 +43,13 @@ export function MediaServers() {
     return () => window.clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waiting]);
-  if (error) return <div className="msg bad">{error.message}</div>;
-  if (!data) return <p className="muted">Loading…</p>;
+  if (!data) return error ? <div className="msg bad">{error.message}</div> : <p className="muted">Loading…</p>;
   const profileName = (id: number | null) => data.profiles.find((p) => p.id === id)?.name;
   const shown = typeof open === "number" ? data.servers.find((s) => s.id === open) : undefined;
   return (
     <section className="panel ms">
       <div className="phd"><h2>Media servers</h2><span className="sub">Your Silo servers, each running the BadgARR plug-in</span></div>
+      {error && <div className="msg bad">{error.message}</div>}
       {!data.secure && (
         <div className="msg warn" style={{ marginBottom: 12 }}>
           BadgARR runs on plain <b>http</b>, so sync links travel unencrypted. That is fine on your home network; on the internet put BadgARR behind HTTPS first.

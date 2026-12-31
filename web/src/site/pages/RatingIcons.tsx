@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Icon } from "../../shared/icons";
 import { copyText } from "../../shared/format";
 import { errText } from "../../shared/api";
-import { api, useApp, useLoad } from "../state";
+import { api, useApp, useLoad, useUnsaved } from "../state";
 import { NeedUser } from "../App";
 import { AppBadges } from "./AppBadges";
 import { Christmas } from "./Christmas";
@@ -42,6 +42,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
   const isNew = useDesign() === "new";
   const [state, setState] = useState(initial);
   const [ri, setRi] = useState<RatingIcons>(() => withMaps(initial.icons));
+  const [first] = useState(ri);
   const [dirty, setDirty] = useState(!initial.saved);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
@@ -60,13 +61,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
   const [low, setLow] = useState(false);
   const { style: silo } = usePosters();
 
-  // Warn before leaving with unsaved changes.
-  useEffect(() => {
-    if (!dirty) return;
-    const stop = (e: BeforeUnloadEvent) => e.preventDefault();
-    globalThis.addEventListener("beforeunload", stop);
-    return () => globalThis.removeEventListener("beforeunload", stop);
-  }, [dirty]);
+  useUnsaved(dirty && ri !== first, "#/ratings"); // icons never saved start dirty, with nothing to lose
 
   const save = async () => {
     setSaving(true);

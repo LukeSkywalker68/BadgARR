@@ -23,11 +23,12 @@ export function SignIn({ error, twoStep = false }: { error: string; twoStep?: bo
     if (step === "code") codeField.current?.focus();
     if (step === "two-step") secondField.current?.focus();
   }, [step]);
-  if (me.user) {
-    // Signed in: the app goes back to where sign-in started (or home).
-    if (!sessionStorage.getItem("badgarr.next")) location.hash = "#/";
-    return null;
-  }
+  // Signed in already, or the sign-in ended meanwhile: ask. AppProvider sends you on.
+  useEffect(() => {
+    if (me.user) reloadMe().catch((e) => toast(errText(e)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (me.user) return null;
   const s = me.signIn;
   const start = async (e: React.FormEvent) => {
     e.preventDefault();

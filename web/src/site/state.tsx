@@ -76,10 +76,9 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
       )
       .catch(() => {});
     const next = sessionStorage.getItem(NEXT);
-    if (next !== null) {
-      sessionStorage.removeItem(NEXT);
-      if (appHash(next)) go(next);
-    }
+    sessionStorage.removeItem(NEXT);
+    // In the sign-in page's place, so Back does not lead there again.
+    if (next !== null || location.hash.startsWith("#/signin")) location.replace(appHash(next) || "#/");
   }, [me.user]);
 
   const toggleFavorite = useCallback(
@@ -139,6 +138,36 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
   );
 }
 
+// The address of the page with unsaved changes; "" when there is none.
+let unsaved = "";
+export const dropUnsaved = () => {
+  unsaved = "";
+};
+
+/** useUnsaved asks before the changes of the page at own are lost: when the
+ * tab closes, and when another page opens (mayLeave). */
+export function useUnsaved(dirty: boolean, own: string) {
+  useEffect(() => {
+    if (!dirty) return;
+    const stop = (e: BeforeUnloadEvent) => e.preventDefault();
+    unsaved = own;
+    window.addEventListener("beforeunload", stop);
+    return () => {
+      dropUnsaved();
+      window.removeEventListener("beforeunload", stop);
+    };
+  }, [dirty, own]);
+}
+
+/** mayLeave says whether the page may give way to the one at hash. */
+export function mayLeave(hash: string): boolean {
+  if (unsaved && hash !== unsaved && !hash.startsWith(unsaved + "/")) {
+    if (!confirm("Your changes are not saved. Leave this page and lose them?")) return false;
+    dropUnsaved();
+  }
+  return true;
+}
+
 /** useHash follows location.hash. Opening the sign-in page from any page
  * remembers that page, so signing in returns there. */
 export function useHash() {
@@ -148,6 +177,10 @@ export function useHash() {
     setHash(last); // the first page may have moved on already, as sign-in does
     const on = () => {
       const now = location.hash || "#/";
+      if (!mayLeave(now)) {
+        history.pushState(null, "", last); // the page stays, and so does its address
+        return;
+      }
       if (now.startsWith("#/signin") && !last.startsWith("#/signin") && !sessionStorage.getItem(NEXT)) rememberNext(last);
       last = now;
       setHash(now);
@@ -160,7 +193,7 @@ export function useHash() {
 }
 
 /** useLoad runs an async loader and tracks its result. While a new load
- * runs, the last result stays (a reload does not blank the page, and Studio
+ * runs, and when it fails, the last result stays (a reload does not blank the page, and Studio
  * keeps its preview while another style loads); a page that must never show
  * another resource's data keys its component by that resource instead (packs,
  * pairing codes, profiles). */
@@ -172,7 +205,7 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
     setState((s) => ({ ...s, loading: true }));
     fn().then(
       (data) => live && setState({ data, loading: false }),
-      (error) => live && setState({ error, loading: false }),
+      (error) => live && setState((s) => ({ ...s, error, loading: false })),
     );
     return () => {
       live = false;

@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } 
 import { errText } from "../../shared/api";
 import { Poster, type PosterBadge } from "../../shared/Poster";
 import { Icon } from "../../shared/icons";
-import { api, useApp, useLoad } from "../state";
+import { api, dropUnsaved, useApp, useLoad, useUnsaved } from "../state";
 import { profileBody, type Assignment, type Kit, type LibraryValue, type Look, type MappingRow, type Pack, type Plate, type Profile, type RatingIconsState, type RatingSetting } from "../types";
 import { NeedUser } from "../App";
 import { defaultRatings, withPngs, withRatingLogos } from "../svg";
@@ -26,8 +26,8 @@ import { ProfileParts } from "../new/ProfileParts";
 const MakeBadge = lazy(() => import("../maker/MakeBadge").then((m) => ({ default: m.MakeBadge })));
 const MakeMany = lazy(() => import("../maker/MakeMany").then((m) => ({ default: m.MakeMany })));
 // A value's badge from the pack (not one made here), which the maker can start from.
-/** madeDesign is a made badge's saved design, when it has one to draw again. */
-const madeDesign = (d: unknown): Design | null => (d && typeof d === "object" && typeof (d as Design).txt === "string" && typeof (d as Design).pic === "string" ? (d as Design) : null);
+/** madeDesign is a made badge's saved design, when it has one to draw again: not with an uploaded picture (pnm without pic), which is not kept. */
+const madeDesign = (d: unknown): Design | null => (d && typeof d === "object" && typeof (d as Design).txt === "string" && typeof (d as Design).pic === "string" && ((d as Design).pic || !(d as Design).pnm) ? (d as Design) : null);
 const packBadge = (a?: Assignment) => (a && !isMade(a.imageURL) && /^https?:\/\//i.test(a.imageURL) ? { name: a.name, imageURL: a.imageURL } : undefined);
 
 /** load numbers each time the profile was loaded: going back to a version loads it again. */
@@ -143,12 +143,7 @@ function Editor({ prof, kit, pack, rows, lib, history, held, onBack }: Loaded & 
   };
   const change = <T,>(set: (v: T) => void) => (v: T) => (set(v), touched());
 
-  useEffect(() => {
-    window.onbeforeunload = dirty ? () => true : null;
-    return () => {
-      window.onbeforeunload = null;
-    };
-  }, [dirty]);
+  useUnsaved(dirty, "#/profile/" + prof.id);
 
   // Badges that can go on a value: the pack's images, the ones whose
   // pattern matched that value first.
@@ -173,7 +168,8 @@ function Editor({ prof, kit, pack, rows, lib, history, held, onBack }: Loaded & 
         const k = l && kometaURL(l, "badge") === imageURL ? { target, name: l.name + " (Kometa)", imageURL } : null;
         // A badge made for another value can go here too.
         const m = Object.values(cur).find((a) => a.imageURL === imageURL);
-        next[target] = c ? { target, name: c.name, imageURL, plate: c.plate } : k ? k : m ? { ...m, target } : cur[target];
+        const a = c ? { target, name: c.name, imageURL, plate: c.plate } : k || (m && { ...m, target });
+        if (a) next[target] = a; // none when the pack did not load
       }
       return next;
     });
@@ -363,7 +359,7 @@ function Editor({ prof, kit, pack, rows, lib, history, held, onBack }: Loaded & 
     if (!confirm(`Delete the profile "${prof.name}"?`)) return;
     try {
       await api.del("/api/profiles/" + prof.id);
-      setDirty(false);
+      dropUnsaved();
       toast("Profile deleted.");
       location.hash = "#/profiles";
     } catch (e) {

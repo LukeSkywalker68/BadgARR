@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Wordmark } from "../shared/Logo";
 import { Icon, type IconName } from "../shared/icons";
 import { errText } from "../shared/api";
-import { api, AppProvider, rememberNext, useApp, useHash } from "./state";
+import { api, AppProvider, mayLeave, rememberNext, useApp, useHash } from "./state";
 import type { Me, User } from "./types";
 import { Gallery } from "./pages/Gallery";
 import { PackPage } from "./pages/Pack";
@@ -216,6 +216,7 @@ function Shell() {
 export function useSignOut() {
   const { reloadMe, toast } = useApp();
   return async () => {
+    if (!mayLeave("#/")) return;
     await api.post("/auth/logout");
     await reloadMe();
     toast("Signed out.");
