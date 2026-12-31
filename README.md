@@ -178,7 +178,7 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
 | **Connections** | **Invitations** |
 | [![Settings, Connections: Silo servers, ratings, addresses, email and sign-in](docs/images/connections.png)](docs/images/connections.png) | [![Settings, Invitations: invited people and invite codes](docs/images/invitations.png)](docs/images/invitations.png) |
 | **The New design: packs** | **The New design: a profile** |
-| [![The Packs page in the New design: a pack's badges on gliding posters, and rows of packs](docs/images/design-start.jpg)](docs/images/design-start.jpg) | [![A profile in the New design: its parts, the badges and the preview side by side](docs/images/design-profile.png)](docs/images/design-profile.png) |
+| [![The Packs page in the New design: a pack's badges on a stack of posters, and rows of packs](docs/images/design-start.jpg)](docs/images/design-start.jpg) | [![A profile in the New design: its parts, the badges and the preview side by side](docs/images/design-profile.png)](docs/images/design-profile.png) |
 
 ### The plug-in in Silo
 

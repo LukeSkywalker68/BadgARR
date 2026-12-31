@@ -101,7 +101,7 @@ export function Start({ cat, list, favOnly, filters, set, search, onApply, empty
 }
 
 /** Billboard shows one popular pack after another, big, with its badges on
- * posters that glide by. */
+ * a stack of posters. */
 function Billboard({ packs, onApply }: { packs: CatalogPack[]; onApply: (p: CatalogPack) => void }) {
   const { favorites, toggleFavorite } = useApp();
   const show = useShowcase(packs);
@@ -131,7 +131,7 @@ function Billboard({ packs, onApply }: { packs: CatalogPack[]; onApply: (p: Cata
             </button>
           </div>
         </div>
-        <Carousel show={show} turning={turning} glide />
+        <Carousel show={show} turning={turning} stack />
       </div>
     </section>
   );
