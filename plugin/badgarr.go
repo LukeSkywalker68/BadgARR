@@ -629,6 +629,7 @@ func (s *Syncer) SyncOnce(ctx context.Context, force bool) {
 	switch {
 	case force:
 		sent = ""
+		s.updateFor(f, func(st *SyncStatus) { st.Revision = "" }) // still due if this check fails
 	case failed != "" && time.Now().Before(retryAt):
 		sent, waiting = failed, true
 	case failed != "":
@@ -775,8 +776,8 @@ type applyOutcome struct {
 	ok      bool
 	msg     string
 	applied int // assignments whose image Silo now shows
-	// backoff: badge images could not be uploaded, so the retry waits
-	// (retryDelay) instead of uploading the whole profile at every check.
+	// backoff: badge images were uploaded or could not be, so the retry
+	// waits (retryDelay) instead of uploading the whole profile at every check.
 	backoff bool
 	// retryIn, when set, brings the next check forward to that long from
 	// now (it never pushes it later than the usual interval).
@@ -831,13 +832,31 @@ func (s *Syncer) apply(ctx context.Context, p *badgekit.SyncPayload, f fence) ap
 		return fmt.Sprintf("%s could not be uploaded, so the badge values they were for keep the image they had:\n%s",
 			plural(len(res.skipped), "badge image"), strings.Join(res.skipped, "\n"))
 	}
+	// A locked server's badges come only from BadgARR, so images no badge
+	// shows any more are removed, also after a failure: Silo's library holds
+	// at most 256, and a full one takes no new image.
+	clearUnused := func() (cleared string) {
+		if !p.Locked {
+			return ""
+		}
+		refs, err := UnusedImages(actx, client)
+		if err != nil || len(refs) == 0 {
+			return ""
+		}
+		if err := guard(func() (err error) { cleared, err = DeleteImages(actx, client, refs); return err }); err != nil {
+			s.logger.Warn("clearing unused badge images failed", "error", err)
+			return ""
+		}
+		return cleared
+	}
 	fail := func(prefix string, err error) applyOutcome {
 		job.end("failed", "", err)
+		clearUnused()
 		msg := prefix + err.Error()
 		if len(res.skipped) > 0 {
 			msg += "\n" + skippedText() + "\n" + retryNote
 		}
-		return applyOutcome{msg: msg, applied: res.applied, backoff: len(res.skipped) > 0}
+		return applyOutcome{msg: msg, applied: res.applied, backoff: len(res.skipped) > 0 || len(res.scales) > 0}
 	}
 
 	var parts []string
@@ -846,6 +865,7 @@ func (s *Syncer) apply(ctx context.Context, p *badgekit.SyncPayload, f fence) ap
 	var held *heldError
 	if errors.As(err, &held) {
 		job.end("held", "", err)
+		clearUnused()
 		s.logger.Warn("badgarr profile held back by the removal guard", "profile", req.PackName, "removed", held.removed, "of", held.total)
 		return applyOutcome{held: true, backoff: true, msg: "Held back by the removal guard: " + held.Error() +
 			". If that is what you want, press Apply anyway for this server on BadgARR (Connections). Until then Silo keeps its badges as they are."}
@@ -873,21 +893,8 @@ func (s *Syncer) apply(ctx context.Context, p *badgekit.SyncPayload, f fence) ap
 		}
 		parts = append(parts, msg)
 	}
-	// A locked server's badges come only from BadgARR, so images no badge
-	// shows any more are removed; Silo's library holds at most 256.
-	if p.Locked {
-		if refs, err := UnusedImages(actx, client); err == nil && len(refs) > 0 {
-			var out string
-			if err := guard(func() error {
-				var err error
-				out, err = DeleteImages(actx, client, refs)
-				return err
-			}); err == nil {
-				parts = append(parts, "Cleared old images: "+out)
-			} else {
-				s.logger.Warn("clearing unused badge images failed", "error", err)
-			}
-		}
+	if cleared := clearUnused(); cleared != "" {
+		parts = append(parts, "Cleared old images: "+cleared)
 	}
 	if len(res.skipped) > 0 {
 		msg := fmt.Sprintf("Applied \"%s\" in part: %s", req.PackName, skippedText())
@@ -930,9 +937,16 @@ func (s *Syncer) keepScales(ctx context.Context, res applyResult) {
 	}
 }
 
+// maxReportMsg is how much of a report's message the website keeps. It
+// refuses a report over 16 KB, as many failed images would make it.
+const maxReportMsg = 2000
+
 // report tells BadgARR how the sync went. It stays pending until the
 // website takes it, and later checks send it again (resendReport).
 func (s *Syncer) report(ctx context.Context, f fence, ok bool, msg, revision string, applied int, held ...bool) {
+	if r := []rune(msg); len(r) > maxReportMsg {
+		msg = string(r[:maxReportMsg])
+	}
 	rep := badgekit.SyncReport{OK: ok, Message: msg, Revision: revision, Applied: applied, Plugin: s.rt.manifest.GetVersion(), At: time.Now().UTC()}
 	rep.Held = len(held) > 0 && held[0]
 	if !s.updateFor(f, func(st *SyncStatus) { st.PendingReport = &rep }) {

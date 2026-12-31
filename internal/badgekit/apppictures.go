@@ -8,7 +8,7 @@ package badgekit
 
 // AppRequest is a title to draw. Images is nil the first time.
 type AppRequest struct {
-	Screens []string `json:"screens"` // of AppScreens
+	Screens []string `json:"screens"` // phone, mac or tv
 	// Title is the title's details as Silo gives them, without its cast;
 	// Overlays is Silo's poster badge settings as they are stored. Both are
 	// JSON in a string: a web firewall in front of BadgARR (CrowdSec's
@@ -29,9 +29,6 @@ type AppPictures struct {
 	Need     []string          `json:"need,omitempty"`
 	Pictures map[string]string `json:"pictures,omitempty"`
 }
-
-// AppScreens are the screens to draw for.
-var AppScreens = []string{"phone", "mac", "tv"}
 
 // MaxAppRequest is the most bytes of an AppRequest.
 const MaxAppRequest = 8 << 20

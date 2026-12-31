@@ -42,8 +42,10 @@ type ApplyRequest struct {
 	StyleSize float64
 	// blankRefs are the blank images (badgekit.BlankPNG) in Silo's
 	// library: a value they hide that the profile no longer hides gets
-	// Silo's text badge back.
-	blankRefs map[string]bool
+	// Silo's text badge back. ownRefs are all the images this plug-in put
+	// there: replacing removes them from every badge, also from those the
+	// profile has no image for.
+	blankRefs, ownRefs map[string]bool
 }
 
 // Job tracks one sync run; the page polls it.
@@ -228,8 +230,11 @@ func runApply(ctx context.Context, client *SiloClient, req ApplyRequest, job *Jo
 				first[uploadKey(a)] = a
 			}
 		}
-		req.blankRefs = map[string]bool{}
+		req.blankRefs, req.ownRefs = map[string]bool{}, map[string]bool{}
 		for _, img := range cfg.Images {
+			if _, _, own := splitImageName(img.Name); own {
+				req.ownRefs[img.Ref] = true
+			}
 			if img.Name == imageNamePrefix+badgekit.BlankName {
 				req.blankRefs[img.Ref] = true
 			}
@@ -432,23 +437,18 @@ type mergedDocument struct {
 	shown   map[string]bool // the image refs its badge values show
 }
 
-// mergeDocument applies the uploaded refs, and the style size when set, to
-// the stored Poster badges document. Every field it does not touch, known
-// or not, is kept as stored, as card-overlays.md asks of every client.
-func mergeDocument(stored string, req ApplyRequest, refs map[string]string) (*mergedDocument, error) {
-	return mergeDocumentKeeping(stored, req, refs, nil)
-}
-
-// mergeDocumentKeeping is mergeDocument where the badge values in keep
-// (target ids) got no new image: they keep the one they have even when the
-// profile replaces a badge's existing images.
+// mergeDocumentKeeping applies the uploaded refs, and the style size when
+// set, to the stored Poster badges document. Every field it does not touch,
+// known or not, is kept as stored, as card-overlays.md asks of every client.
+// The badge values in keep (target ids) got no new image: they keep the one
+// they have even when the profile replaces a badge's existing images.
 func mergeDocumentKeeping(stored string, req ApplyRequest, refs map[string]string, keep map[string]bool) (*mergedDocument, error) {
 	doc, err := decodeDocument(stored)
 	if err != nil {
 		return nil, err
 	}
 	items := doc["items"].(map[string]any)
-	before := valueImageKeys(items)
+	before := valueImageKeys(items, req.blankRefs)
 
 	// target id -> ref
 	assigned := map[string]string{}
@@ -472,12 +472,14 @@ func mergeDocumentKeeping(stored string, req ApplyRequest, refs map[string]strin
 	}
 
 	// Values a blank hid that the profile no longer hides show Silo's text
-	// badge again.
+	// badge again, and so do, when replacing, those an earlier profile gave
+	// an image. A value whose new image failed (keep) waits for it.
 	for badge, raw := range items {
 		item, _ := raw.(map[string]any)
 		vi, _ := item["valueImages"].(map[string]any)
 		for key, ref := range vi {
-			if r, _ := ref.(string); req.blankRefs[r] && assigned[badge+"|"+key] == "" {
+			r, _ := ref.(string)
+			if (req.blankRefs[r] || req.ReplaceExisting && req.ownRefs[r]) && assigned[badge+"|"+key] == "" && !keep[badge+"|"+key] {
 				delete(vi, key)
 			}
 		}
@@ -640,7 +642,7 @@ func mergeDocumentKeeping(stored string, req ApplyRequest, refs map[string]strin
 		summary = append(summary, sizeLine(req))
 	}
 	if req.Guard > 0 {
-		after := valueImageKeys(items)
+		after := valueImageKeys(items, req.blankRefs)
 		removed := 0
 		for k := range before {
 			if !after[k] {
@@ -747,14 +749,15 @@ func (e *heldError) Error() string {
 	return fmt.Sprintf("this sync would remove %d of the %d badge images Silo shows", e.removed, e.total)
 }
 
-// valueImageKeys are the badge values that have an image: "badge|value".
-func valueImageKeys(items map[string]any) map[string]bool {
+// valueImageKeys are the badge values that show an image, not a blank:
+// "badge|value".
+func valueImageKeys(items map[string]any, blank map[string]bool) map[string]bool {
 	out := map[string]bool{}
 	for badge, it := range items {
 		item, _ := it.(map[string]any)
 		vi, _ := item["valueImages"].(map[string]any)
 		for key, ref := range vi {
-			if r, ok := ref.(string); ok && r != "" {
+			if r, ok := ref.(string); ok && r != "" && !blank[r] {
 				out[badge+"|"+key] = true
 			}
 		}

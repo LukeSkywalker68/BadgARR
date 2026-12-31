@@ -222,3 +222,8 @@ func TestMergeMovesBadges(t *testing.T) {
 		t.Errorf("summary: %s", out.summary)
 	}
 }
+
+// mergeDocument is mergeDocumentKeeping when every image was uploaded.
+func mergeDocument(stored string, req ApplyRequest, refs map[string]string) (*mergedDocument, error) {
+	return mergeDocumentKeeping(stored, req, refs, nil)
+}

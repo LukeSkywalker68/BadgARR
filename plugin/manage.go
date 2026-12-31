@@ -48,14 +48,11 @@ func encodeDocument(doc map[string]any) (string, error) {
 type BadgeSettings struct {
 	// Level is the size the pages show (0.45 to 2): Silo's own style.size
 	// from 0.75 up, and below that 0.75 with the artwork drawn smaller.
-	Level       float64            `json:"level"`
-	ImageScale  float64            `json:"imageScale"`
-	Size        float64            `json:"size"`
-	Preset      string             `json:"preset"`
-	Metrics     map[string]float64 `json:"metrics"` // fontSize, paddingBlock of the preset
-	MinSize     float64            `json:"minSize"`
-	MaxSize     float64            `json:"maxSize"`
-	ValueImages int                `json:"valueImages"`
+	Level      float64
+	ImageScale float64
+	Size       float64
+	Preset     string
+	Metrics    map[string]float64 // fontSize, paddingBlock of the preset
 }
 
 // posterStyleOf reads how Silo draws its own badges from the settings: the
@@ -106,19 +103,8 @@ func badgeSettingsOf(doc map[string]any) BadgeSettings {
 	if !ok {
 		m = badgekit.PresetMetrics["classic"]
 	}
-	count := 0
-	if items, ok := doc["items"].(map[string]any); ok {
-		for _, raw := range items {
-			if item, ok := raw.(map[string]any); ok {
-				if vi, ok := item["valueImages"].(map[string]any); ok {
-					count += len(vi)
-				}
-			}
-		}
-	}
 	return BadgeSettings{
-		Level: size, ImageScale: 1, MinSize: badgekit.MinLevel, MaxSize: badgekit.MaxLevel,
-		Size: size, Preset: preset, ValueImages: count,
+		Level: size, ImageScale: 1, Size: size, Preset: preset,
 		Metrics: map[string]float64{"fontSize": m[0], "paddingBlock": m[1]},
 	}
 }
@@ -134,24 +120,6 @@ func (bs *BadgeSettings) withScale(scale float64) {
 	if scale < badgekit.MaxImageScale {
 		bs.Level = math.Round(bs.Size*scale*100) / 100
 	}
-}
-
-// ReadBadgeSettings returns the size and preset of the server-wide default,
-// and the scale the imported badge images were drawn at.
-func ReadBadgeSettings(ctx context.Context, client *SiloClient) (BadgeSettings, error) {
-	stored, _, err := client.StoredCardOverlays(ctx)
-	if err != nil {
-		return BadgeSettings{}, err
-	}
-	doc, err := decodeDocument(stored)
-	if err != nil {
-		return BadgeSettings{}, err
-	}
-	out := badgeSettingsOf(doc)
-	if scale, err := currentImageScale(ctx, client); err == nil {
-		out.withScale(scale)
-	}
-	return out, nil
 }
 
 // rescalable lists the imported badge images whose artwork the size setting

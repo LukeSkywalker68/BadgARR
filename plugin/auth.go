@@ -244,27 +244,6 @@ func (a *siloAuth) Ended() string {
 	return a.ended
 }
 
-// update changes the stored session and saves it. The write happens under
-// the lock so a slower write never stores an older token pair.
-func (a *siloAuth) update(ctx context.Context, fn func(s *SiloSession) *SiloSession) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.loadLocked(ctx)
-	var cur *SiloSession
-	if a.sess != nil {
-		c := *a.sess
-		cur = &c
-	}
-	a.sess = fn(cur)
-	a.loaded = true
-	if a.sess != nil {
-		a.ended = ""
-	}
-	if err := a.saveLocked(ctx); err != nil {
-		a.logger.Warn("silo sign-in not saved; trying again at the next use", "error", err)
-	}
-}
-
 // change applies fn to a copy of the stored session and saves the result,
 // unless no session is stored or fn declines (returns false). Results that
 // belong to one session use it, so they never bring back a session that

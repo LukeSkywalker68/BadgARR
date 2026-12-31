@@ -1077,3 +1077,24 @@ func TestStatusWhenSiloHangs(t *testing.T) {
 		t.Fatalf("status: %v", sl)
 	}
 }
+
+// update changes the stored session and saves it. The write happens under
+// the lock so a slower write never stores an older token pair.
+func (a *siloAuth) update(ctx context.Context, fn func(s *SiloSession) *SiloSession) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.loadLocked(ctx)
+	var cur *SiloSession
+	if a.sess != nil {
+		c := *a.sess
+		cur = &c
+	}
+	a.sess = fn(cur)
+	a.loaded = true
+	if a.sess != nil {
+		a.ended = ""
+	}
+	if err := a.saveLocked(ctx); err != nil {
+		a.logger.Warn("silo sign-in not saved; trying again at the next use", "error", err)
+	}
+}

@@ -1669,7 +1669,7 @@ func TestLoadManifestForThisBinary(t *testing.T) {
 
 // ---------------------------------------------------------------- library
 
-func TestReadBadgeSettings(t *testing.T) {
+func TestReadCurrentSettings(t *testing.T) {
 	ctx := context.Background()
 	silo, faults, srv := ppFakeSilo(t)
 	small, err := normalizeBadgeScaled(badge(t, 120, 40, 0, color.NRGBA{0, 0, 0, 0}, false), 0.8)
@@ -1681,29 +1681,28 @@ func TestReadBadgeSettings(t *testing.T) {
 	silo.stored = `{"version":2,"preset":"pill","items":{"resolution":{"valueImages":{"2160p":"pp-settings-a.png","1080p":"pp-settings-b.png"}}},"style":{"size":0.75}}`
 	client := ppKeyClient(srv)
 
-	bs, err := ReadBadgeSettings(ctx, client)
-	if err != nil || bs.Preset != "pill" || bs.Size != 0.75 || bs.ImageScale != 0.8 || bs.Level != 0.6 || bs.ValueImages != 2 ||
-		bs.MinSize != badgekit.MinLevel || bs.MaxSize != badgekit.MaxLevel || bs.Metrics["fontSize"] != 10 || bs.Metrics["paddingBlock"] != 4 {
+	bs, err := ReadCurrent(ctx, client)
+	if err != nil || bs.Preset != "pill" || bs.Size != 0.75 || bs.ImageScale != 0.8 || bs.Level != 0.6 ||
+		bs.Metrics["fontSize"] != 10 || bs.Metrics["paddingBlock"] != 4 {
 		t.Fatalf("settings: %+v %v", bs, err)
 	}
-	// Without the image library the stored settings still show.
 	faults.set("GET /api/v2/settings/overlay-config", 500)
-	if bs, err := ReadBadgeSettings(ctx, client); err != nil || bs.ImageScale != 1 || bs.Level != 0.75 {
-		t.Fatalf("without the library: %+v %v", bs, err)
+	if _, err := ReadCurrent(ctx, client); statusOf(err) != 500 {
+		t.Fatalf("without the library: %v", err)
 	}
 	faults.set("GET /api/v2/settings/overlay-config", 0)
 	// An unknown preset is measured as classic.
 	silo.lock(func() { silo.stored = `{"preset":"neon"}` })
-	if bs, err := ReadBadgeSettings(ctx, client); err != nil || bs.Preset != "neon" || bs.Level != 1 || bs.Metrics["fontSize"] != 10 || bs.Metrics["paddingBlock"] != 2 {
+	if bs, err := ReadCurrent(ctx, client); err != nil || bs.Preset != "neon" || bs.Level != 1 || bs.Metrics["fontSize"] != 10 || bs.Metrics["paddingBlock"] != 2 {
 		t.Fatalf("unknown preset: %+v %v", bs, err)
 	}
 	faults.set("GET /api/v2/admin/settings", 500)
-	if _, err := ReadBadgeSettings(ctx, client); statusOf(err) != 500 {
+	if _, err := ReadCurrent(ctx, client); statusOf(err) != 500 {
 		t.Fatalf("settings refused: %v", err)
 	}
 	faults.set("GET /api/v2/admin/settings", 0)
 	silo.lock(func() { silo.stored = `{"items":` })
-	if _, err := ReadBadgeSettings(ctx, client); !strings.Contains(ppErr(err), "not valid JSON") {
+	if _, err := ReadCurrent(ctx, client); !strings.Contains(ppErr(err), "not valid JSON") {
 		t.Fatalf("unreadable document: %v", err)
 	}
 	if _, err := currentImageScale(ctx, client); !strings.Contains(ppErr(err), "not valid JSON") {
@@ -2567,14 +2566,6 @@ func TestSaveRatingsFailures(t *testing.T) {
 // ---------------------------------------------------------------- images
 
 func TestImageHelperEdges(t *testing.T) {
-	for raw, want := range map[string]bool{
-		"data:image/svg+xml;base64,PHN2Zy8+": true, "https://x/A.SVG": true, "https://x/a.svg?v=2": true,
-		"%zz.svg": false, "https://x/a.png": false,
-	} {
-		if got := isSVGURL(raw); got != want {
-			t.Errorf("isSVGURL(%q) = %v", raw, got)
-		}
-	}
 	pad := bytes.Repeat([]byte(" "), 2000)
 	if looksLikeSVG(append(append([]byte{}, pad...), "<svg/>"...)) || !looksLikeSVG(append([]byte("<?xml?><SVG "), pad...)) {
 		t.Fatal("looksLikeSVG reads the wrong part")

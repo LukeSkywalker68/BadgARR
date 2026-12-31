@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"image/png"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/LukeSkywalker68/BadgARR/internal/badgekit"
@@ -18,18 +17,6 @@ import (
 // and WebP, and SVG badges usually carry text that only a browser renders
 // faithfully, so the website sends a PNG of each SVG badge with the profile.
 var errNeedsBrowserConversion = errors.New("this badge is an SVG image and BadgARR sent no PNG of it; open the profile on the BadgARR website and save it again")
-
-// isSVGURL reports whether an image address names an SVG file.
-func isSVGURL(raw string) bool {
-	if strings.HasPrefix(raw, "data:image/svg") {
-		return true
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		return false
-	}
-	return strings.HasSuffix(strings.ToLower(u.Path), ".svg")
-}
 
 // looksLikeSVG sniffs SVG bytes, which http.DetectContentType reports as text.
 func looksLikeSVG(data []byte) bool {

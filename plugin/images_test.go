@@ -40,8 +40,4 @@ func TestPrepareImage(t *testing.T) {
 	if _, ext, err := prepareImage(data); err != nil || ext != ".png" {
 		t.Fatalf("png data uri: ext %q err %v", ext, err)
 	}
-
-	if !isSVGURL("https://raw.githubusercontent.com/a/b/main/svg/video_dolby-vision.svg?v=6") || isSVGURL("https://x/y.png") {
-		t.Fatal("isSVGURL")
-	}
 }
