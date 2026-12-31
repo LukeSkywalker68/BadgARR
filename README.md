@@ -146,7 +146,8 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
   authenticator app, plus recovery codes).
 - **Backups**: a nightly copy of BadgARR's database (the newest few kept), made by hand too,
   downloaded and restored, with a safety copy first.
-- A **light** and a **dark** theme, or the device's.
+- **Two designs** for the website, **Classic** and **New** (packs shown like films, on your own
+  posters), each with a **light** and a **dark** theme, or the device's.
 - The first account is the admin. **Invite friends** by link, email or invite code; they sign up with a
   username, email and password, and confirm their address. Each account keeps its own profiles and
   servers.
@@ -176,6 +177,8 @@ with Silo, nuviobadges.com, the badge creators, or the Sonarr and Radarr project
 | [![Studio and Network in a profile: Kometa's studio logos, and the pack's streaming badges for the networks](docs/images/networks.png)](docs/images/networks.png) | [![Make the missing badges: languages with their flags](docs/images/missing.png)](docs/images/missing.png) |
 | **Connections** | **Invitations** |
 | [![Settings, Connections: Silo servers, ratings, addresses, email and sign-in](docs/images/connections.png)](docs/images/connections.png) | [![Settings, Invitations: invited people and invite codes](docs/images/invitations.png)](docs/images/invitations.png) |
+| **The New design: packs** | **The New design: a profile** |
+| [![The Packs page in the New design: a pack's badges on gliding posters, and rows of packs](docs/images/design-start.jpg)](docs/images/design-start.jpg) | [![A profile in the New design: its parts, the badges and the preview side by side](docs/images/design-profile.png)](docs/images/design-profile.png) |
 
 ### The plug-in in Silo
 

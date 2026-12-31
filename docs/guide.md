@@ -135,8 +135,8 @@ packs), your connections, the logs and everything else you set up once.
 admins, **Invitations** and **Backups**. **Account** starts with a **Setup** checklist (pick a pack, make
 a profile, connect a Silo server, first sync) and notes a Silo server whose plug-in is older than
 BadgARR; set your **Name** and a **Username** there (unique; you can sign in with it instead of
-your email, and the code still goes to your email), and choose the **Theme**: Light, Dark, or
-your device's. **Security** has your **Password** (optional; at least 10 characters; saving it
+your email, and the code still goes to your email), and choose the **Design** ([Classic or
+New](#classic-or-new)) and the **Theme**: Light, Dark, or your device's. **Security** has your **Password** (optional; at least 10 characters; saving it
 signs out your other browsers; changing it later asks for the current one, unless you signed in
 in the last 15 minutes, so a forgotten one is replaced after an email-code sign-in), **Two-step
 sign-in** (scan the QR code with an authenticator app, enter its code, and save the ten recovery
@@ -179,6 +179,26 @@ never shown again. If a wrong address keeps you out, run
 `docker exec badgarr badgarr settings-reset address` and restart BadgARR.
 
 ![Settings › Connections: Silo servers, ratings, addresses, email and sign-in](images/connections.png)
+
+### Classic or New
+
+BadgARR has two designs. **Classic** is the default, and the one in this guide's pictures. For the
+other one, choose **New** under **Settings › Account › Appearance › Design**. It changes at once, only
+in the browser you are using, and you can go back the same way. Both designs do the same things and
+have a light and a dark theme.
+
+What is different in **New**:
+
+- The menu is along the top, with **Settings** behind the cog; on a phone it is at the bottom.
+- **Packs** opens with one popular pack after another on your own posters, then a row for each
+  collection. Search, or press **Show all**, to see the packs in one list with filters. Until Silo
+  is connected, you see drawn sample films.
+- A profile and **Rating Icons** show one part at a time, with the preview beside it. On a phone,
+  **Save** stays at the bottom of the screen.
+
+![The Packs page in the New design](images/design-start.jpg)
+
+![A profile in the New design](images/design-profile.png)
 
 ### Invite people
 

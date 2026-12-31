@@ -6,6 +6,7 @@ What changed in BadgARR, the website and its Silo plug-in, since the first versi
 
 | Version | What came |
 | --- | --- |
+| [0.9.42](#0942-31-december-2026) | A second design for the website |
 | [0.9.39](#0939-27-december-2026) | The suggested age as a badge on title pages |
 | [0.9.35](#0935-26-december-2026) | Christmas in Silo's web player |
 | [0.9.33](#0933-25-december-2026) | Previews on a laptop, a phone, a Mac and a TV |
@@ -19,6 +20,23 @@ What changed in BadgARR, the website and its Silo plug-in, since the first versi
 | [0.9.10](#0910-18-december-2026) | Rating Icons and the Silo proxy |
 | [0.7.0](#070-16-december-2026) | The badge maker |
 | [0.3.0](#030-16-december-2026) | Website and plug-in in one project |
+
+## 0.9.42 (31 December 2026)
+
+A second design for BadgARR's website, if you want one.
+
+### New
+
+- **Website:** A design that shows the packs like films. Badges glide by on your own posters, with a dimmed wall of them behind, and each collection of packs has its own row. Choose it under **Settings › Account › Appearance › Design › New**. Classic stays the default, and each browser keeps its own choice.
+- **New design:** A profile and Rating Icons show one part at a time, with the preview beside it. On a phone, the menu is at the bottom and **Save** stays in reach.
+
+### Changed
+
+- **Website:** When you come back to a page, your posters are there at once.
+
+### Fixed
+
+- **Sign-in:** Opening or reloading BadgARR at its sign-in address while you are signed in no longer shows an empty page.
 
 ## 0.9.41 (30 December 2026)
 
