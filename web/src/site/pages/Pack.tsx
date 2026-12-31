@@ -3,7 +3,7 @@ import { Icon } from "../../shared/icons";
 import { copyText } from "../../shared/format";
 import { errText } from "../../shared/api";
 import { Poster, type PosterBadge } from "../../shared/Poster";
-import { api, rememberNext, useApp, useLoad } from "../state";
+import { api, useApp, useLoad } from "../state";
 import type { CatalogPack, Pack, PosterItem } from "../types";
 import { Badge } from "../Badge";
 import { galleryBg, isLight } from "./Gallery";
@@ -132,7 +132,6 @@ function PackView({ url, info, pack, collection }: { url: string; info: CatalogP
   const fav = favorites.has(url);
   const customize = async () => {
     if (!me.user) {
-      rememberNext(location.hash);
       location.hash = "#/signin";
       toast("Sign in to make profiles.");
       return;

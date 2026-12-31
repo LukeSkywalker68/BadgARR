@@ -847,12 +847,14 @@ function BadgeOrderPanel({ badges, order, onOrder, kit }: { badges: PosterBadge[
     // Badges not shown now (turned off, or no image) keep their rank after.
     onOrder([...ids, ...order.filter((id) => !ids.includes(id))].slice(0, 64));
   };
+  // Sent whole: an empty order leaves Silo's as an earlier sync set it.
+  const own = [...kit.order, ...kit.ratings.map((r) => r.id)];
   return (
     <section className="panel">
       <div className="phd">
         <h2>Badge order</h2>
         <span className="sub">Top to bottom where badges share a corner or an edge</span>
-        {order.length > 0 && <button className="btn ghost sm" onClick={() => onOrder([])} title="Back to Silo's own order">Silo's order</button>}
+        {order.length > 0 && order.join() !== own.join() && <button className="btn ghost sm" onClick={() => onOrder(own)} title="Back to Silo's own order">Silo's order</button>}
       </div>
       {/* Laid out like the poster: the left side, then the right one. */}
       <div className="order-groups">

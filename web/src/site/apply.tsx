@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { errText } from "../shared/api";
-import { api, go, rememberNext, useApp } from "./state";
+import { api, go, useApp } from "./state";
 import type { Profile, ProfileData, ProfileSummary, Server } from "./types";
 import { profileFromPack } from "./svg";
 
@@ -53,9 +53,9 @@ export function useApply() {
           if (current) {
             const p = await api.get<Profile>("/api/profiles/" + current).catch(() => null);
             if (p) {
-              const { badgeSize, manageRatings, ratings, enableBadges, replaceExisting, fillCombined, positions, look } = p.data;
+              const { badgeSize, manageRatings, ratings, enableBadges, replaceExisting, fillCombined, positions, badgeOn, imageOnly, order, look } = p.data;
               // No look ("Same size for every badge" off) stays off.
-              base = { badgeSize, manageRatings, ratings, enableBadges, replaceExisting, fillCombined, positions, look: look ?? null };
+              base = { badgeSize, manageRatings, ratings, enableBadges, replaceExisting, fillCombined, positions, badgeOn, imageOnly, order, look: look ?? null };
             }
           }
           profileId = await profileFromPack(what.pack.url, what.pack.name, (t) => setDialog({ step: "busy", title, text: t }), base);
@@ -98,7 +98,6 @@ export function useApply() {
 
   const apply = async (what: ApplyWhat) => {
     if (!me.user) {
-      rememberNext(location.hash);
       go("#/signin");
       toast("Sign in to send badges to Silo.");
       return;

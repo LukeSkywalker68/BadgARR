@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ago, until } from "../../shared/format";
 import { errText } from "../../shared/api";
 import { Logo } from "../../shared/Logo";
-import { api, rememberNext, useApp, useLoad } from "../state";
+import { api, useApp, useLoad } from "../state";
 import type { Pairing, ProfileSummary, Server } from "../types";
 import { ProfileSelect } from "./Servers";
 
@@ -16,7 +16,7 @@ export function PairPage({ code }: { code: string }) {
           <Logo size={44} />
           <h1>Connect a Silo server</h1>
           <p className="muted">Sign in to BadgARR to approve code <b className="mono">{code.replace(/^(\d{4})(\d{4})$/, "$1-$2")}</b>.</p>
-          <a className="btn primary block" href="#/signin" onClick={() => rememberNext(location.hash)}>Sign in</a>
+          <a className="btn primary block" href="#/signin">Sign in</a>
         </div>
       </div>
     );

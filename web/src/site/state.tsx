@@ -30,7 +30,7 @@ function appHash(h: string | null): string {
   return h && h.length <= 2000 && /^#\/[^\s]*$/.test(h) ? h : "";
 }
 
-export function rememberNext(hash: string) {
+function rememberNext(hash: string) {
   const h = appHash(hash);
   if (h) sessionStorage.setItem(NEXT, h);
 }
@@ -84,7 +84,6 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
   const toggleFavorite = useCallback(
     async (url: string) => {
       if (!me.user) {
-        rememberNext(location.hash);
         go("#/signin");
         toast("Sign in to keep favorites.");
         return false;
@@ -181,7 +180,7 @@ export function useHash() {
         history.pushState(null, "", last); // the page stays, and so does its address
         return;
       }
-      if (now.startsWith("#/signin") && !last.startsWith("#/signin") && !sessionStorage.getItem(NEXT)) rememberNext(last);
+      if (now.startsWith("#/signin") && !/^#\/sign(in|up)/.test(last)) rememberNext(last);
       last = now;
       setHash(now);
       window.scrollTo(0, 0);

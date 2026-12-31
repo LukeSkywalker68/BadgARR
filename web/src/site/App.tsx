@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Wordmark } from "../shared/Logo";
 import { Icon, type IconName } from "../shared/icons";
 import { errText } from "../shared/api";
-import { api, AppProvider, mayLeave, rememberNext, useApp, useHash } from "./state";
+import { api, AppProvider, mayLeave, useApp, useHash } from "./state";
 import type { Me, User } from "./types";
 import { Gallery } from "./pages/Gallery";
 import { PackPage } from "./pages/Pack";
@@ -229,7 +229,7 @@ export function NeedUser({ what }: { what: string }) {
   return (
     <div className="empty">
       Sign in to {what}.{" "}
-      <a href="#/signin" onClick={() => rememberNext(location.hash)}>
+      <a href="#/signin">
         Sign in
       </a>
     </div>

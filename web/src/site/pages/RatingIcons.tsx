@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Icon } from "../../shared/icons";
 import { copyText } from "../../shared/format";
 import { errText } from "../../shared/api";
@@ -49,7 +49,9 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
   // The add-on's Silo addresses as typed: saved as a list.
   const [sites, setSites] = useState(() => (initial.icons.addonSites || []).join(", "));
   const dir = state.dir;
+  const edits = useRef(0); // so a save that returns knows of changes made while it ran
   const change = (patch: Partial<RatingIcons>) => {
+    edits.current++;
     setRi((cur) => ({ ...cur, ...patch }));
     setDirty(true);
     setMsg("");
@@ -64,6 +66,7 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
   useUnsaved(dirty && ri !== first, "#/ratings"); // icons never saved start dirty, with nothing to lose
 
   const save = async () => {
+    const started = edits.current;
     setSaving(true);
     setMsg("");
     try {
@@ -86,9 +89,11 @@ function Editor({ initial, kit }: { initial: RatingIconsState; kit: Kit }) {
         }
       const saved = await api.put<RatingIconsState>("/api/rating-icons", { icons: { ...ri, drawn } });
       setState(saved);
-      setRi(withMaps(saved.icons));
-      setDirty(false);
-      setMsg(`Saved. Silo's posters change at the plug-in's next check; the web player at its next load${saved.icons.app && saved.proxy ? "; Silo's apps when a title is opened again" : ""}.`);
+      if (edits.current === started) {
+        setRi(withMaps(saved.icons));
+        setDirty(false);
+      }
+      setMsg(edits.current !== started ? "Saved, but not the changes you made while it was saving: save again to keep them." : `Saved. Silo's posters change at the plug-in's next check; the web player at its next load${saved.icons.app && saved.proxy ? "; Silo's apps when a title is opened again" : ""}.`);
       toast("Rating icons saved.");
     } catch (e) {
       setMsg(errText(e));

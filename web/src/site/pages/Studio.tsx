@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { errText } from "../../shared/api";
-import { api, rememberNext, useApp, useLoad } from "../state";
+import { api, useApp, useLoad } from "../state";
 import { profileBody, type Assignment, type Look, type MappingRow, type Pack, type Plate } from "../types";
 import { STANDARD, artURL, fallback, plateOf, recolor } from "../art";
 import { withPngs } from "../svg";
@@ -67,7 +67,6 @@ export function Studio() {
   };
   const needSignIn = () => {
     if (me.user) return false;
-    rememberNext(location.hash);
     location.hash = "#/signin";
     toast("Sign in to use the Studio.");
     return true;
