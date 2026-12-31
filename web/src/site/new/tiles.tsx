@@ -5,16 +5,17 @@ import { fallback } from "../art";
 import { usePosters } from "../posters";
 import { cardBadges, loadMatches, mixed, toItem, useCardLook, useMarks, type Matched } from "../Showcase";
 import type { CatalogPack, PosterItem } from "../types";
-import { FILMS } from "./films";
 
 /** packLink is a pack's page. */
 export const packLink = (p: { url: string }) => "#/pack/" + encodeURIComponent(p.url);
 
 /** useFilms lists the posters the packs are shown on: the user's own from
- * Silo, filled up with the drawn ones when Silo sent only a few. */
+ * Silo, filled up with the drawn ones when Silo sent only a few; none until
+ * the user's own are there. */
 export function useFilms(): PosterItem[] {
-  const own = mixed(usePosters().silo.filter((p) => p.image));
-  return own.length >= 6 ? own : [...own, ...FILMS];
+  const { silo, samples } = usePosters();
+  const own = mixed(silo.filter((p) => p.image));
+  return own.length >= 6 ? own : [...own, ...samples];
 }
 
 // The badges of a pack's preview that say the most on a poster: resolution
@@ -36,14 +37,14 @@ export function saying(p: CatalogPack) {
   return more && !four.includes(more) ? [...four, more] : four;
 }
 
-/** PackTile is a pack as a film: a poster that wears its badges. */
-export function PackTile({ p, film, fav, onStar }: { p: CatalogPack; film: PosterItem; fav: boolean; onStar: () => void }) {
+/** PackTile is a pack as a film: a poster that wears its badges. Until there is a film, a plain card does. */
+export function PackTile({ p, film, fav, onStar }: { p: CatalogPack; film?: PosterItem; fav: boolean; onStar: () => void }) {
   const [res, hdr, src, sound] = badgesOn(p);
   const img = (b?: { i: string; n: string }) => b && <img key={b.i} src={b.i} alt={b.n} loading="lazy" onError={fallback(b.i)} />;
   return (
     <article className="n-tile">
-      <a className={"n-poster" + (p.bg === "light" ? " light" : "")} href={packLink(p)} tabIndex={-1} aria-hidden="true">
-        {film.image && <img className="n-film" src={film.image} alt="" loading="lazy" referrerPolicy="no-referrer" />}
+      <a className={"n-poster" + (p.bg === "light" ? " light" : "") + (film ? "" : " wait")} href={packLink(p)} tabIndex={-1} aria-hidden="true">
+        {film?.image && <img className="n-film" src={film.image} alt="" loading="lazy" referrerPolicy="no-referrer" />}
         <span className="n-on"><span>{img(res)}{img(hdr)}</span><span>{img(src)}{img(sound)}</span></span>
         {p.animated && <span className="n-flag">Animated</span>}
       </a>
@@ -102,6 +103,7 @@ export function FilmRow({ url, films, pick, onPick }: { url: string; films: Post
     };
     // key names the pack and the titles.
   }, [key]);
+  if (!items.length) return <>{Array.from({ length: 8 }, (_, n) => <span key={n} className="n-pick" aria-hidden="true"><Poster width={178} badges={[]} wait /><span>&nbsp;</span></span>)}</>;
   return (
     <>
       {items.map((it, n) => (

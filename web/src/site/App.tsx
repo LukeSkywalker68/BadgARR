@@ -15,6 +15,7 @@ import { RatingIconsPage } from "./pages/RatingIcons";
 import { PairPage } from "./pages/Pair";
 import { Studio } from "./pages/Studio";
 import { useDesign } from "./design";
+import { askPosters } from "./posters";
 import { Frame } from "./new/Frame";
 
 export function App() {
@@ -136,6 +137,12 @@ function Shell() {
   const signOut = useSignOut();
   const u = me.user;
   const isNew = useDesign() === "new";
+  // These pages show the user's posters: ask for them now, together with the
+  // page's other data and not after it.
+  const posters = tab === "packs" || tab === "favorites" || tab === "profiles";
+  useEffect(() => {
+    if (u && posters) askPosters(u.id, isNew);
+  }, [u, posters, isNew]);
   if (isNew) return <Frame tab={tab}>{route(hash)}</Frame>;
   return (
     <div className="shell">

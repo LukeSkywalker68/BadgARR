@@ -494,7 +494,7 @@ function Editor({ prof, kit, pack, rows, lib, history, held, onBack }: Loaded & 
           })}
           preview={
             <>
-              <Poster width={300} badges={posterBadges} level={manageSize ? level : 1} silo={sample?.style || style} title={prof.packName || "Preview"} image={sample?.image} />
+              <Poster width={300} badges={posterBadges} level={manageSize ? level : 1} silo={sample?.style || style} title={prof.packName || "Preview"} image={sample?.image} wait={!sample} />
               <div className="n-pvside">
                 <PosterStrip items={[...silo, ...samples]} pick={sample?.id || ""} onPick={setPosterId} />
                 <p className="muted small">{saveMsg}</p>
@@ -533,7 +533,7 @@ function Editor({ prof, kit, pack, rows, lib, history, held, onBack }: Loaded & 
             <div className="phd"><h2>Look on posters</h2><span className="sub">A preview of a poster in Silo with this profile</span></div>
             <div className="lookbox">
               <div className="stackp" style={{ gap: 6 }}>
-                <Poster badges={posterBadges} level={manageSize ? level : 1} silo={sample?.style || style} title={prof.packName || "Preview"} image={sample?.image} />
+                <Poster badges={posterBadges} level={manageSize ? level : 1} silo={sample?.style || style} title={prof.packName || "Preview"} image={sample?.image} wait={!sample} />
                 {sample && <span className="muted small" style={{ maxWidth: 210 }}>{posterLabel(sample)}{sample.server ? ` · from ${sample.server}` : ""}</span>}
               </div>
               {sizing}

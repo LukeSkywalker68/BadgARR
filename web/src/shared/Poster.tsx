@@ -34,11 +34,11 @@ const SPOTS = ["top-left", "left-edge", "bottom-left", "right-edge", "bottom-rig
  * size Silo would draw them (its 185-unit reference card, scaled). silo is
  * how that Silo draws its own badges, when known; scores draws the ratings
  * larger than Silo does, for a small card; cover is artwork for the drawn
- * cover of a made-up title. */
+ * cover of a made-up title; wait draws a plain card until a title is known. */
 export function Poster({
-  badges, level = 1, silo, width = 210, title = "Preview", light = false, image, limits = true, scores = 1, cover,
+  badges, level = 1, silo, width = 210, title = "Preview", light = false, image, limits = true, scores = 1, cover, wait,
 }: {
-  badges: PosterBadge[]; level?: number; silo?: SiloStyle; width?: number; title?: string; light?: boolean; image?: string; limits?: boolean; scores?: number; cover?: { src: string; focus?: string };
+  badges: PosterBadge[]; level?: number; silo?: SiloStyle; width?: number; title?: string; light?: boolean; image?: string; limits?: boolean; scores?: number; cover?: { src: string; focus?: string }; wait?: boolean;
 }) {
   // A picture that fails to load gets the drawn cover too.
   const [broken, setBroken] = useState("");
@@ -81,9 +81,9 @@ export function Poster({
   // Each side is one column, so a tall top-left stack pushes the edge
   // badges down instead of covering them.
   return (
-    <div className={"poster-card" + (light ? " light" : "") + (pic ? " real" : "")} style={{ width, height: width * 1.5 }} aria-label={title}>
+    <div className={"poster-card" + (light ? " light" : "") + (pic ? " real" : "") + (wait ? " wait" : "")} style={{ width, height: width * 1.5 }} aria-label={title}>
       {pic ? <img className="pc-bg" src={pic} alt="" referrerPolicy="no-referrer" onError={() => setBroken(pic)} />
-        : !light && <div className={"pc-cover" + (cover ? " art" : "")} style={{ background: cover ? `linear-gradient(transparent 40%, rgba(4,8,18,.75)), url("${cover.src}") ${cover.focus || "center"} / cover` : coverFor(title) }}><span style={{ fontSize: Math.max(13, width / 9) }}>{title}</span></div>}
+        : !light && !wait && <div className={"pc-cover" + (cover ? " art" : "")} style={{ background: cover ? `linear-gradient(transparent 40%, rgba(4,8,18,.75)), url("${cover.src}") ${cover.focus || "center"} / cover` : coverFor(title) }}><span style={{ fontSize: Math.max(13, width / 9) }}>{title}</span></div>}
       <div className="pc-col pc-left" style={{ gap: 4 * unit }}>
         {group("top-left")}
         <div className="pc-mid">{group("left-edge")}</div>

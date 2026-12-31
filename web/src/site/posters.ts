@@ -40,35 +40,82 @@ export async function lookupPoster(fileName: string): Promise<string | null> {
   return image;
 }
 
+// The titles the user's Silo servers sent. The answer is kept for the visit,
+// so the next page shows them at once; after a minute it asks again as well.
+type Kept = { user: number; at: number; asked: Promise<PosterItem[]>; list?: PosterItem[]; pictures?: Promise<void>; ready?: boolean };
+let kept: Kept | undefined;
+const FRESH = 60_000;
+const PATIENCE = 2500; // ms to wait for the pictures
+
+/** pictures waits until the posters' pictures are there, so they show
+ * together and not one by one; not for long, though. */
+async function pictures(list: PosterItem[]) {
+  const load = (src: string) => {
+    const img = new Image();
+    img.referrerPolicy = "no-referrer";
+    img.src = src;
+    return img.decode();
+  };
+  const all = Promise.allSettled(list.flatMap((p) => (p.image ? [load(p.image)] : [])));
+  await Promise.race([all, new Promise((done) => setTimeout(done, PATIENCE))]);
+}
+
+/** askPosters asks for the user's titles, with whole for their pictures too,
+ * unless it just did. A page that shows them asks before it has the rest. */
+export function askPosters(user: number, whole: boolean): Kept {
+  const had = kept?.user === user ? kept : undefined;
+  let now = had;
+  if (!now || Date.now() - now.at >= FRESH) {
+    const next: Kept = { user, at: Date.now(), list: had?.list, ready: had?.ready, asked: api.get<{ posters: PosterItem[] }>("/api/posters").then((r) => r.posters) };
+    next.asked.then((list) => (next.list = list), () => (next.at = 0));
+    kept = next;
+    now = next;
+  }
+  if (whole && !now.pictures) {
+    const next = now;
+    next.pictures = next.asked.then(pictures).then(() => {
+      next.ready = true;
+    });
+    next.pictures.catch(() => undefined);
+  }
+  return now;
+}
+
 /** usePosters lists the posters the user's Silo servers sent, then the
  * samples (with looked-up posters when a poster service is set up). style is
- * how the newest server that said so draws its own poster badges. */
+ * how the newest server that said so draws its own poster badges. The new
+ * design lists nothing until the user's own posters are there: samples that
+ * give way to them a moment later look like a mistake. */
 export function usePosters() {
   const { me } = useApp();
   const drawn = useDesign() === "new";
-  const [silo, setSilo] = useState<PosterItem[]>([]);
+  const had = me.user && kept?.user === me.user.id ? kept : undefined;
+  const [silo, setSilo] = useState<PosterItem[]>(had?.list || []);
   const [samples, setSamples] = useState<PosterItem[]>(SAMPLES);
-  const [loaded, setLoaded] = useState(!me.user);
+  const [loaded, setLoaded] = useState(!me.user || !!(drawn ? had?.ready : had?.list));
   useEffect(() => {
     let live = true;
     // Signing out leaves no one's Silo titles on the page.
     if (!me.user) {
+      kept = undefined;
       setSilo([]);
       setSamples(SAMPLES);
       setLoaded(true);
     }
-    if (me.user)
-      api.get<{ posters: PosterItem[] }>("/api/posters").then(
-        (r) => live && (setSilo(r.posters), setLoaded(true)),
-        () => live && setLoaded(true),
-      );
+    if (me.user) {
+      const { asked, pictures: shown } = askPosters(me.user.id, drawn);
+      const done = () => live && setLoaded(true);
+      asked.then((list) => live && setSilo(list), () => undefined);
+      (drawn && shown ? shown : asked).then(done, done);
+    }
     if (me.user && me.posterLookup && !drawn)
       void Promise.all(SAMPLES.map(async (s) => (s.image ? s : { ...s, image: (await lookupPoster(s.fileName)) || undefined }))).then((l) => live && setSamples(l));
     return () => {
       live = false;
     };
   }, [me.user, me.posterLookup, drawn]);
-  if (drawn) return { silo, samples: FILMS, style: silo.find((p) => p.style)?.style, loaded };
+  const style = silo.find((p) => p.style)?.style;
+  if (drawn) return { silo: loaded ? silo : [], samples: loaded ? FILMS : [], style, loaded };
   // With posters from Silo, samples without a picture would only look blank.
-  return { silo, samples: silo.length ? samples.filter((s) => s.image) : samples, style: silo.find((p) => p.style)?.style, loaded };
+  return { silo, samples: silo.length ? samples.filter((s) => s.image) : samples, style, loaded };
 }

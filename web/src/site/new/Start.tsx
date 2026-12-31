@@ -120,7 +120,7 @@ function Billboard({ packs, onApply }: { packs: CatalogPack[]; onApply: (p: Cata
           <div className={"n-strip" + (pack.bg === "light" ? " light" : "")}>{saying(pack).map((b) => <img key={b.i} src={b.i} alt={b.n} />)}</div>
           <div className="n-btns">
             <button className="btn primary lg" onClick={() => onApply(pack)}><Icon name="sync" />Apply to Silo</button>
-            <a className="btn lg" href={packLink(pack)}>See it on {fromSilo ? "my" : "more"} posters</a>
+            <a className="btn lg" href={packLink(pack)}>See it on {fromSilo || !show.items.length ? "my" : "more"} posters</a>
             <button className={"btn lg n-fav" + (fav ? " on" : "")} aria-pressed={fav} aria-label={"Favorite " + pack.name} title={fav ? "Remove from favorites" : "Add to favorites"} onClick={() => toggleFavorite(pack.url)}><Icon name="star" /></button>
           </div>
           <div className="n-dots" role="group" aria-label="Popular packs">

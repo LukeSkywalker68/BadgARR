@@ -179,7 +179,13 @@
 @media (hover: none) { .n-go { display: none; } }
 .n-tile { position: relative; width: 178px; display: flex; flex-direction: column; min-width: 0; }
 .n-poster { position: relative; display: block; aspect-ratio: 2 / 3; container-type: inline-size; overflow: hidden; border-radius: 7px; background: linear-gradient(160deg, #23418f, #0b1230); box-shadow: 0 8px 24px rgba(0,0,0,.28); }
-.n-film { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .25s; }
+/* Until the user's posters are there, a plain card; then they fade in. */
+.n-poster.wait { background: var(--surface2); box-shadow: none; }
+.n-poster.wait.light { background: #c3cde2; }
+.n-poster.wait.light::before { content: none; }
+.n-film { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .25s; animation: n-in .35s; }
+.n-shell .poster-card.real { background: var(--surface2); }
+.n-shell .poster-card.real .pc-bg { animation: n-in .35s; }
 .n-poster.light::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(rgba(255,255,255,.88), rgba(255,255,255,.2) 45%); }
 .n-on { position: absolute; inset: 5cqw; z-index: 1; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
 .n-on > span { display: flex; flex-direction: column; align-items: flex-start; gap: 2.4cqw; max-width: 47cqw; }
@@ -221,6 +227,7 @@
 .n-pick.on { color: var(--text); } .n-pick.on .poster-card { outline: 3px solid var(--accent); outline-offset: 2px; }
 .n-shell .n-pick:focus-visible { outline: 0; } .n-pick:focus-visible .poster-card { outline: 3px solid var(--accent2); outline-offset: 2px; }
 .n-file { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-bottom: 26px; }
+.n-file.wait { visibility: hidden; }
 .n-file .fname { color: var(--muted); overflow-wrap: anywhere; }
 .n-file .custom { max-width: 760px; }
 
@@ -314,4 +321,4 @@
   .n-shell #view:has(.n-savebar) { padding-bottom: 96px; }
   :root[data-design="new"] body:has(.n-savebar) .toast { bottom: calc(var(--tabbar) + 88px); }
 }
-@media (prefers-reduced-motion: reduce) { .n-wall > div { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .n-wall > div, .n-film, .n-shell .poster-card.real .pc-bg { animation: none; } }

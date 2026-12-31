@@ -207,12 +207,12 @@ function PackView({ url, info, pack, collection }: { url: string; info: CatalogP
       <>
         <PackTop name={name} info={info} count={pack.filters.length} fav={fav} making={making} onApply={() => apply({ pack: { url, name } })} onCustomize={customize}
           onStar={() => toggleFavorite(url)} onCopy={() => copyText(url, toast, "Badge URL copied.")} />
-        <Shelf title={silo.length ? "On your films" : "On posters"} more={!isCustom && <button className="n-more" onClick={() => choose(CUSTOM)}>Try a file name</button>}>
+        <Shelf title={silo.length || !loaded ? "On your films" : "On posters"} more={!isCustom && <button className="n-more" onClick={() => choose(CUSTOM)}>Try a file name</button>}>
           <FilmRow url={url} films={all} pick={isCustom ? "" : sel?.id || ""} onPick={choose} />
         </Shelf>
-        <section className="n-file" aria-label="Badges on this file">
-          <b>{isCustom ? "Your file name" : title}</b>
-          {customForm || <span className="fname">{text}</span>}
+        <section className={"n-file" + (isCustom || sel ? "" : " wait")} aria-label="Badges on this file">
+          <b>{isCustom ? "Your file name" : title || "\u00a0"}</b>
+          {customForm || <span className="fname">{text || "\u00a0"}</span>}
           {matching}
         </section>
         {allBadges}
