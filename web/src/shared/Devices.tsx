@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Festive, PlayHat } from "./Festive";
+import { Festive, Garland, isNewYear, PlayHat } from "./Festive";
 import "./devices.css";
 
 // A title's page as it looks on a laptop, a phone, a Mac and a TV: the
@@ -129,12 +129,14 @@ const Dots = () => <span className="scr-dots"><i /><i /><i /></span>;
 
 /** WebScreen is a title's page in Silo's web player, in a browser. The
  * badges and ratings (PlayerPage) are its children, at their real size;
- * christmas adds the lights and snow, big makes room for the large poster. */
+ * christmas adds the lights and snow, or New Year's gold in its days, big makes room for the large poster. */
 export function WebScreen({ art, poster, picture, text, context, christmas = false, big = false, children }: {
   art: Backdrop; poster: ReactNode; picture?: string; text: PageText; context: string; christmas?: boolean; big?: boolean; children: ReactNode;
 }) {
+  const party = christmas && isNewYear();
+  const xmas = christmas && !party;
   return (
-    <div className={"scr is-web" + (christmas ? " festive" : "") + (big ? " is-big" : "")} style={{ width: SIZE.web.w, height: SIZE.web.h }}>
+    <div className={"scr is-web" + (xmas ? " festive" : party ? " golden" : "") + (big ? " is-big" : "")} style={{ width: SIZE.web.w, height: SIZE.web.h }}>
       <Art {...art} />
       <div className="scr-shade" />
       <div className="scr-bar"><Dots /><b>silo.example.com</b></div>
@@ -144,9 +146,10 @@ export function WebScreen({ art, poster, picture, text, context, christmas = fal
         {picture ? <div className="scr-logo"><img src={picture} alt="" /></div> : <div className="scr-name">{text.name}</div>}
         {children}
         <p className="scr-text">{text.overview}</p>
-        <div className="scr-btns"><span>▶&ensp;Play{christmas && <PlayHat />}</span><span>✓ Mark Watched</span><span>♥</span></div>
+        <div className="scr-btns"><span>▶&ensp;Play{xmas && <PlayHat />}</span><span>✓ Mark Watched</span><span>♥</span></div>
       </div>
-      {christmas && <Festive w={SIZE.web.w} h={SIZE.web.h} top={40} />}
+      {xmas && <Festive w={SIZE.web.w} h={SIZE.web.h} top={40} />}
+      {party && <Garland w={SIZE.web.w} h={SIZE.web.h} top={40} />}
     </div>
   );
 }

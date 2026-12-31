@@ -1,28 +1,33 @@
 // Christmas in Silo's web player (MIT): a string of lights along the top,
 // falling snow, a red and green glow in the corners, red buttons, and snow and
 // a Santa hat on a title's Play button, between two days of the year chosen on
-// BadgARR's Rating Icons page.
+// BadgARR's Rating Icons page. On New Year's Eve and in January there is a
+// golden garland with sparks, a golden glow and golden buttons instead, after
+// a welcome screen with fireworks (newyear.js), once a year in each browser.
 //
 // All but the snow and hat on Play is drawn on one layer over the page that
 // takes no clicks. It is below Silo's dialogs and its video player (z-index
 // 50), and it goes away while a video plays. The snow is drawn 30 times a second, and not at all
 // in a hidden tab; for people who ask for less motion it stands still.
 //
-// Called as badgarrChristmas(onSilo, OPTS): onSilo says the page is known to
+// Called as badgarrChristmas(onSilo, OPTS, badgarrNewYear): onSilo says the page is known to
 // be Silo, else it starts only once the page shows itself to be Silo; OPTS
 // has from and to, the first and last day ("12-01", "01-06"), by the clock
 // of whoever looks.
-function badgarrChristmas(onSilo, OPTS) {
+function badgarrChristmas(onSilo, OPTS, badgarrNewYear) {
   "use strict";
   var ID = "badgarr-christmas";
   var MARK = "data-badgarr-christmas";
   var SVG = "http://www.w3.org/2000/svg";
   var COLORS = ["#ff4b41", "#3fa9f5", "#2ecc71", "#ff9f43", "#ffd93b"];
-  var GROUPS = 4; // of bulbs that twinkle together
+  var GROUPS = 4; // of bulbs or sparks that twinkle together
+  var SEEN = "badgarr-new-year"; // the year whose welcome screen this browser has had
   var calm = window.matchMedia("(prefers-reduced-motion: reduce)");
   var layer = null;
   var canvas = null;
   var flakes = [];
+  var party = false; // New Year's days, with none of Christmas
+  var welcomed = false; // the welcome screen is up, or was
   var frame = 0;
   var last = 0;
   var hat = null; // the box with the snow and the hat on Play
@@ -44,6 +49,10 @@ function badgarrChristmas(onSilo, OPTS) {
     return from <= to ? day >= from && day <= to : day >= from || day <= to;
   }
 
+  function isNewYear(date) {
+    return inSeason("12-31", "01-31", date);
+  }
+
   function isSilo() {
     return document.documentElement.getAttribute("data-theme") === "midnight-cinema" || /^Silo\b/.test(document.title);
   }
@@ -61,12 +70,16 @@ function badgarrChristmas(onSilo, OPTS) {
   // ---------------------------------------------------------------- styles --
   function addStyle() {
     if (document.getElementById(ID + "-style")) return;
-    var here = "html[" + MARK + "]";
+    var here = "html[" + MARK + "=christmas]";
+    var gold = "html[" + MARK + "=new-year]";
     var style = document.createElement("style");
     style.id = ID + "-style";
     style.textContent = [
-      "#" + ID + "{position:fixed;inset:0;z-index:45;overflow:hidden;pointer-events:none;contain:layout paint style;" +
-        "background:radial-gradient(48% 62% at 0 0,rgba(214,52,46,.24),transparent 72%),radial-gradient(46% 60% at 100% 0,rgba(24,140,84,.22),transparent 72%);}",
+      "#" + ID + "{position:fixed;inset:0;z-index:45;overflow:hidden;pointer-events:none;contain:layout paint style;}",
+      here + " #" + ID + "{background:radial-gradient(48% 62% at 0 0,rgba(214,52,46,.24),transparent 72%),radial-gradient(46% 60% at 100% 0,rgba(24,140,84,.22),transparent 72%);}",
+      gold + " #" + ID + " .bulbs{animation-name:" + ID + "-spark;}",
+      "@keyframes " + ID + "-spark{0%,100%{opacity:.06;}50%{opacity:1;}}",
+      gold + " #" + ID + "{background:radial-gradient(44% 60% at 38% 0,rgba(196,138,28,.2),transparent 72%),radial-gradient(40% 52% at 100% 100%,rgba(170,112,16,.18),transparent 72%);}",
       "#" + ID + "[hidden]{display:none;}",
       "#" + ID + " canvas{position:absolute;inset:0;width:100%;height:100%;}",
       "#" + ID + " svg{position:absolute;left:0;top:env(safe-area-inset-top,0px);display:block;}",
@@ -82,6 +95,10 @@ function badgarrChristmas(onSilo, OPTS) {
       here + "{--primary:#d63a34;--primary-foreground:#fff;--primary-hover:#c33631;--sidebar-primary:#d63a34;--sidebar-primary-foreground:#fff;" +
         "--accent-on-dark:#f2706a;--accent-on-dark-foreground:#141417;--primary-text-high-contrast:#ffc4c0;--primary-mark-high-contrast:#ffa9a4;}",
       here + ':not([data-high-contrast="true"]){--ring:#e8605a;--primary-text:#fd9a94;--primary-mark:#e8605a;}',
+      // And in gold.
+      gold + "{--primary:#956300;--primary-foreground:#fff;--primary-hover:#835700;--sidebar-primary:#956300;--sidebar-primary-foreground:#fff;" +
+        "--accent-on-dark:#e0b045;--accent-on-dark-foreground:#141417;--primary-text-high-contrast:#ffe7ad;--primary-mark-high-contrast:#f7d584;}",
+      gold + ':not([data-high-contrast="true"]){--ring:#d9a62f;--primary-text:#efca70;--primary-mark:#d9a62f;}',
     ].join("\n");
     document.head.appendChild(style);
   }
@@ -114,6 +131,7 @@ function badgarrChristmas(onSilo, OPTS) {
       bulbs.push(sheet("bulbs"));
       bulbs[g].style.animationDelay = -g * 0.8 + "s";
     }
+    if (party) return drawSparks(wire, bulbs, width / k);
     var path = "M-20 3";
     var n = 0;
     for (var x = -20; x < width / k; x += 100) {
@@ -130,6 +148,20 @@ function badgarrChristmas(onSilo, OPTS) {
       });
     }
     shape(wire, "path", { d: path, fill: "none", stroke: "#2f6b52", "stroke-width": 1.6 });
+  }
+
+  // drawSparks hangs a golden cord, with a spark in the middle of each part.
+  function drawSparks(cord, sparks, width) {
+    var path = "M0 0";
+    for (var x = 0, n = 0; x < width; x += 90, n++) {
+      path += " Q" + (x + 45) + " 15 " + (x + 90) + " 0";
+      var size = 0.7 + ((n * 5) % 7) * 0.09;
+      var spark = shape(sparks[(n * 3) % GROUPS], "g", { transform: "translate(" + (x + 45) + " 7.500) scale(" + size + ")" });
+      shape(spark, "circle", { r: 6, fill: "#ffdf9a", opacity: 0.2 });
+      shape(spark, "path", { d: "M0-9Q.7-.7 9 0Q.7.7 0 9Q-.7.7-9 0Q-.7-.7 0-9z", fill: "#fff6dc" });
+    }
+    shape(cord, "path", { d: path, fill: "none", stroke: "#b9842a", "stroke-width": 1.9 });
+    shape(cord, "path", { d: path, fill: "none", stroke: "#ffe9b4", "stroke-width": 1.1, "stroke-dasharray": "1.5 3" });
   }
 
   // ------------------------------------------------------------------ Play --
@@ -175,7 +207,7 @@ function badgarrChristmas(onSilo, OPTS) {
   // what is drawn inside the button, so they go in a box of their own at the
   // end of its row, laid over the same place.
   function dress() {
-    var mark = layer && document.querySelector(".detail-action-bar button .lucide-play");
+    var mark = layer && !party && document.querySelector(".detail-action-bar button .lucide-play");
     var button = mark && mark.closest("button");
     var w = button ? button.offsetWidth : 0;
     var h = button ? button.offsetHeight : 0;
@@ -266,14 +298,15 @@ function badgarrChristmas(onSilo, OPTS) {
     canvas.height = Math.round(window.innerHeight * scale);
     var c = canvas.getContext("2d");
     if (c) c.setTransform(scale, 0, 0, scale, 0, 0);
+    drawLights();
+    if (party) return;
     makeFlakes();
     drawSnow(0);
-    drawLights();
   }
 
   function show() {
     addStyle();
-    document.documentElement.setAttribute(MARK, "");
+    document.documentElement.setAttribute(MARK, party ? "new-year" : "christmas");
     if (layer && layer.isConnected) return;
     layer = document.createElement("div");
     layer.id = ID;
@@ -292,17 +325,34 @@ function badgarrChristmas(onSilo, OPTS) {
     layer = null;
   }
 
+  // welcome shows New Year's welcome screen, once a year. On New Year's Eve it
+  // is the coming year's.
+  function welcome(now) {
+    var year = now.getFullYear() + (now.getMonth() === 11 ? 1 : 0);
+    welcomed = true;
+    try {
+      if (localStorage.getItem(SEEN) === String(year)) return;
+    } catch {
+      return; // it could not be kept, and would come up on every page
+    }
+    badgarrNewYear(year, calm.matches, function () {
+      localStorage.setItem(SEEN, year);
+    });
+  }
+
   // look is asked once a second: the day may change, and Silo changes pages
   // without loading a new one.
   function look() {
-    if (!inSeason(OPTS.from, OPTS.to, new Date())) {
-      if (layer) clear();
-      return;
-    }
+    var now = new Date();
+    var on = inSeason(OPTS.from, OPTS.to, now);
+    if (layer && (!on || party !== isNewYear(now))) clear();
+    if (!on) return;
+    party = isNewYear(now);
     show();
     var away = watching();
+    if (party && !welcomed && !away && !document.hidden) welcome(now);
     if (layer.hidden !== away) layer.hidden = away;
-    if (away || calm.matches) stop();
+    if (away || party || calm.matches) stop();
     else if (!frame) frame = requestAnimationFrame(fall);
     dress();
   }

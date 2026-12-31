@@ -39,7 +39,7 @@ func TestChristmasScript(t *testing.T) {
 	node, noNode := exec.LookPath("node")
 	for name, js := range scripts() {
 		known := map[string]string{"proxy": "true", "add-on": "seen"}[name]
-		if !strings.Contains(js, `)(`+known+`, {"from":"12-01","to":"12-26"});`) {
+		if !strings.Contains(js, `)(`+known+`, {"from":"12-01","to":"12-26"}, `) {
 			t.Errorf("%s: called without its days", name)
 		}
 		if noNode == nil {
@@ -79,7 +79,7 @@ func TestChristmasDays(t *testing.T) {
 	}
 }
 
-// Both days count, and a season may go over New Year.
+// Both days count, and a season may go over New Year, whose days have their own look.
 func TestChristmasSeason(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
@@ -97,6 +97,12 @@ func TestChristmasSeason(t *testing.T) {
 		{"12-01", "01-06", "2027-01-01", true}, {"12-01", "01-06", "2027-01-06", true}, {"12-01", "01-06", "2027-01-07", false},
 		{"12-20", "12-26", "2026-12-26", true}, {"12-20", "12-26", "2026-12-27", false}, {"12-20", "12-26", "2026-12-19", false},
 		{"12-25", "12-25", "2026-12-25", true}, {"12-25", "12-25", "2026-12-24", false},
+	}
+	for day, want := range map[string]bool{"2026-12-30": false, "2026-12-31": true, "2027-01-01": true, "2027-01-31": true, "2027-02-01": false} {
+		out, err := exec.Command(node, "-e", christmasJS[from:to]+`console.log(isNewYear(new Date("`+day+`T23:30:00")))`).Output()
+		if got := strings.TrimSpace(string(out)); err != nil || (got == "true") != want {
+			t.Errorf("New Year on %s: %s %v", day, got, err)
+		}
 	}
 	in, _ := json.Marshal(cases)
 	cmd := exec.Command(node, "-e", christmasJS[from:to]+`

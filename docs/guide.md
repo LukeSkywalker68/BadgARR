@@ -554,9 +554,13 @@ your own profile's badges. **Low scores** shows a title that was not liked, with
 - **Movie poster**: **Silo's size**, or **Large** for a poster up to 320 pixels wide on the web
   player's movie pages, about one and a half times Silo's own. It needs a browser window at least
   1024 pixels wide; series pages have no poster.
-- **Christmas** (off by default): a string of lights, falling snow, a red and green glow and red
-  buttons on every page of Silo's web player, with snow and a Santa hat on a title's Play button. Turn on **Lights and snow in Silo's web player**, pick
-  the first and last day (1 December to 6 January to start with) and save; reload Silo to see it. It
+- **Christmas and New Year** (off by default): a string of lights, falling snow, a red and green
+  glow and red buttons on every page of Silo's web player, with snow and a Santa hat on a title's
+  Play button. On New Year's Eve and in January there is a golden garland, a golden glow and golden
+  buttons instead; the first visit starts with a welcome screen, where a clock strikes twelve over a
+  city and fireworks go up. It closes by itself after nine seconds and comes once a year in each browser. Turn
+  on **Lights, snow and fireworks in Silo's web player**, pick the first and last day (1 December to
+  6 January to start with) and save; reload Silo to see it. It
   comes back each year between those days. It goes away while a video plays, and stands still for
   people who ask their device for less motion. Everyone who opens Silo through BadgARR's Silo address
   sees what an admin saved; the add-on shows your own choice. Silo's phone, Mac and TV apps draw their

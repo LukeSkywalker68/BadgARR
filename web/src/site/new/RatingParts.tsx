@@ -5,7 +5,7 @@ const PARTS = [
   { id: "title", label: "Title pages" },
   { id: "badges", label: "Badges" },
   { id: "apps", label: "Silo's apps" },
-  { id: "christmas", label: "Christmas" },
+  { id: "christmas", label: "Christmas and New Year" },
   { id: "setup", label: "Set up" },
 ] as const;
 type Part = (typeof PARTS)[number]["id"];

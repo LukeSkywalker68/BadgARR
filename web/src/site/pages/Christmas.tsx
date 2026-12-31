@@ -1,6 +1,6 @@
 import type { RatingIcons, RatingIconsState } from "../types";
 
-// The Christmas look of Silo's web player: a switch and its days.
+// The Christmas and New Year look of Silo's web player: a switch and its days.
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const LENGTHS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -38,9 +38,9 @@ export function Christmas({ ri, state, change }: { ri: RatingIcons; state: Ratin
   const tag = !ri.christmas ? "Off" : now ? "On now" : `From ${words(from)}`;
   return (
     <section className="panel">
-      <div className="phd"><h2>Christmas</h2><span className={"tag" + (now ? " hl" : "")}>{tag}</span></div>
+      <div className="phd"><h2>Christmas and New Year</h2><span className={"tag" + (now ? " hl" : "")}>{tag}</span></div>
       <label className="toggle" style={{ marginBottom: 10 }}>
-        <input type="checkbox" checked={!!ri.christmas} onChange={(e) => change({ christmas: e.target.checked })} /> Lights and snow in Silo's web player
+        <input type="checkbox" checked={!!ri.christmas} onChange={(e) => change({ christmas: e.target.checked })} /> Lights, snow and fireworks in Silo's web player
       </label>
       {ri.christmas && (
         <div className="xmas-days">
@@ -50,7 +50,7 @@ export function Christmas({ ri, state, change }: { ri: RatingIcons; state: Ratin
       )}
       <p className="muted small" style={{ margin: 0 }}>
         A string of lights, falling snow, a red and green glow and red buttons on every page of Silo in a browser, with snow and a Santa hat on a title's Play button, each year between these days
-        {ri.christmas ? " (both included)" : ""}. It goes away while a video plays, and stands still for people who ask their device for less motion.
+        {ri.christmas ? " (both included)" : ""}. On New Year's Eve and in January it turns to gold instead: a welcome screen with fireworks, shown once, then a golden garland, glow and buttons. It goes away while a video plays, and stands still for people who ask their device for less motion.
         Silo's phone, Mac and TV apps draw their own pages, so they don't show it.{" "}
         {state.proxy
           ? state.proxyMine

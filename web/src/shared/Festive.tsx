@@ -1,8 +1,13 @@
 import type { ReactElement } from "react";
 
-// The Christmas look of Silo's web player on the preview's laptop, standing
-// still: webplayer/christmas.js draws the real one. A change there belongs
-// here too.
+// The Christmas and New Year look of Silo's web player on the preview's
+// laptop, standing still: webplayer/christmas.js draws the real one. A change
+// there belongs here too.
+
+/** isNewYear says whether New Year's look takes the place of Christmas today (as in webplayer/christmas.js). */
+export function isNewYear(now = new Date()) {
+  return now.getMonth() === 0 || (now.getMonth() === 11 && now.getDate() === 31);
+}
 
 const COLORS = ["#ff4b41", "#3fa9f5", "#2ecc71", "#ff9f43", "#ffd93b"];
 
@@ -41,6 +46,19 @@ export function Festive({ w, h, top }: { w: number; h: number; top: number }) {
       {FLAKES.map((f, i) => <circle key={i} cx={f.x * w} cy={f.y * (h - top)} r={f.r} fill="#fff" opacity={f.alpha} />)}
       <path d={wire} fill="none" stroke="#2f6b52" strokeWidth="1.6" />
       {bulbs}
+    </svg>
+  );
+}
+
+/** Garland is New Year's golden cord with its sparks, and the glow, over a page of w by h pixels, from top down. */
+export function Garland({ w, h, top }: { w: number; h: number; top: number }) {
+  const parts = Array.from({ length: Math.ceil(w / 90) }, (_, n) => n * 90);
+  const cord = "M0 0" + parts.map((x) => ` Q${x + 45} 15 ${x + 90} 0`).join("");
+  return (
+    <svg className="scr-festive gold" style={{ top }} width={w} height={h - top} viewBox={`0 0 ${w} ${h - top}`} fill="none" aria-hidden="true">
+      <path d={cord} stroke="#b9842a" strokeWidth="1.9" />
+      <path d={cord} stroke="#ffe9b4" strokeWidth="1.1" strokeDasharray="1.5 3" />
+      {parts.map((x, n) => <path key={x} d="M0-9Q.7-.7 9 0Q.7.7 0 9Q-.7.7-9 0Q-.7-.7 0-9z" fill="#fff6dc" opacity={[1, 0.15, 0.5, 0.1, 0.8][n % 5]} transform={`translate(${x + 45} 7.5)`} />)}
     </svg>
   );
 }

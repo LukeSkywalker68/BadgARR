@@ -118,7 +118,7 @@ export type RatingIcons = {
   addonSites?: string[];
   /** bigPoster: a larger poster on the web player's movie pages, up to 320px wide instead of 220. */
   bigPoster?: boolean;
-  /** christmas: lights and snow on Silo's web player, each year from christmasFrom to christmasTo ("12-01"), both included. */
+  /** christmas: lights and snow on Silo's web player, gold and fireworks on New Year's days, each year from christmasFrom to christmasTo ("12-01"), both included. */
   christmas?: boolean; christmasFrom?: string; christmasTo?: string;
   /** app: badges and scores below the title's logo in Silo's own apps, through BadgARR's Silo proxy; appBadges: which ones. */
   app?: boolean; appBadges?: string[];

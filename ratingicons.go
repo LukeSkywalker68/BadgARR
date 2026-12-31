@@ -117,7 +117,8 @@ type RatingIcons struct {
 
 	// Christmas puts lights, snow and red buttons on Silo's web player, and
 	// snow and a Santa hat on Play (webplayer/christmas.js), from one day of
-	// the year to another ("12-01", "01-06"), both included; off by default.
+	// the year to another ("12-01", "01-06"), both included; from New Year's
+	// Eve through January gold and fireworks instead. Off by default.
 	Christmas     bool   `json:"christmas"`
 	ChristmasFrom string `json:"christmasFrom"`
 	ChristmasTo   string `json:"christmasTo"`
