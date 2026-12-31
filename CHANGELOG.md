@@ -21,6 +21,37 @@ What changed in BadgARR, the website and its Silo plug-in, since the first versi
 | [0.7.0](#070-16-december-2026) | The badge maker |
 | [0.3.0](#030-16-december-2026) | Website and plug-in in one project |
 
+## 0.9.43 (31 December 2026)
+
+Fixes for syncs, alerts and unsaved changes. Update both the website and the plug-in.
+
+### Changed
+
+- **Website:** BadgARR asks before you leave a profile or Rating Icons with unsaved changes.
+- **Alerts:** A server counts as quiet once its next check is overdue. One that checks every 15 or 60 minutes no longer sends false alarms, and neither does a restart of BadgARR.
+- **Alerts:** An alert that could not be sent is tried again every minute.
+
+### Fixed
+
+- **Paused servers:** What you save during a pause gets to Silo after it, and so does a new check interval. If you did this before, press **Sync now** once on the plug-in's page.
+- **Plug-in:** **Remove images from earlier packs** removes them from every badge, also from those the new pack has no image for. If that is more than half of your badges, the removal guard asks first.
+- **Plug-in:** **Sync now** still goes through when BadgARR did not answer at first.
+- **Plug-in:** A full image library clears itself when **Remove badge images Silo no longer uses** is on, as it is by default.
+- **Plug-in:** A sync that fails late waits before it uploads everything again.
+- **Plug-in:** The reason for a failed sync also shows when many images failed.
+- **Plug-in:** The removal guard counts only the badges you see.
+- **Profiles:** **Recolour** leaves out badges made from your own picture. It replaced them with an empty plate.
+- **Profiles:** **Use the pack's** no longer blanks the page when the pack did not load.
+- **Profiles:** **Silo's order** changes the order in Silo too.
+- **Applying a pack:** Badges you turned off stay off, and hidden values and the badge order stay too.
+- **Rating Icons:** Changes you make while it saves are kept.
+- **Connections:** A failed check no longer closes a server's window before you copied its new key.
+- **Sign-in:** The browser's Back button no longer leads to an empty page, and signing in returns to the page you came from last.
+
+### Security
+
+- **Alerts:** A failed alert no longer writes a webhook's address, which is its secret, to the logs and the support bundle. If you shared a bundle that shows one, make a new webhook.
+
 ## 0.9.42 (31 December 2026)
 
 A second design for BadgARR's website, if you want one.
