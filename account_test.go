@@ -343,4 +343,28 @@ func TestServerControlsAndPreview(t *testing.T) {
 	if _, _, p := syncGet(t, link, ""); p["paused"] != true || p["checkSeconds"] != float64(300) || p["apply"].(map[string]any)["guard"] != nil {
 		t.Errorf("payload after controls: %v %v %v", p["paused"], p["checkSeconds"], p["apply"].(map[string]any)["guard"])
 	}
+	// What is saved during a pause gets to Silo after it, and the preview
+	// still names it until then.
+	control := func(body string) {
+		if st, _ := h.do(c, "PUT", fmt.Sprintf("/api/servers/%v/controls", sid), body, true); st != 200 {
+			t.Fatalf("controls %s: %d", body, st)
+		}
+	}
+	control(`{"paused":true,"guard":false}`)
+	h.do(c, "PUT", url, `{"name":"P","data":{"assignments":[`+list(5)+`],"positions":{"studio":"top-left"}}}`, true)
+	_, etag, paused := syncGet(t, link, "")
+	report(paused["revision"].(string))
+	control(`{"paused":false,"guard":false}`)
+	if st, _, _ := syncGet(t, link, etag); st != 200 {
+		t.Errorf("after the pause: %d, so the save never gets to Silo", st)
+	}
+	_, pv = h.do(c, "GET", url+"/preview", "", false)
+	if s0 := pv["servers"].([]any)[0].(map[string]any); len(s0["removed"].([]any)) != 7 {
+		t.Errorf("a paused report counted as applied: %v", s0)
+	}
+	_, etag, _ = syncGet(t, link, "")
+	control(`{"checkSeconds":900,"guard":false}`)
+	if st, _, _ := syncGet(t, link, etag); st != 200 {
+		t.Errorf("another check interval: %d, so the plug-in never hears of it", st)
+	}
 }

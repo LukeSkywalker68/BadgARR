@@ -143,7 +143,7 @@ sign-in** (scan the QR code with an authenticator app, enter its code, and save 
 codes; each works once in place of the app's code), and the browsers signed in to your account:
 sign one out, or **Sign out everywhere else**. **Alerts** sends your Silo servers'
 troubles to ntfy, Pushover, Discord, a webhook (JSON) or Healthchecks, each with **Test**: a
-server that stops checking in (after 5 to 60 minutes; a paused one never counts), a sync that fails
+server that stops checking in (5 to 60 minutes after its next check was due; a paused one never counts), a sync that fails
 or that the removal guard holds back, a server that is back, a plug-in update. Each trouble alerts
 once. **Backups** (admins) copies BadgARR's database into `backups` in its data folder each night
 after 03:00 and keeps the newest 3, 7, 14 or 30; **Make a backup now** adds one you keep until you

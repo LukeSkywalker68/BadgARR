@@ -331,7 +331,7 @@ func sendAlert(ctx context.Context, client *http.Client, ch *alertChannel, m ale
 	req.Header.Set("User-Agent", "BadgARR/"+version)
 	resp, err := client.Do(req)
 	if err != nil {
-		return err
+		return errors.New(plainNetError(err)) // without the address, which can hold the channel's secret
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
@@ -394,9 +394,11 @@ func (a *App) checkAlerts(ctx context.Context, now time.Time) {
 		was := st
 		if v.LastSeen != nil {
 			since := now.Sub(*v.LastSeen)
-			quiet := !v.Paused && since > time.Duration(p.QuietMinutes)*time.Minute
+			// Quiet counts from when the next check was due, and not while BadgARR itself was off.
+			wait := time.Duration(checkSecondsOf(v))*time.Second + time.Duration(p.QuietMinutes)*time.Minute
+			quiet := !v.Paused && since > wait
 			switch {
-			case quiet && !st.Quiet:
+			case quiet && !st.Quiet && now.Sub(a.started) > wait:
 				st.Quiet = true
 				if p.Quiet {
 					a.notify(ctx, uid, alert{Event: "quiet", Server: v.Name, Problem: true,

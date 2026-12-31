@@ -186,7 +186,7 @@ func appliedOf(p *SyncPayload) *appliedState {
 // keepApplied notes what a plug-in applied when it reports success on the
 // server's current payload.
 func (a *App) keepApplied(ctx context.Context, v *Server, rep SyncReport) {
-	if !rep.OK {
+	if !rep.OK || v.Paused { // a paused plug-in reports success, but applies nothing
 		return
 	}
 	p, err := a.buildPayload(ctx, v, rep.Plugin)

@@ -97,6 +97,41 @@ func TestAlerts(t *testing.T) {
 	}
 }
 
+// A server that checks every 15 minutes is not quiet in between, and one
+// BadgARR could not hear while it was off gets its time to check in.
+func TestAlertsWaitForTheNextCheck(t *testing.T) {
+	h := newHarness(t)
+	h.signIn(h.client, "owner@x.test")
+	n := 0
+	hook := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { n++ }))
+	defer hook.Close()
+	h.do(h.client, "POST", "/api/alerts/channels", `{"kind":"webhook","config":{"url":"`+hook.URL+`"}}`, true)
+	_, srv := h.do(h.client, "POST", "/api/servers", `{"name":"Den"}`, true)
+	h.do(h.client, "PUT", "/api/servers/1/controls", `{"checkSeconds":900}`, true)
+	syncGet(t, strings.Replace(srv["link"].(string), "http://localhost:7979", h.srv.URL, 1), "")
+	at := func(minutes int) int {
+		h.app.checkAlerts(t.Context(), time.Now().Add(time.Duration(minutes)*time.Minute))
+		return n
+	}
+	if at(11) != 0 || at(24) != 0 || at(26) != 1 {
+		t.Errorf("%d alerts, want one, after 25 minutes", n)
+	}
+	n = 0
+	h.app.store.db.Exec(`DELETE FROM server_alerts`)
+	h.app.store.db.Exec(`UPDATE servers SET last_seen_at = ?`, time.Now().Add(-3*time.Hour).Unix())
+	if at(1) != 0 || at(26) != 1 {
+		t.Errorf("%d alerts after BadgARR was off, want one, 25 minutes after its start", n)
+	}
+}
+
+// A webhook's address is its secret: a failure names no address.
+func TestAlertFailureHidesTheAddress(t *testing.T) {
+	ch := &alertChannel{Kind: "discord", config: alertConfig{URL: "http://127.0.0.1:1/api/webhooks/1/hidden"}}
+	if err := sendAlert(t.Context(), http.DefaultClient, ch, alert{Title: "x"}); err == nil || strings.Contains(err.Error(), "hidden") {
+		t.Errorf("the failure says %v", err)
+	}
+}
+
 func TestPluginOlder(t *testing.T) {
 	for _, c := range []struct {
 		p, v string

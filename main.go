@@ -35,6 +35,7 @@ var version = "dev"
 var webFS embed.FS
 
 type App struct {
+	started time.Time
 	cfg     *Config
 	store   *Store
 	mailer  Mailer
@@ -215,7 +216,7 @@ func NewApp(cfg *Config, store *Store) *App {
 		m = smtpMailer{cfg: cfg}
 	}
 	a := &App{
-		cfg: cfg, store: store, mailer: m, fetch: f,
+		started: time.Now(), cfg: cfg, store: store, mailer: m, fetch: f,
 		catalog:       &CatalogCache{fetch: f},
 		packs:         &PackCache{fetch: f},
 		ipLimit:       newRateLimiter(20, 10*time.Minute),

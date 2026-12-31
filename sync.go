@@ -761,7 +761,13 @@ func (a *App) buildPayload(ctx context.Context, v *Server, plugin string) (*Sync
 	sum := sha256.New()
 	// The server's name is in it too, so a renamed server's plug-in
 	// fetches the new name (and applies the unchanged setup once more).
-	json.NewEncoder(sum).Encode([]any{out.Locked, out.Profile, out.Apply, out.Server})
+	parts := []any{out.Locked, out.Profile, out.Apply, out.Server}
+	// Only when changed, so the other servers' revisions stay as they are:
+	// else what was saved during a pause never gets to Silo after it.
+	if out.Paused || out.CheckSeconds != syncCheckSeconds {
+		parts = append(parts, out.Paused, out.CheckSeconds)
+	}
+	json.NewEncoder(sum).Encode(parts)
 	out.Revision = hex.EncodeToString(sum.Sum(nil))[:32]
 	return out, nil
 }
