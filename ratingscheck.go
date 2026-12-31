@@ -133,7 +133,7 @@ func (x *extraRatings) check(ctx context.Context, it badgekit.RatingsLookup) rat
 		}
 	}
 
-	// What Lookup answers now: MDBList's sources, with Trakt's own score in
+	// What lookup answers now: MDBList's sources, with Trakt's own score in
 	// place of MDBList's copy when Trakt gave one.
 	out.Silo = maps.Clone(mdb)
 	if out.Silo == nil {

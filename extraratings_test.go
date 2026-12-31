@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -324,4 +325,10 @@ func TestSyncRatingsRoute(t *testing.T) {
 	if _, got = h.do(member, "GET", "/api/rating-icons", "", false); got["scores"].(map[string]any)["mine"] != false {
 		t.Errorf("member status: %v", got["scores"])
 	}
+}
+
+// Lookup is lookup without where the answers came from.
+func (x *extraRatings) Lookup(ctx context.Context, items []badgekit.RatingsLookup) []badgekit.RatingsResult {
+	out, _ := x.lookup(ctx, items)
+	return out
 }

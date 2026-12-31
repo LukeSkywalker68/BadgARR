@@ -16,5 +16,4 @@ var (
 	Targets          = badgekit.Targets
 	BadgeLabels      = badgekit.BadgeLabels
 	DefaultPositions = badgekit.DefaultPositions
-	targetByID       = badgekit.TargetByID
 )

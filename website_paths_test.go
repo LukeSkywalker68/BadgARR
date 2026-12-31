@@ -1071,8 +1071,8 @@ func TestCleanupForgetsOldRecords(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	must(s.CreateSession(ctx, hashToken("expired"), uid, -time.Hour))
-	must(s.CreateSession(ctx, hashToken("live"), uid, time.Hour))
+	must(s.CreateSessionFor(ctx, hashToken("expired"), uid, -time.Hour, ""))
+	must(s.CreateSessionFor(ctx, hashToken("live"), uid, time.Hour, ""))
 	must(s.AddCode(ctx, "old@x.test", "h-old", -48*time.Hour))
 	must(s.AddCode(ctx, "recent@x.test", "h-recent", -time.Minute))
 	_, err := s.StartPairing(ctx, hashToken("bgp_old"), hashToken("00000001"), "Old", "", "", "")

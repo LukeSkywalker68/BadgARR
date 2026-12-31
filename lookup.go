@@ -2,10 +2,8 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -87,30 +85,6 @@ func (a *App) tmdb(ctx context.Context, kind, title string, year int) (*posterFo
 			q.Set("year", strconv.Itoa(year))
 		}
 	}
-	key := a.tmdbKey(ctx)
-	bearer := strings.Count(key, ".") == 2 && len(key) > 60 // an API Read Access Token
-	if !bearer {
-		q.Set("api_key", key)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.posters.base+"/search/"+kind+"?"+q.Encode(), nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Accept", "application/json")
-	if bearer {
-		req.Header.Set("Authorization", "Bearer "+key)
-	}
-	resp, err := a.posters.http.Do(req)
-	if err != nil {
-		return nil, errors.New("TMDB did not answer")
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusUnauthorized {
-		return nil, errors.New("TMDB refused its key (Settings › Connections, or TMDB_API_KEY in Docker)")
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("TMDB answered %d", resp.StatusCode)
-	}
 	var out struct {
 		Results []struct {
 			PosterPath   string `json:"poster_path"`
@@ -120,7 +94,7 @@ func (a *App) tmdb(ctx context.Context, kind, title string, year int) (*posterFo
 			FirstAirDate string `json:"first_air_date"`
 		} `json:"results"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&out); err != nil {
+	if err := a.tmdbGet(ctx, "/search/"+kind, q, &out); err != nil {
 		return nil, err
 	}
 	for _, r := range out.Results {

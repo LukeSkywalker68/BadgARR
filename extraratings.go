@@ -149,13 +149,8 @@ type lookupStats struct {
 	traktKept, traktAsked, traktFailed, traktNone int
 }
 
-// Lookup answers each title: from the cache, else from MDBList (and Trakt).
+// lookup answers each title: from the cache, else from MDBList (and Trakt).
 // A failure is reported per title, so the cached ones still get answers.
-func (x *extraRatings) Lookup(ctx context.Context, items []badgekit.RatingsLookup) []badgekit.RatingsResult {
-	out, _ := x.lookup(ctx, items)
-	return out
-}
-
 func (x *extraRatings) lookup(ctx context.Context, items []badgekit.RatingsLookup) ([]badgekit.RatingsResult, lookupStats) {
 	var st lookupStats
 	out := make([]badgekit.RatingsResult, len(items))

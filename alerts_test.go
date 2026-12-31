@@ -124,6 +124,42 @@ func TestAlertsWaitForTheNextCheck(t *testing.T) {
 	}
 }
 
+// An alert its channel could not take is sent again later; one it refused is not.
+func TestAlertsAreSentAgain(t *testing.T) {
+	h := newHarness(t)
+	h.signIn(h.client, "owner@x.test")
+	answer, asked := 503, 0
+	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked++
+		w.WriteHeader(answer)
+	}))
+	defer hook.Close()
+	h.do(h.client, "POST", "/api/alerts/channels", `{"kind":"webhook","config":{"url":"`+hook.URL+`"}}`, true)
+	_, srv := h.do(h.client, "POST", "/api/servers", `{"name":"Den"}`, true)
+	link := strings.Replace(srv["link"].(string), "http://localhost:7979", h.srv.URL, 1)
+	tries := func(revision string, code int) int {
+		resp, err := http.Post(link+"/report", "application/json", strings.NewReader(`{"ok":false,"message":"x","revision":"`+revision+`","plugin":"0.9.42"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		answer, asked = code, 0
+		for range 3 {
+			h.app.checkAlerts(t.Context(), time.Now())
+		}
+		return asked
+	}
+	if n := tries("r1", 503); n != 3 {
+		t.Errorf("asked %d times while the channel is down, want 3", n)
+	}
+	if n := tries("r1", 200); n != 1 {
+		t.Errorf("asked %d times once it is back, want 1", n)
+	}
+	if n := tries("r2", 404); n != 1 {
+		t.Errorf("asked %d times though it refused, want 1", n)
+	}
+}
+
 // A webhook's address is its secret: a failure names no address.
 func TestAlertFailureHidesTheAddress(t *testing.T) {
 	ch := &alertChannel{Kind: "discord", config: alertConfig{URL: "http://127.0.0.1:1/api/webhooks/1/hidden"}}

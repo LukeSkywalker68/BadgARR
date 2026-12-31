@@ -331,34 +331,55 @@ func sendAlert(ctx context.Context, client *http.Client, ch *alertChannel, m ale
 	req.Header.Set("User-Agent", "BadgARR/"+version)
 	resp, err := client.Do(req)
 	if err != nil {
-		return errors.New(plainNetError(err)) // without the address, which can hold the channel's secret
+		plain := errors.New(plainNetError(err)) // without the address, which can hold the channel's secret
+		if errors.Is(err, errPrivate) {
+			return alertRefused{plain}
+		}
+		return plain
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 	if resp.StatusCode >= 300 {
-		return fmt.Errorf("%s answered %d", ch.Kind, resp.StatusCode)
+		err := fmt.Errorf("%s answered %d", ch.Kind, resp.StatusCode)
+		if resp.StatusCode < 500 && resp.StatusCode != http.StatusTooManyRequests {
+			return alertRefused{err}
+		}
+		return err
 	}
 	return nil
 }
 
-// notify sends m to every channel of a user; failures are logged.
-func (a *App) notify(ctx context.Context, userID int64, m alert) {
+// alertRefused is a failure that trying again does not change.
+type alertRefused struct{ error }
+
+// notify sends m to every channel of a user; failures are logged. It is not
+// done while no channel took it and one may take it later.
+func (a *App) notify(ctx context.Context, userID int64, m alert) (done bool) {
 	chans, err := a.store.AlertChannels(ctx, userID)
-	if err != nil || len(chans) == 0 {
-		return
+	if err != nil {
+		return false
 	}
 	client := a.alertClient(ctx, userID)
+	sent, later := false, false
 	for _, ch := range chans {
-		if err := sendAlert(ctx, client, ch, m); err != nil {
-			slog.Warn("alert not sent", "kind", ch.Kind, "channel", ch.Label, "err", err)
+		err := sendAlert(ctx, client, ch, m)
+		if err == nil {
+			sent = true
+			continue
+		}
+		slog.Warn("alert not sent", "kind", ch.Kind, "channel", ch.Label, "err", err)
+		if _, refused := err.(alertRefused); !refused {
+			later = true
 		}
 	}
+	return sent || !later
 }
 
 // ---------- the watch
 
 // watchAlerts looks at every server once a minute and alerts once per
-// trouble (and once when it is over).
+// trouble (and once when it is over). One that could not be sent is tried
+// again the next minute.
 func (a *App) watchAlerts(ctx context.Context) {
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
@@ -399,36 +420,29 @@ func (a *App) checkAlerts(ctx context.Context, now time.Time) {
 			quiet := !v.Paused && since > wait
 			switch {
 			case quiet && !st.Quiet && now.Sub(a.started) > wait:
-				st.Quiet = true
-				if p.Quiet {
-					a.notify(ctx, uid, alert{Event: "quiet", Server: v.Name, Problem: true,
-						Title:   "BadgARR: " + v.Name + " stopped checking in",
-						Message: fmt.Sprintf("Its BadgARR plug-in has not checked in for %d minutes (last at %s UTC). Is Silo running, and can it reach BadgARR?", int(since.Minutes()), v.LastSeen.UTC().Format("Jan 2, 15:04"))})
-				}
+				st.Quiet = !p.Quiet || a.notify(ctx, uid, alert{Event: "quiet", Server: v.Name, Problem: true,
+					Title:   "BadgARR: " + v.Name + " stopped checking in",
+					Message: fmt.Sprintf("Its BadgARR plug-in has not checked in for %d minutes (last at %s UTC). Is Silo running, and can it reach BadgARR?", int(since.Minutes()), v.LastSeen.UTC().Format("Jan 2, 15:04"))})
 			case !quiet && st.Quiet:
-				st.Quiet = false
-				if p.Back {
-					a.notify(ctx, uid, alert{Event: "back", Server: v.Name, Title: "BadgARR: " + v.Name + " is back", Message: "Its BadgARR plug-in checks in again."})
-				}
+				st.Quiet = p.Back && !a.notify(ctx, uid, alert{Event: "back", Server: v.Name, Title: "BadgARR: " + v.Name + " is back", Message: "Its BadgARR plug-in checks in again."})
 			}
 		}
 		if r := v.Report; r != nil && !r.OK && r.Revision != st.FailedRev {
-			st.FailedRev = r.Revision
-			if p.Failed {
-				title := "BadgARR: a sync failed on " + v.Name
-				event := "failed"
-				if r.Held {
-					title, event = "BadgARR: a sync was held back on "+v.Name, "held"
-				}
-				a.notify(ctx, uid, alert{Event: event, Server: v.Name, Problem: true, Title: title, Message: cut(badgekit.Redact(r.Message), 900)})
+			title, event := "BadgARR: a sync failed on "+v.Name, "failed"
+			if r.Held {
+				title, event = "BadgARR: a sync was held back on "+v.Name, "held"
+			}
+			if !p.Failed || a.notify(ctx, uid, alert{Event: event, Server: v.Name, Problem: true, Title: title, Message: cut(badgekit.Redact(r.Message), 900)}) {
+				st.FailedRev = r.Revision
 			}
 		} else if r != nil && r.OK {
 			st.FailedRev = ""
 		}
 		if r := v.Report; r != nil && p.Update && r.Plugin != "" && st.Update != version && pluginOlder(r.Plugin, version) {
-			st.Update = version
-			a.notify(ctx, uid, alert{Event: "update", Server: v.Name, Title: "BadgARR: plug-in update for " + v.Name,
-				Message: fmt.Sprintf("It runs the BadgARR plug-in %s; %s is out. Silo updates it by itself when Update automatically is on.", r.Plugin, strings.TrimPrefix(version, "v"))})
+			if a.notify(ctx, uid, alert{Event: "update", Server: v.Name, Title: "BadgARR: plug-in update for " + v.Name,
+				Message: fmt.Sprintf("It runs the BadgARR plug-in %s; %s is out. Silo updates it by itself when Update automatically is on.", r.Plugin, strings.TrimPrefix(version, "v"))}) {
+				st.Update = version
+			}
 		}
 		if st != was {
 			_ = a.store.setServerAlertState(ctx, v.ID, st)

@@ -186,12 +186,6 @@ func (s *Store) LinkIdentity(ctx context.Context, provider, subject string, user
 	return err
 }
 
-func (s *Store) CreateSession(ctx context.Context, tokenHash string, userID int64, ttl time.Duration) error {
-	now := time.Now()
-	_, err := s.db.ExecContext(ctx, "INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)", tokenHash, userID, now.Add(ttl).Unix(), now.Unix())
-	return err
-}
-
 func (s *Store) SessionUser(ctx context.Context, tokenHash string) (*User, error) {
 	return scanUser(s.db.QueryRowContext(ctx, "SELECT u.id, u.email, u.name, u.avatar, u.is_admin, u.created_at, u.username FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?", tokenHash, time.Now().Unix()))
 }
