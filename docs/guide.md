@@ -190,9 +190,9 @@ have a light and a dark theme.
 What is different in **New**:
 
 - The menu is along the top, with **Settings** behind the cog; on a phone it is at the bottom.
-- **Packs** opens with one popular pack after another on your own posters, then a row for each
-  collection. Search, or press **Show all**, to see the packs in one list with filters. Until Silo
-  is connected, you see drawn sample films.
+- **Packs** opens with one popular pack after another on a stack of your own posters, which you can
+  swipe as in Classic, then a row for each collection. Search, or press **Show all**, to see the
+  packs in one list with filters. Until Silo is connected, you see drawn sample films.
 - A profile and **Rating Icons** show one part at a time, with the preview beside it. On a phone,
   **Save** stays at the bottom of the screen.
 
@@ -228,11 +228,12 @@ sign up.
 ## 3. Pick a badge pack
 
 The **Packs** page opens with a search box and the number of packs, badges and creators. The
-**From your Silo** card turns through your newest movies and shows (or samples, until Silo is
-connected) and puts one popular pack after another on their posters, with your profile's badge look
-and each title's scores. The bars under it pick a pack, and the button beside them stops the
-posters. Below it, **Quick start** sums up the steps, and a wall of posters shows badges the way
-Silo draws them.
+**From your Silo** card is a stack of your newest movies and shows (or samples, until Silo is
+connected), with one popular pack after another on their posters, your profile's badge look and each
+title's scores. The stack rolls on by itself. You can also swipe it, or drag it with the mouse: left
+for the next poster, right for the one before. The thin lines under the title go to a poster, the
+bars under the card pick a pack, and the button beside them stops the posters. Below it, **Quick
+start** sums up the steps, and a wall of posters shows badges the way Silo draws them.
 
 ![The Packs page](images/home.png)
 

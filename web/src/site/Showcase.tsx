@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { Icon, type IconName } from "../shared/icons";
 import { copyText } from "../shared/format";
 import { errText } from "../shared/api";
@@ -24,8 +24,13 @@ const NAMES = 8; // release names matched at once (the server takes up to 8), so
 const COLS = 6; // posters per row on the wall
 const TILES = 2 * COLS; // posters on the wall
 const EVERY = 9000; // ms each pack stays in the card
-const TURN = 3000; // ms until the posters move on by one
 const TOSS = 4200; // ms a poster stays on top of the stack
+// How a poster lies, by its place in the stack: right of the middle (in
+// poster widths), turned (degrees), its size and how dark it is. First the one
+// just tossed to the left, then the top one and those below it; the last is
+// out of sight.
+const POSES = [[-0.53, -14, 1.04, 0], [0, -2, 1, 0], [0.37, 7, 0.86, 0.5], [0.63, 13, 0.73, 0.75], [0.7, 16, 0.55, 0.9]];
+const FLICK = 0.35; // px per ms: a finger this fast tosses a poster, however short its way
 
 export type ShowItem = {
   id: string; title: string; meta: string; fileName: string; image?: string; server?: string; ratings?: Record<string, number>;
@@ -284,11 +289,19 @@ function StreamsCard({ show }: { show: Showcase }) {
   );
 }
 
-/** Carousel turns through the posters without an end: each step moves them
- * one place to the left, and the one that left joins again on the right.
- * With stack they lie on each other instead: the one on top is tossed to the
- * left and the next ones move up. */
-export function Carousel({ show, turning, stack }: { show: Showcase; turning: boolean; stack?: boolean }) {
+/** pose is how a poster lies at a place in the stack, also between two while it is dragged. */
+function pose(place: number) {
+  const i = Math.min(POSES.length - 2, Math.max(0, Math.floor(place) + 1));
+  return POSES[i].map((v, n) => v + (POSES[i + 1][n] - v) * (place + 1 - i));
+}
+
+const mod = (n: number, by: number) => ((n % by) + by) % by;
+const part = (n: number) => Math.min(1, Math.max(0, n));
+
+/** Carousel is the posters on a stack, without an end: the one on top is
+ * tossed to the left and the next ones move up, by itself or by hand. A swipe
+ * to the right brings the one before back. */
+export function Carousel({ show, turning }: { show: Showcase; turning: boolean }) {
   const { items, data, fromSilo, pack, featured, idx } = show;
   const marks = useMarks();
   const look = useCardLook();
@@ -305,72 +318,116 @@ export function Carousel({ show, turning, stack }: { show: Showcase; turning: bo
     return () => clearTimeout(t);
   }, [next, items, look]);
   const box = useRef<HTMLDivElement>(null);
+  const pile = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const [at, setAt] = useState(0);
+  const [at, setAt] = useState(0); // goes on counting past the last poster, and below 0
   useEffect(() => {
     if (!box.current) return;
     const watch = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
     watch.observe(box.current);
     return () => watch.disconnect();
   }, []);
-  // The posters side by side, and the space between them.
-  const [side, gap] = width < 440 ? [2, 12] : [3, 16];
-  const seen = Math.min(side, items.length);
-  const w = stack ? Math.min(290, Math.floor(width * 0.52)) : Math.floor((width - gap * (side - 1)) / side);
-  const turns = items.length >= (stack ? 2 : side);
+  const w = Math.min(290, Math.round(width * 0.475));
+  const turns = items.length > 1;
+  // The one on top, two below it, one waiting out of sight and the one just
+  // tossed; a short list lies there more than once.
+  const slots = turns ? Math.ceil(5 / items.length) * items.length : items.length;
+  const now = turns ? mod(at, items.length) : 0;
+
+  // The finger or mouse on the stack: where it began, and how far it has moved (px).
+  const drag = useRef<{ id: number; x: number; y: number; dx: number; held: boolean; trail: { t: number; x: number }[] } | null>(null);
+  const away = useRef(0); // px to the left a hand tossed the last one
+  const [rests, setRests] = useState(0); // counts each time it is let go: the one on top then gets its full time
+
+  // lay puts every poster in its place, or under a finger on the way to the
+  // next one (left) or the one before (right).
+  const lay = () => {
+    const dx = drag.current?.held ? drag.current.dx : 0;
+    const to = dx / (-POSES[0][0] * w);
+    for (const [slot, card] of pile.current!.querySelectorAll<HTMLElement>(".stk-card").entries()) {
+      const place = turns ? mod(slot - at, slots) : slot;
+      const tossed = turns && place === slots - 1;
+      let p = Math.min(3, place) + Math.max(-1, Math.min(1, to));
+      if (tossed) p = -1 + part(to);
+      else if (!place && dx < 0) p = to; // as far as the finger goes
+      const [x, turn, size, dark] = pose(Math.min(3, p));
+      const seen = tossed ? part(2 * to) : part(p < 0 ? 1.6 + p : 3 - p);
+      card.style.transform = `translateX(${tossed && dx <= 0 ? Math.min(x * w, away.current) : x * w}px) rotate(${turn}deg) scale(${size})`;
+      card.style.opacity = String(seen);
+      card.style.zIndex = String(tossed ? 4 : Math.max(0, 3 - place));
+      card.style.setProperty("--dark", String(dark));
+    }
+  };
+  useLayoutEffect(lay);
+
+  const step = (by: number, from = 0) => {
+    away.current = from;
+    setAt((i) => i + by);
+  };
   useEffect(() => {
     if (!turning || !turns) return;
-    // The pointer on the stack keeps the poster on top.
-    const t = setInterval(() => !document.hidden && !(stack && box.current?.matches(":hover")) && setAt((i) => i + 1), stack ? TOSS : TURN);
+    // A finger, or a mouse pointer on the stack, keeps the poster on top.
+    const over = () => globalThis.matchMedia?.("(hover: hover)").matches && pile.current?.matches(":hover");
+    const t = setInterval(() => !document.hidden && !drag.current && !over() && step(1), TOSS);
     return () => clearInterval(t);
-  }, [turning, turns, stack]);
-  // A short list goes round more than once, so a poster is out of sight
-  // while it goes from the left end to the right one.
-  const slots = turns ? Math.ceil((seen + 2) / items.length) * items.length : items.length;
-  const poster = (n: number) => (
-    <Poster width={w} image={items[n].image} title={items[n].title} level={CARD_LEVEL} scores={CARD_SCORES} badges={cardBadges(look === undefined ? undefined : data, n, items[n], marks, look || null)} />
-  );
-  const caption = (it: ShowItem) => <figcaption><b>{it.title}</b>{it.meta && <span>{it.meta}</span>}</figcaption>;
-  const label = (fromSilo ? "Titles from your Silo" : "Sample titles") + (pack ? ` with ${pack.name}'s badges` : "");
-  if (stack) {
-    // The one on top (0), two below it, one waiting out of sight, and the one
-    // just tossed (last); a short list lies there more than once.
-    const cards = turns ? Math.ceil(5 / items.length) * items.length : items.length;
-    const top = items.length ? items[at % items.length] : undefined;
-    return (
-      <div className="stk" ref={box} role="group" aria-roledescription="carousel" aria-label={label} style={{ "--w": `${w}px` } as CSSProperties}>
+  }, [turning, turns, at, rests]);
+
+  const grab = (e: PointerEvent) => {
+    if (!turns || !e.isPrimary || e.button) return;
+    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, held: false, trail: [] };
+    pile.current!.setPointerCapture(e.pointerId); // so its end is heard outside too
+  };
+  const pull = (e: PointerEvent) => {
+    const d = drag.current;
+    if (!d || e.pointerId !== d.id) return;
+    if (!d.held) {
+      const far = Math.abs(e.clientX - d.x);
+      if (far < 6 || far < Math.abs(e.clientY - d.y)) return;
+      d.held = true;
+      d.x = e.clientX;
+      pile.current!.classList.add("held");
+    }
+    d.trail = [...d.trail.filter((p) => e.timeStamp - p.t < 90), { t: e.timeStamp, x: e.clientX }];
+    d.dx = e.clientX - d.x;
+    lay();
+  };
+  const drop = (e: PointerEvent) => {
+    const d = drag.current;
+    if (!d || e.pointerId !== d.id) return;
+    drag.current = null;
+    setRests((n) => n + 1);
+    if (!d.held) return;
+    pile.current!.classList.remove("held");
+    const from = d.trail.find((p) => e.timeStamp - p.t < 90);
+    const speed = from ? (d.x + d.dx - from.x) / Math.max(1, e.timeStamp - from.t) : 0;
+    const far = Math.abs(speed) > FLICK ? speed * d.dx > 0 : Math.abs(d.dx) > 0.3 * w;
+    if (far && e.type === "pointerup") step(d.dx < 0 ? 1 : -1, d.dx - 0.2 * w);
+    else lay();
+  };
+
+  const top = items[now] as ShowItem | undefined;
+  return (
+    <div className="stk" ref={box} role="group" aria-roledescription="carousel" style={{ "--w": `${w}px` } as CSSProperties}
+      aria-label={(fromSilo ? "Titles from your Silo" : "Sample titles") + (pack ? ` with ${pack.name}'s badges` : "")}>
+      <div className={"stk-pile" + (turns ? " turns" : "")} ref={pile} onPointerDown={grab} onPointerMove={pull} onPointerUp={drop} onPointerCancel={drop} onDragStart={(e) => e.preventDefault()}>
         {items.map((it) => it.image && <img key={it.id} className={"stk-glow" + (it === top ? " on" : "")} src={it.image} alt="" referrerPolicy="no-referrer" />)}
-        {w > 0 && Array.from({ length: cards }, (_, slot) => {
+        {w > 0 && Array.from({ length: slots }, (_, slot) => {
           const n = slot % items.length;
-          const place = (((slot - at) % cards) + cards) % cards;
-          const spot = turns && place === cards - 1 ? "gone" : place < 3 ? "p" + place : "wait";
           return (
-            <div key={slot} className={"stk-card " + spot} aria-hidden={place !== 0}>
-              {poster(n)}
+            <div key={slot} className="stk-card" aria-hidden={turns && mod(slot - at, slots) !== 0}>
+              <Poster width={w} image={items[n].image} title={items[n].title} level={CARD_LEVEL} scores={CARD_SCORES} badges={cardBadges(look === undefined ? undefined : data, n, items[n], marks, look || null)} />
             </div>
           );
         })}
-        {top && <figure className="stk-cap" key={at}>{caption(top)}</figure>}
       </div>
-    );
-  }
-  return (
-    <div className="car" role="group" aria-roledescription="carousel" aria-label={label}>
-      <div ref={box} className="car-box" style={{ height: w > 0 ? w * 1.5 + 56 : undefined }}>
-        {w > 0 && Array.from({ length: slots }, (_, slot) => {
-          const n = slot % items.length;
-          let place = (((slot - at) % slots) + slots) % slots;
-          if (turns && place === slots - 1) place = -1; // on its way out
-          const shown = place >= 0 && place < seen;
-          return (
-            <figure key={slot} className={"car-item" + (place < seen ? " moves" : "")} aria-hidden={!shown}
-              style={{ width: w, transform: `translateX(${place * (w + gap)}px)`, visibility: place > seen ? "hidden" : undefined }}>
-              {poster(n)}
-              {caption(items[n])}
-            </figure>
-          );
-        })}
+      <div className="stk-cap" aria-live={turning ? "off" : "polite"}>
+        {top && <p key={at}><b>{top.title}</b>{top.meta && <span>{top.meta}</span>}</p>}
       </div>
+      {turns && (
+        <div className="stk-dots" role="group" aria-label="Posters">
+          {items.map((it, i) => <button key={it.id} className={i === now ? "on" : ""} aria-label={"Show " + it.title} aria-pressed={i === now} onClick={() => step(i - now)} />)}
+        </div>
+      )}
     </div>
   );
 }

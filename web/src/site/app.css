@@ -589,15 +589,29 @@ button.url:hover svg { opacity: 1; }
 .streams-pack { margin-left: auto; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 12px; border: 1px solid var(--accentLine);
   border-radius: 99px; background: var(--accentSoft); color: var(--accentInk); font: 600 12.5px var(--mono); text-decoration: none; }
 .streams-pack:hover { border-color: var(--brandLight); }
-.car { padding: 18px; }
-.car-box { position: relative; overflow: hidden; margin: -6px; padding: 6px; box-sizing: content-box; }
-.car-item { position: absolute; margin: 0; }
-.car-item.moves { transition: transform .8s cubic-bezier(.45,.05,.2,1); }
-.car-item .poster-card { border-radius: 12px; box-shadow: 0 10px 24px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.08); }
-.car-item .pc-col { bottom: 6px; }
-.car-item figcaption { margin-top: 10px; }
-.car-item figcaption b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 700; line-height: 1.35; }
-.car-item figcaption span { color: var(--muted); font-size: 13.5px; }
+/* A stack of posters (Showcase.tsx lays them): the top one is tossed to the left, by itself or by hand, the ones
+   below move up, and the ground takes the colours of the new one. */
+.stk { position: relative; isolation: isolate; width: 100%; }
+.stk-pile { position: relative; height: calc(var(--w) * 1.5 + 36px); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.stk-pile.turns { cursor: grab; touch-action: pan-y pinch-zoom; }
+.stk-pile.held { cursor: grabbing; }
+.stk-card { position: absolute; left: calc(50% - var(--w) / 2); top: 16px; width: var(--w); will-change: transform; transition: transform .7s cubic-bezier(.3,.7,.2,1), opacity .6s; }
+.stk-card::after { content: ""; position: absolute; inset: 0; border-radius: 14px; background: #04060c; opacity: var(--dark); transition: opacity .7s; }
+.stk-pile.held .stk-card, .stk-pile.held .stk-card::after { transition: none; }
+.stk-card .poster-card { border-radius: 14px; box-shadow: 0 22px 54px rgba(0,0,0,.55); }
+.stk-card .pc-col { bottom: 8px; }
+.stk-glow { position: absolute; z-index: -1; left: calc(50% - var(--w)); top: 0; width: calc(var(--w) * 2); height: calc(var(--w) * 1.6); object-fit: cover; border-radius: 40%; opacity: 0; filter: blur(64px) saturate(1.5); transition: opacity 1.1s; pointer-events: none; }
+.stk-glow.on { opacity: .6; }
+.stk-cap { min-height: 48px; text-align: center; }
+.stk-cap p { margin: 0; animation: stk-cap .5s; }
+@keyframes stk-cap { from { opacity: 0; } }
+.stk-cap b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 19px; line-height: 1.35; }
+.stk-cap span { color: var(--muted); font-size: 14px; }
+.stk-dots { display: flex; justify-content: center; gap: 4px; margin-top: 4px; }
+.stk-dots button { position: relative; flex: 0 1 26px; min-width: 24px; height: 24px; padding: 0; border: 0; background: none; color: var(--text); cursor: pointer; }
+.stk-dots button::before { content: ""; position: absolute; inset: 11px 0; border-radius: 2px; background: currentColor; opacity: .28; }
+.stk-dots button.on::before { inset: 10px 0; opacity: 1; }
+.streams .stk { padding: 8px 14px 10px; }
 .car-note { margin: 0; padding: 0 18px 16px; color: var(--muted); font-size: 13px; }
 .streams-dots { display: flex; gap: 6px; }
 .streams-dots button { position: relative; width: 34px; height: 18px; padding: 0; border: 0; background: none; cursor: pointer; }
@@ -643,7 +657,6 @@ button.url:hover svg { opacity: 1; }
 @media (max-width: 640px) {
   .hero-stats { gap: 20px; }
   .hero-stats b { font-size: 24px; }
-  .car { padding: 14px; }
   .streams-dots button { width: 28px; }
   .streams-btns { width: 100%; }
   .streams-btns .btn { flex: 1; }
@@ -657,7 +670,7 @@ button.url:hover svg { opacity: 1; }
 .streams-dots .car-play::before { content: none; }
 .streams-dots .car-play:hover { color: var(--text); }
 .car-play svg { width: 14px; height: 14px; display: block; margin: 2px auto; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-@media (prefers-reduced-motion: reduce) { .streams-dots button::before { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .streams-dots button::before { transition: none; } .stk-cap p { animation: none; } }
 
 /* ---------- Rating Icons page ---------- */
 .ri-save { align-self: center; }

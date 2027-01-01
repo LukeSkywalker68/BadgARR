@@ -121,7 +121,7 @@
 .n-unsaved { color: var(--warn); font-weight: 600; margin-right: 6px; }
 
 /* ---------- packs: the billboard ---------- */
-.n-bill { position: relative; margin-top: calc(-1 * var(--nav)); isolation: isolate; }
+.n-bill { position: relative; margin-top: calc(-1 * var(--nav)); isolation: isolate; overflow-x: clip; }
 /* The wall of posters behind it, fading into the ground where the text is. */
 .n-wall { position: absolute; inset: 0; z-index: -1; overflow: hidden; --tile: max(118px, 8.9vw); }
 .n-wall > div { position: absolute; right: -8%; top: 50%; width: max-content; transform: translateY(-50%) rotate(-9deg); opacity: var(--wall); animation: n-in .7s both; }
@@ -150,21 +150,7 @@
 .n-dots button.on::before { background: var(--main); }
 .n-play { margin-left: 4px; }
 .n-play svg { width: 16px; height: 16px; }
-/* A stack of posters: the top one is tossed to the left, the ones below move
-   up, and the ground takes the colours of the new one. */
-.stk { position: relative; isolation: isolate; height: calc(var(--w) * 1.5 + 98px); padding-top: 20px; }
-.stk-card { position: absolute; left: calc(50% - var(--w) * .62); top: 20px; width: var(--w); transition: transform .9s cubic-bezier(.3,.7,.2,1), opacity .8s, filter .9s; }
-.stk-card .poster-card { position: relative; border-radius: 14px; box-shadow: 0 22px 54px rgba(0,0,0,.55); }
-.stk-card.gone { z-index: 4; transform: translate(-48%, 3%) rotate(-11deg); opacity: 0; pointer-events: none; }
-.stk-card.p0 { z-index: 3; transform: rotate(-2.5deg); }
-.stk-card.p1 { z-index: 2; transform: translate(18%, 1%) rotate(5deg) scale(.93); filter: brightness(.6); }
-.stk-card.p2 { z-index: 1; transform: translate(33%, 3%) rotate(11deg) scale(.86); filter: brightness(.38); }
-.stk-card.wait { z-index: 0; transform: translate(40%, 5%) rotate(15deg) scale(.82); opacity: 0; }
-.stk-glow { position: absolute; z-index: -1; left: calc(50% - var(--w)); top: 0; width: calc(var(--w) * 2); height: calc(var(--w) * 1.6); object-fit: cover; border-radius: 40%; opacity: 0; filter: blur(64px) saturate(1.5); transition: opacity 1.1s; }
-.stk-glow.on { opacity: .6; }
-.stk-cap { position: absolute; left: 0; right: calc(var(--w) * .24); bottom: 0; margin: 0; text-align: center; text-shadow: 0 1px 6px var(--bg); animation: n-in .5s; }
-.stk-cap b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; line-height: 1.35; }
-.stk-cap span { color: var(--muted); font-size: 14px; }
+.n-bill .stk-cap { text-shadow: 0 1px 6px var(--bg); }
 
 /* ---------- packs: rows of tiles ---------- */
 .n-tools { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
@@ -299,7 +285,13 @@
   .n-wall { --tile: 92px; } .n-wall::after { background: linear-gradient(0deg, var(--bg) 3%, color-mix(in srgb, var(--bg) 78%, transparent) 60%, color-mix(in srgb, var(--bg) 30%, transparent)); }
   .n-bill-in { display: flex; flex-direction: column; align-items: stretch; gap: 0; min-height: 0; padding: calc(var(--nav) + 18px) 0 22px; }
   .n-packtop .n-bill-in { padding-top: calc(var(--nav) + 90px); }
-  .stk { order: -1; }
+  .n-bill .stk { order: -1; }
+  /* On the start page the pack's name, badges and buttons are in the middle, below the stack. */
+  .n-bill:not(.n-packtop) .n-bill-in { padding-top: calc(var(--nav) + 6px); }
+  .n-bill:not(.n-packtop) .n-bt { padding-top: 6px; text-align: center; }
+  .n-bill:not(.n-packtop) h1 { font-size: clamp(48px, 15.5vw, 72px); }
+  .n-bill:not(.n-packtop) .n-strip { gap: 8px; margin: 0 auto 18px; justify-content: center; } .n-bill:not(.n-packtop) .n-strip img { height: 22px; }
+  .n-bill:not(.n-packtop) .n-dots { justify-content: center; margin-top: 14px; }
   .n-bt h1 { font-size: clamp(54px, 18vw, 82px); } .n-bt p { margin: 10px 0 14px; font-size: 16px; }
   .n-bt { position: relative; z-index: 1; width: 100%; padding-top: 20px; } .n-strip { margin-bottom: 18px; } .n-strip img { height: 26px; }
   .n-btns .btn.primary { flex: 1 1 100%; }
@@ -326,4 +318,4 @@
   .n-shell #view:has(.n-savebar) { padding-bottom: 96px; }
   :root[data-design="new"] body:has(.n-savebar) .toast { bottom: calc(var(--tabbar) + 88px); }
 }
-@media (prefers-reduced-motion: reduce) { .n-wall > div, .stk-cap, .n-film, .n-shell .poster-card.real .pc-bg { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .n-wall > div, .n-film, .n-shell .poster-card.real .pc-bg { animation: none; } }

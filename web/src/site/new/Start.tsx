@@ -131,7 +131,7 @@ function Billboard({ packs, onApply }: { packs: CatalogPack[]; onApply: (p: Cata
             </button>
           </div>
         </div>
-        <Carousel show={show} turning={turning} stack />
+        <Carousel show={show} turning={turning} />
       </div>
     </section>
   );
