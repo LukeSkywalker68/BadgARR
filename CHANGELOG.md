@@ -21,6 +21,20 @@ What changed in BadgARR, the website and its Silo plug-in, since the first versi
 | [0.7.0](#070-16-december-2026) | The badge maker |
 | [0.3.0](#030-16-december-2026) | Website and plug-in in one project |
 
+## 0.9.45 (2 January 2027)
+
+You can swipe the posters on the start page, and New Year in Silo's web player is drawn anew. Only the website changes; the plug-in works as before.
+
+### New
+
+- **Start page:** You can swipe the stack of posters, or drag it with the mouse: left for the next poster, right for the one before. It still rolls on by itself. Thin lines under the title show which poster is on top, and each one takes you to its poster.
+
+### Changed
+
+- **New Year:** The welcome screen in Silo's web player is drawn anew, with a row of pennants, a larger clock and a city of lit towers that fills the bottom of the screen. It fits a phone as well as a wide screen, and comes once more in browsers that already showed the first one. The garland is finer.
+- **Classic:** The start page shows the stack of posters in place of the three in a row.
+- **New design:** On a phone the poster is a little smaller, with the pack's name and buttons in the middle below it. **Apply to Silo** now fits on the first screen of a large phone.
+
 ## 0.9.44 (1 January 2027)
 
 New Year comes to Silo's web player. Only the website changes; the plug-in works as before.
