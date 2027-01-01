@@ -52,13 +52,13 @@ export function Festive({ w, h, top }: { w: number; h: number; top: number }) {
 
 /** Garland is New Year's golden cord with its sparks, and the glow, over a page of w by h pixels, from top down. */
 export function Garland({ w, h, top }: { w: number; h: number; top: number }) {
-  const parts = Array.from({ length: Math.ceil(w / 90) }, (_, n) => n * 90);
-  const cord = "M0 0" + parts.map((x) => ` Q${x + 45} 15 ${x + 90} 0`).join("");
+  const bows = Math.ceil(w / 35);
+  const cord = "M0 0" + "q17.5 18 35 0".repeat(bows);
   return (
     <svg className="scr-festive gold" style={{ top }} width={w} height={h - top} viewBox={`0 0 ${w} ${h - top}`} fill="none" aria-hidden="true">
-      <path d={cord} stroke="#b9842a" strokeWidth="1.9" />
-      <path d={cord} stroke="#ffe9b4" strokeWidth="1.1" strokeDasharray="1.5 3" />
-      {parts.map((x, n) => <path key={x} d="M0-9Q.7-.7 9 0Q.7.7 0 9Q-.7.7-9 0Q-.7-.7 0-9z" fill="#fff6dc" opacity={[1, 0.15, 0.5, 0.1, 0.8][n % 5]} transform={`translate(${x + 45} 7.5)`} />)}
+      <path d={cord} stroke="#a87a2a" strokeWidth="1.9" />
+      <path d={cord} stroke="#ffe0a0" strokeWidth="1.1" strokeDasharray="2.5 3" />
+      {Array.from({ length: Math.ceil(bows / 2) }, (_, n) => <path key={n} d="M0-6Q.5-.5 6 0Q.5.5 0 6Q-.5.5-6 0Q-.5-.5 0-6z" fill="#fff6dc" opacity={[1, 0.15, 0.5, 0.1, 0.8][n % 5]} transform={`translate(${n * 70 + 17.5} 9)`} />)}
     </svg>
   );
 }

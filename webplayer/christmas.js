@@ -21,7 +21,7 @@ function badgarrChristmas(onSilo, OPTS, badgarrNewYear) {
   var SVG = "http://www.w3.org/2000/svg";
   var COLORS = ["#ff4b41", "#3fa9f5", "#2ecc71", "#ff9f43", "#ffd93b"];
   var GROUPS = 4; // of bulbs or sparks that twinkle together
-  var SEEN = "badgarr-new-year"; // the year whose welcome screen this browser has had
+  var SEEN = "badgarr-new-year-2"; // the year whose welcome screen this browser has had; the one without 2 is the first, plainer screen's
   var calm = window.matchMedia("(prefers-reduced-motion: reduce)");
   var layer = null;
   var canvas = null;
@@ -120,7 +120,7 @@ function badgarrChristmas(onSilo, OPTS, badgarrNewYear) {
     Array.prototype.slice.call(layer.querySelectorAll("svg")).forEach(function (old) {
       old.remove();
     });
-    var k = window.innerWidth < 640 ? 0.78 : 1; // smaller on a phone
+    var k = (party ? 1.28 : 1) * (window.innerWidth < 640 ? 0.78 : 1); // smaller on a phone
     var width = Math.max(window.innerWidth, (window.screen && window.screen.width) || 0);
     var sheet = function (cls) {
       return shape(layer, "svg", { class: cls, width: width, height: 34 * k, viewBox: "0 0 " + width / k + " 34" });
@@ -150,18 +150,19 @@ function badgarrChristmas(onSilo, OPTS, badgarrNewYear) {
     shape(wire, "path", { d: path, fill: "none", stroke: "#2f6b52", "stroke-width": 1.6 });
   }
 
-  // drawSparks hangs a golden cord, with a spark in the middle of each part.
+  // drawSparks hangs a golden cord in small bows, a spark on every other one.
   function drawSparks(cord, sparks, width) {
     var path = "M0 0";
-    for (var x = 0, n = 0; x < width; x += 90, n++) {
-      path += " Q" + (x + 45) + " 15 " + (x + 90) + " 0";
-      var size = 0.7 + ((n * 5) % 7) * 0.09;
-      var spark = shape(sparks[(n * 3) % GROUPS], "g", { transform: "translate(" + (x + 45) + " 7.500) scale(" + size + ")" });
-      shape(spark, "circle", { r: 6, fill: "#ffdf9a", opacity: 0.2 });
-      shape(spark, "path", { d: "M0-9Q.7-.7 9 0Q.7.7 0 9Q-.7.7-9 0Q-.7-.7 0-9z", fill: "#fff6dc" });
+    for (var x = 0, n = 0; x < width; x += 27.5, n++) {
+      path += "q13.75 14 27.5 0";
+      if (n % 2) continue;
+      var size = 0.24 + ((n * 5) % 7) * 0.05;
+      var spark = shape(sparks[((n / 2) * 3) % GROUPS], "g", { transform: "translate(" + (x + 13.75) + " 7) scale(" + size + ")" });
+      shape(spark, "circle", { r: 7, fill: "#ffdf9a", opacity: 0.25 });
+      shape(spark, "path", { d: "M0-11Q.9-.9 11 0Q.9.9 0 11Q-.9.9-11 0Q-.9-.9 0-11z", fill: "#fff6dc" });
     }
-    shape(cord, "path", { d: path, fill: "none", stroke: "#b9842a", "stroke-width": 1.9 });
-    shape(cord, "path", { d: path, fill: "none", stroke: "#ffe9b4", "stroke-width": 1.1, "stroke-dasharray": "1.5 3" });
+    shape(cord, "path", { d: path, fill: "none", stroke: "#a87a2a", "stroke-width": 1.5 });
+    shape(cord, "path", { d: path, fill: "none", stroke: "#ffe0a0", "stroke-width": 0.9, "stroke-dasharray": "2 2.4" });
   }
 
   // ------------------------------------------------------------------ Play --
