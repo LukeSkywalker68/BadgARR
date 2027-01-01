@@ -21,6 +21,20 @@ What changed in BadgARR, the website and its Silo plug-in, since the first versi
 | [0.7.0](#070-16-december-2026) | The badge maker |
 | [0.3.0](#030-16-december-2026) | Website and plug-in in one project |
 
+## 0.9.44 (1 January 2027)
+
+New Year comes to Silo's web player. Only the website changes; the plug-in works as before.
+
+### New
+
+- **New Year:** On New Year's Eve and in January, the Christmas look turns to gold. A welcome screen comes first: a clock strikes twelve over a city at night, and fireworks go up. After it, a golden garland with sparks, a golden glow and golden buttons stay on every page of Silo in a browser.
+- **New Year:** The welcome screen shows once a year in each browser and closes by itself after about nine seconds, or with its button or Escape. It waits while a video plays and stands still for people who ask their device for less motion.
+
+### Changed
+
+- **Rating Icons:** **Christmas** is now called **Christmas and New Year**. It keeps its switch and its days, so New Year shows up to the last day you chose (6 January to start with). If Christmas is on, there is nothing to set.
+- **New design:** The start page shows your posters as a stack instead of a gliding row. The one on top is tossed aside, the next one moves up, and the page takes on its colours. Pointing at the stack or pressing pause stops it. Classic keeps its row of posters.
+
 ## 0.9.43 (31 December 2026)
 
 Fixes for syncs, alerts and unsaved changes. Update both the website and the plug-in.
