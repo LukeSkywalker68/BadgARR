@@ -489,14 +489,15 @@ function badgarrNewYear(year, calm, done) {
       bloom(m, -high - 22, 54, 0.34);
       wall(m - wide / 2, -high, wide, 0, lit);
       flood(m - wide / 2, -high + 2, wide, -high + 14, 0.1);
-      [[0.84, 24], [0.62, 42], [0.38, 50]].reduce(function (foot, part) {
+      var foot = -high;
+      [[0.84, 24], [0.62, 42], [0.38, 50]].forEach(function (part) {
         var top = -high - part[1];
         var x = m - (wide * part[0]) / 2;
         wall(x, top, wide * part[0], foot, 0.05, ["#6b4b36", "#94633a", "#b97a40"]);
         flood(x, top, wide * part[0], foot, 0.72);
         box(x, top, wide * part[0], top + 1.2, "#f0b870");
-        return top;
-      }, -high);
+        foot = top;
+      });
     };
 
     // A slab with a mast, and one with a lit roof.
